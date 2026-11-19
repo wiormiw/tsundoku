@@ -15,7 +15,9 @@ const ratio = (fallback: number) =>
 export const Env = v.object({
 	...baseEnv,
 	// The repo's own ports and deadlines replace the shared defaults.
-	OTEL_EXPORTER_OTLP_ENDPOINT: url('http://localhost:4618'),
+	// grpc on 4617 by default; the HTTP flavours are on 4618 (the benchmark in B10 picks the default).
+	OTEL_EXPORTER_OTLP_PROTOCOL: oneOfEnv(['grpc', 'http/protobuf', 'http/json'], 'grpc'),
+	OTEL_EXPORTER_OTLP_ENDPOINT: url('http://localhost:4617'),
 	SHUTDOWN_TIMEOUT_MS: int({ min: 0, default: 20_000 }),
 	PRE_STOP_DELAY_MS: int({ min: 0, default: 3000 }),
 

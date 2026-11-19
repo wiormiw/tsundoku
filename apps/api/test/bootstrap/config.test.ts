@@ -39,12 +39,22 @@ describe('Env', () => {
 			PRE_STOP_DELAY_MS: 3000,
 			SHUTDOWN_TIMEOUT_MS: 20_000,
 			OTEL_SERVICE_NAME: 'tsundoku-api',
-			OTEL_EXPORTER_OTLP_ENDPOINT: 'http://localhost:4618',
+			OTEL_EXPORTER_OTLP_ENDPOINT: 'http://localhost:4617',
+			OTEL_EXPORTER_OTLP_PROTOCOL: 'grpc',
 			OBSERVABILITY_LEVEL: 'traces-sampled',
 			TRACE_SAMPLE_RATIO: 0.1,
 			DEBUG_ROUTES: false,
 		});
 		expect(env.LLM_PRIMARY_API_KEY).toBeUndefined();
+	});
+
+	test('config defaults to grpc on 4617', () => {
+		const env = loadEnv(Env, required);
+		expect(env.OTEL_EXPORTER_OTLP_PROTOCOL).toBe('grpc');
+		expect(env.OTEL_EXPORTER_OTLP_ENDPOINT).toBe('http://localhost:4617');
+		expect(() => loadEnv(Env, { ...required, OTEL_EXPORTER_OTLP_PROTOCOL: 'udp' })).toThrow(
+			'OTEL_EXPORTER_OTLP_PROTOCOL',
+		);
 	});
 
 	test('an empty value counts as unset', () => {
