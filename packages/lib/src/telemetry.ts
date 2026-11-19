@@ -1,12 +1,17 @@
-import type { ContextManager, Logger as OtelLogger } from '@opentelemetry/api';
-import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http';
-import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
-import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
+import type { ContextManager } from '@opentelemetry/api';
+import { OTLPLogExporter as GrpcLogExporter } from '@opentelemetry/exporter-logs-otlp-grpc';
+import { OTLPLogExporter as HttpLogExporter } from '@opentelemetry/exporter-logs-otlp-http';
+import { OTLPLogExporter as ProtoLogExporter } from '@opentelemetry/exporter-logs-otlp-proto';
+import { OTLPMetricExporter as GrpcMetricExporter } from '@opentelemetry/exporter-metrics-otlp-grpc';
+import { OTLPMetricExporter as HttpMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
+import { OTLPMetricExporter as ProtoMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto';
+import { OTLPTraceExporter as GrpcTraceExporter } from '@opentelemetry/exporter-trace-otlp-grpc';
+import { OTLPTraceExporter as HttpTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
+import { OTLPTraceExporter as ProtoTraceExporter } from '@opentelemetry/exporter-trace-otlp-proto';
 import { resourceFromAttributes } from '@opentelemetry/resources';
 import {
 	BatchLogRecordProcessor,
 	LoggerProvider,
-	type LogRecordExporter,
 	SimpleLogRecordProcessor,
 } from '@opentelemetry/sdk-logs';
 import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
@@ -22,33 +27,91 @@ import {
 	ATTR_SERVICE_NAME,
 	ATTR_SERVICE_VERSION,
 } from '@opentelemetry/semantic-conventions';
+import { ExportResultCode, type ExportResult } from '@opentelemetry/core';
 import { owned } from './lifecycle.ts';
+import type {
+	OtlpExporters,
+	OtlpProtocol,
+	OtlpUrls,
+	Telemetry,
+	TelemetryOptions,
+} from './types.ts';
 
-export type ObservabilityLevel =
-	| 'off'
-	| 'metrics'
-	| 'metrics+als'
-	| 'traces-sampled'
-	| 'traces-full';
+export type { ObservabilityLevel, OtlpProtocol, Telemetry, TelemetryOptions } from './types.ts';
 
-export interface TelemetryOptions {
-	serviceName: string;
-	environment: string;
-	endpoint: string;
-	metricIntervalMs: number;
-	/** How long disposal waits for the final flush. Default 3000. */
-	flushTimeoutMs?: number;
-	/** How much to collect. Default 'traces-sampled'. */
-	level?: ObservabilityLevel;
-	/** Share of root traces kept at 'traces-sampled'. Default 0.1. */
-	traceSampleRatio?: number;
-	/** Replaces the OTLP log exporter (tests); records then export synchronously. */
-	logExporter?: LogRecordExporter;
+/**
+ * Where each signal goes. gRPC takes the bare address (the service name is the route); both HTTP
+ * flavours add the per-signal path.
+ */
+export function otlpUrls(protocol: OtlpProtocol, endpoint: string): OtlpUrls {
+	if (protocol === 'grpc') return { traces: endpoint, metrics: endpoint, logs: endpoint };
+	const base = endpoint.replace(/\/+$/, '');
+	return {
+		traces: `${base}/v1/traces`,
+		metrics: `${base}/v1/metrics`,
+		logs: `${base}/v1/logs`,
+	};
 }
 
-export interface Telemetry extends AsyncDisposable {
-	/** Where log records go; undefined when the level is 'off'. Hand it to `createLogger`. */
-	readonly logger: OtelLogger | undefined;
+/**
+ * The SDK reports a failed export only through its diag logger, which is off unless
+ * OTEL_LOG_LEVEL is set, so a wrong protocol/endpoint pair would otherwise be invisible. This
+ * warns at most once a minute, whatever the signal or the number of failures.
+ */
+function warnOnFailure<Items>(
+	exporter: { export(items: Items, done: (result: ExportResult) => void): void },
+	signal: string,
+	endpoint: string,
+): void {
+	const original = exporter.export.bind(exporter);
+	exporter.export = (items, done) =>
+		original(items, (result) => {
+			if (result.code !== ExportResultCode.SUCCESS) {
+				const now = Date.now();
+				if (now - lastExportWarning >= EXPORT_WARNING_INTERVAL_MS) {
+					lastExportWarning = now;
+					console.warn(
+						`telemetry: exporting ${signal} to ${endpoint} failed (${result.error?.message ?? 'unknown error'}); further failures are not reported for a minute`,
+					);
+				}
+			}
+			done(result);
+		});
+}
+
+const EXPORT_WARNING_INTERVAL_MS = 60_000;
+let lastExportWarning = -Infinity;
+
+/** The three exporters for a protocol. Pure construction: nothing connects until first export. */
+export function createOtlpExporters(protocol: OtlpProtocol, endpoint: string): OtlpExporters {
+	const exporters = buildExporters(protocol, otlpUrls(protocol, endpoint));
+	warnOnFailure(exporters.trace, 'traces', endpoint);
+	warnOnFailure(exporters.metric, 'metrics', endpoint);
+	warnOnFailure(exporters.log, 'logs', endpoint);
+	return exporters;
+}
+
+function buildExporters(protocol: OtlpProtocol, url: OtlpUrls): OtlpExporters {
+	switch (protocol) {
+		case 'grpc':
+			return {
+				trace: new GrpcTraceExporter({ url: url.traces }),
+				metric: new GrpcMetricExporter({ url: url.metrics }),
+				log: new GrpcLogExporter({ url: url.logs }),
+			};
+		case 'http/protobuf':
+			return {
+				trace: new ProtoTraceExporter({ url: url.traces }),
+				metric: new ProtoMetricExporter({ url: url.metrics }),
+				log: new ProtoLogExporter({ url: url.logs }),
+			};
+		case 'http/json':
+			return {
+				trace: new HttpTraceExporter({ url: url.traces }),
+				metric: new HttpMetricExporter({ url: url.metrics }),
+				log: new HttpLogExporter({ url: url.logs }),
+			};
+	}
 }
 
 /**
@@ -82,6 +145,7 @@ export function sdkConfiguration(
 	const level = options.level ?? 'traces-sampled';
 	if (level === 'off') return undefined;
 
+	const exporters = createOtlpExporters(options.protocol, options.endpoint);
 	const base: Partial<NodeSDKConfiguration> = {
 		resource: resourceFromAttributes({
 			[ATTR_SERVICE_NAME]: options.serviceName,
@@ -91,7 +155,7 @@ export function sdkConfiguration(
 		// Pushed to the Collector rather than scraped: a short-lived pod still reports.
 		metricReaders: [
 			new PeriodicExportingMetricReader({
-				exporter: new OTLPMetricExporter({ url: `${options.endpoint}/v1/metrics` }),
+				exporter: exporters.metric,
 				exportIntervalMillis: options.metricIntervalMs,
 			}),
 		],
@@ -112,7 +176,7 @@ export function sdkConfiguration(
 	}
 	return {
 		...base,
-		traceExporter: new OTLPTraceExporter({ url: `${options.endpoint}/v1/traces` }),
+		traceExporter: exporters.trace,
 		contextManager: new AsyncLocalStorageContextManager(),
 		sampler:
 			level === 'traces-full'
@@ -147,7 +211,7 @@ export function createTelemetry(options: TelemetryOptions): Telemetry {
 			options.logExporter
 				? new SimpleLogRecordProcessor({ exporter: options.logExporter })
 				: new BatchLogRecordProcessor({
-						exporter: new OTLPLogExporter({ url: `${options.endpoint}/v1/logs` }),
+						exporter: createOtlpExporters(options.protocol, options.endpoint).log,
 					}),
 		],
 	});

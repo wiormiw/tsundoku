@@ -47,7 +47,18 @@ bun run dev
 - Stop the stack with `docker compose -f deploy/compose.yaml down` (`-v` also drops its data).
 
 Every port is bound to loopback only. Postgres is on 4632, Valkey on 4679, Prometheus on 4690,
-Loki on 4610, Tempo on 4620 and the OTLP/HTTP collector on 4618.
+Loki on 4610, Tempo on 4620 and the collector on 4617 (OTLP/gRPC) and 4618 (OTLP/HTTP).
+
+### Telemetry protocol
+
+`OTEL_EXPORTER_OTLP_PROTOCOL` picks how the API talks to the collector: `grpc` (the default, with
+`OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4617`), `http/protobuf` or `http/json` (both with
+`http://localhost:4618`). The endpoint is the bare address; the HTTP flavours add `/v1/<signal>`
+themselves. A protocol aimed at the wrong port does not stop the API: exports fail and one warning
+a minute says so. The default may change once the benchmark in B10 has compared the protocols.
+
+If you copied `.env.example` before this change, copy it again (or set the two variables above):
+the old endpoint, 4618, speaks HTTP only.
 
 `bun run check` runs format check, lint, typecheck and tests. Integration tests use the compose
 Postgres and Valkey and skip themselves when those are not running.

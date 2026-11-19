@@ -36,7 +36,7 @@ mounts every module's `routes`; routers translate a use case's result through `r
 hold the logic.
 
 Desktop and Android commands arrive with their slices. Ports (127.0.0.1): API 4600, Postgres 4632,
-Valkey 4679, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki 4610, Tempo 4620.
+Valkey 4679, OTLP/gRPC 4617, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki 4610, Tempo 4620.
 
 ## Rules
 
@@ -155,3 +155,11 @@ tests that need several connections commit uniquely named rows and delete exactl
     middleware records `http.server.request.duration`; two recorders double-count in Grafana.
 22. **`/healthz` and `/readyz` are untraced** (probe noise), so check Tempo with another route.
     Readiness needs both Postgres and Valkey.
+23. **OTLP over gRPC works on Bun 1.4.4** (`@opentelemetry/exporter-*-otlp-grpc`, which use
+    `@grpc/grpc-js`): all three signals reached Prometheus, Tempo and Loki, and a closed port fails
+    fast (disposal took ~50 ms against the 1 s bound; `http/protobuf` against a closed port waits out
+    the bound). `OTEL_EXPORTER_OTLP_PROTOCOL` is `grpc` (4617), `http/protobuf` or `http/json`
+    (4618); the endpoint is the bare address and only the HTTP flavours add `/v1/<signal>`. The SDK
+    reports a failed export only through its diag logger (off by default), so `createOtlpExporters`
+    warns once a minute itself. `createTelemetry` registers global providers, so a test of it runs
+    in a child process (`packages/lib/test/support/dead-endpoint.ts`), never in the shared one.

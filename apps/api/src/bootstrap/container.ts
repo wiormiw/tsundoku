@@ -22,6 +22,7 @@ export function buildContainer(env: Env) {
 				serviceName: env.OTEL_SERVICE_NAME,
 				environment: env.NODE_ENV,
 				endpoint: env.OTEL_EXPORTER_OTLP_ENDPOINT,
+				protocol: env.OTEL_EXPORTER_OTLP_PROTOCOL,
 				metricIntervalMs: env.OTEL_METRIC_INTERVAL_MS,
 				level: env.OBSERVABILITY_LEVEL,
 				traceSampleRatio: env.TRACE_SAMPLE_RATIO,

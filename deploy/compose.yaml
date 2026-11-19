@@ -41,7 +41,8 @@ services:
     volumes:
       - ./observability/collector.yaml:/etc/otel/collector.yaml:ro
     ports:
-      - '127.0.0.1:4618:4318' # OTLP/HTTP, what OTEL_EXPORTER_OTLP_ENDPOINT points at
+      - '127.0.0.1:4617:4317' # OTLP/gRPC, the default OTEL_EXPORTER_OTLP_ENDPOINT
+      - '127.0.0.1:4618:4318' # OTLP/HTTP, for OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf or http/json
     depends_on:
       tempo:
         condition: service_started
