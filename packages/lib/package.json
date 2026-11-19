@@ -19,7 +19,8 @@
 		"./telemetry": "./src/telemetry.ts",
 		"./metrics": "./src/metrics.ts",
 		"./testing": "./src/testing.ts",
-		"./types": "./src/types.ts"
+		"./types": "./src/types.ts",
+		"./observability": "./src/observability.ts"
 	},
 	"scripts": {
 		"typecheck": "tsc --noEmit -p ."
@@ -43,6 +44,7 @@
 		"@opentelemetry/sdk-node": "^0.300.0",
 		"@opentelemetry/sdk-trace": "^3.0.0",
 		"@opentelemetry/semantic-conventions": "^1.44.0",
+		"@tsundoku/contracts": "workspace:*",
 		"p-limit": "^7.3.1",
 		"pino": "^10.3.1",
 		"valibot": "1.5.0"

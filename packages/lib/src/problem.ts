@@ -1,6 +1,5 @@
 import type { AppError, ErrorKind } from './errors.ts';
 import type { ProblemIds, ProblemResult } from './types.ts';
-export type { ProblemBody } from './types.ts';
 
 /** The only place an error kind becomes an HTTP status. */
 export const httpStatusByKind: Record<ErrorKind, number> = {

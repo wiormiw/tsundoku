@@ -12,3 +12,4 @@ export const ProblemView = v.object({
 	// Present only when the request was traced.
 	traceId: v.optional(v.string()),
 });
+export type ProblemView = v.InferOutput<typeof ProblemView>;

@@ -1,27 +1,24 @@
-import type { HealthResult, Lifecycle } from '@tsundoku/lib/lifecycle';
-import type { Logger } from '@tsundoku/lib/log';
+import type { ReadinessStatus } from '@tsundoku/contracts';
+import type { HealthResult } from '@tsundoku/lib/lifecycle';
+import type { HttpDeps } from '#src/shared/http/types.ts';
 
 /** One named check per dependency; the signal bounds the whole round. */
 export type ReadinessChecks = (signal: AbortSignal) => Promise<Record<string, HealthResult>>;
 
-export interface HealthModuleDeps {
-	lifecycle: Lifecycle;
+export interface HealthModuleDeps extends HttpDeps {
 	checks: ReadinessChecks;
-	logger: Logger;
-	/** How long one readiness round may take. */
-	budgetMs: number;
 }
 
-export interface CheckReadinessDeps {
-	lifecycle: Lifecycle;
-	checks: ReadinessChecks;
-	logger: Logger;
+export interface CheckReadinessDeps extends Pick<
+	HealthModuleDeps,
+	'lifecycle' | 'checks' | 'logger'
+> {
 	/** Checks currently reported failing; kept across calls so only a change is logged. */
 	failing: Set<string>;
 }
 
 /** `flags` is one boolean per check, never a detail: a detail could carry a host or a message. */
 export interface Readiness {
-	status: 'ready' | 'degraded' | 'draining';
+	status: ReadinessStatus;
 	flags: Record<string, boolean>;
 }

@@ -1,32 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { Glob } from 'bun';
 import { existsSync } from 'node:fs';
 import { posix } from 'node:path';
-
-const api = `${import.meta.dir}/..`;
-const repo = `${api}/../..`;
-const self = 'apps/api/test/structure.test.ts';
-
-/**
- * Repo-relative paths of every .ts file under the given repo-relative globs. Each glob must find
- * at least one file: a rule over nothing passes whatever the code does, so a broken glob fails.
- */
-const scan = (...patterns: string[]) => {
-	const out = new Set<string>();
-	for (const p of patterns) {
-		let found = 0;
-		for (const f of new Glob(p).scanSync({ cwd: repo })) {
-			const rel = f.replaceAll('\\', '/');
-			if (!rel.includes('node_modules/') && rel !== self) {
-				out.add(rel);
-				found++;
-			}
-		}
-		expect(found, `"${p}" matched no files`).toBeGreaterThan(0);
-	}
-	return [...out].sort();
-};
-const read = (f: string) => Bun.file(`${repo}/${f}`).text();
+import { api, read, scan, strip } from './support/source.ts';
 
 // scripts/ does not exist until a slice adds one; once it does, its glob must match like the rest.
 const everywhere = () =>
@@ -47,42 +22,6 @@ const importers = async (pattern: RegExp) => {
 		if (specifiers(await read(f)).some((s) => pattern.test(s))) found.push(f);
 	}
 	return found;
-};
-
-/**
- * The source with comments blanked and string/template contents emptied, newlines kept so line
- * numbers hold. A small scanner, not a parser: it does not know regex literals (a quote inside
- * one can desync it) nor `${}` nesting inside a template (the whole template is emptied).
- */
-const strip = (src: string) => {
-	let out = '';
-	let i = 0;
-	while (i < src.length) {
-		const ch = src[i]!;
-		const next = src[i + 1];
-		if (ch === '/' && next === '/') {
-			while (i < src.length && src[i] !== '\n') i++;
-		} else if (ch === '/' && next === '*') {
-			const end = src.indexOf('*/', i + 2);
-			const stop = end === -1 ? src.length : end + 2;
-			out += src.slice(i, stop).replaceAll(/[^\n]/g, ' ');
-			i = stop;
-		} else if (ch === "'" || ch === '"' || ch === '`') {
-			out += ch;
-			i++;
-			while (i < src.length && src[i] !== ch) {
-				if (src[i] === '\\') i++;
-				else if (src[i] === '\n') out += '\n';
-				i++;
-			}
-			out += ch;
-			i++;
-		} else {
-			out += ch;
-			i++;
-		}
-	}
-	return out;
 };
 
 /**
@@ -664,6 +603,30 @@ describe('structure', () => {
 			])) {
 				bad.push(`${f} -> ${s}`);
 			}
+		}
+		expect(bad).toEqual([]);
+	});
+
+	// lib takes its types from contracts, so contracts reaching back into the workspace would be a cycle.
+	const leavesContracts = (file: string, src: string) =>
+		specifiers(src).filter((s) => {
+			if (s.startsWith('@tsundoku/')) return true;
+			const to = resolveSpec(file, s);
+			return to !== undefined && !to.startsWith('packages/contracts/src/');
+		});
+
+	test('the contracts-leaf detector catches workspace and out-of-package imports', () => {
+		const from = 'packages/contracts/src/meta.ts';
+		expect(leavesContracts(from, "import { x } from '@tsundoku/lib/errors';")).toHaveLength(1);
+		expect(leavesContracts(from, "import { x } from '../../lib/src/errors.ts';")).toHaveLength(1);
+		expect(leavesContracts(from, "import * as v from 'valibot';")).toEqual([]);
+		expect(leavesContracts(from, "export * from './problem.ts';")).toEqual([]);
+	});
+
+	test('contracts import nothing from the workspace', async () => {
+		const bad: string[] = [];
+		for (const f of scan('packages/contracts/src/**/*.ts')) {
+			for (const s of leavesContracts(f, await read(f))) bad.push(`${f} -> ${s}`);
 		}
 		expect(bad).toEqual([]);
 	});

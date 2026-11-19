@@ -33,3 +33,4 @@ export const SyncScenario = v.strictObject({
 	),
 	expect: state,
 });
+export type SyncScenario = v.InferOutput<typeof SyncScenario>;
