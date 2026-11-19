@@ -3,7 +3,7 @@ import type { Lifecycle, ResourceStack } from '@tsundoku/lib/lifecycle';
 import type { Logger } from '@tsundoku/lib/log';
 import type { buildContainer } from '#src/bootstrap/container.ts';
 import type { Env } from '#src/bootstrap/config.ts';
-import type { AppEnv } from '#src/shared/http/types.ts';
+import type { AppEnv, HttpDeps } from '#src/shared/http/types.ts';
 
 /** What a feature module hands the app: a name, and the routes `createApp` mounts at the root. */
 export interface Module {
@@ -38,11 +38,8 @@ export interface StopOptions {
 	drainMs: number;
 }
 
-export interface AppDeps {
-	logger: Logger;
-	lifecycle: Lifecycle;
+export interface AppDeps extends HttpDeps {
 	modules: Module[];
-	budgetMs: number;
 	/** Mounts routes that provoke failures; off outside tests and local runs. */
 	debugRoutes: boolean;
 }

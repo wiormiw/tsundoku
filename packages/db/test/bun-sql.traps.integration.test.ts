@@ -4,6 +4,9 @@ import { BunSqlDatabase } from '@tsundoku/db';
 import { pgArray } from '@tsundoku/db/sql';
 import { isReachable, testOptions } from './support.ts';
 
+/** What `current_setting` and `pg_backend_pid()` read back in the `SET LOCAL` tests. */
+type Row = { value: string | null; pid: number };
+
 // Each test name states a fact about Bun SQL (or drizzle on it) that the code relies on. When a
 // Bun or drizzle upgrade breaks one, the rule that depends on it needs revisiting.
 
@@ -92,7 +95,6 @@ describe.skipIf(!live)('Bun SQL traps', () => {
 		try {
 			const setting = 'app.user_id';
 			const read = sql`SELECT current_setting(${setting}, true) AS value, pg_backend_pid() AS pid`;
-			type Row = { value: string | null; pid: number };
 			const inside = await single.db.transaction(async (tx) => {
 				await tx.execute(sql.raw(`SET LOCAL ${setting} = 'u1'`));
 				const first = await tx.execute<Row>(read);
@@ -114,7 +116,6 @@ describe.skipIf(!live)('Bun SQL traps', () => {
 			// A value that would break out of a quoted `sql.raw` string, bound instead of interpolated.
 			const id = `u1'; select 'pwned`;
 			const read = sql`SELECT current_setting('app.user_id', true) AS value, pg_backend_pid() AS pid`;
-			type Row = { value: string | null; pid: number };
 			const inside = await single.db.transaction(async (tx) => {
 				await tx.execute(sql`select set_config('app.user_id', ${id}, true)`);
 				return (await tx.execute<Row>(read))[0];

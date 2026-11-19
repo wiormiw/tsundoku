@@ -24,7 +24,7 @@ main.ts          entry only
 bootstrap/       config.ts, container.ts, runtime.ts, app.ts, types.ts (Module, Started, option types)
 middleware/      request-context.ts, error-handler.ts, security.ts, types.ts
 infra/           valkey.ts, runtime-metrics.ts, types.ts
-shared/http/     reply.ts, problem.ts, types.ts (AppEnv)
+shared/http/     reply.ts, problem.ts, types.ts (HttpDeps, RequestContext, AppEnv)
 modules/<m>/     <m>.module.ts, <m>.types.ts, router/<m>.router.ts, use-cases/<verb-noun>.ts,
                  repository/<m>.repository.ts (if it has tables), consumers/<m>.consumer.ts
 ```
@@ -55,13 +55,26 @@ Valkey 4679, OTLP/gRPC 4617, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki
   `packages/lib/src/types.ts`, split into `<area>.types.ts` past ~300 lines). Primitives, named,
   generic and utility types, and destructuring (`({ a }: Opts)`) are fine; local helpers may be
   inline. An object literal nested in a generic (`Record<string, { ... }>`, `Promise<{ ... }>`) is
-  flagged too. Wire shapes come from `@tsundoku/contracts`.
+  flagged too.
 - **Exported types live in types files.** Every exported `interface` and `type` alias is declared in
   a `types.ts` (`<m>.types.ts`, `<area>.types.ts`); only `packages/contracts/src/**` (types inferred
   beside their schemas) and class-companion types (`export type X = InstanceType<typeof X>`,
   `v.InferOutput<typeof X>`) stay beside their value. A module may re-export a moved type
   (`export type { X } from './types.ts'`) to keep its public import path. Derived types
   (`ReturnType<typeof f>`) go in `types.ts` through `import type`.
+- **Define a thing once; derive the rest.** `duplicates.test.ts` enforces it (text heuristics, see
+  its comment for the gaps):
+  - A wire shape is a `@tsundoku/contracts` schema and its inferred type (`export type X =
+    v.InferOutput<typeof X>` beside the schema). A `types.ts` never redeclares its keys: use the
+    type (`ReadinessStatus`, `ProblemView`), or `Pick`/`Omit` it. A module's `types.ts` holds only
+    what contracts don't describe: deps, use-case inputs and results, internal state.
+  - A set of values (a union, an `as const` tuple, a `picklist`) is written once. Write the tuple
+    (a small import-free module such as `lib/observability.ts`, so config can read it without the
+    SDK) and derive the type: `(typeof OTLP_PROTOCOLS)[number]`; `oneOfEnv(OTLP_PROTOCOLS, …)`.
+  - Two declarations never share three identical members. Put the shared ones in a base interface
+    (`HttpDeps`, `RequestContext`) and `extend` it, or `extends Pick<Other, 'a' | 'b'>`.
+  - `@tsundoku/contracts` is a leaf: it imports only `valibot`, so `lib` (which takes `ProblemView`
+    from it) can never form a cycle with it.
 - **`shared/` imports nothing above it.** Nothing under `src/shared/` imports `middleware/`,
   `bootstrap/`, `modules/` or `infra/`; the structure test enforces it.
 - **Object schemas live in contracts and config.** `v.object`, `v.strictObject`, `v.looseObject`

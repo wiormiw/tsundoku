@@ -2,8 +2,10 @@ import type { Logger as OtelLogger, SpanKind } from '@opentelemetry/api';
 import type { LogRecordExporter } from '@opentelemetry/sdk-logs';
 import type { PushMetricExporter } from '@opentelemetry/sdk-metrics';
 import type { SpanExporter } from '@opentelemetry/sdk-trace';
+import type { ProblemView } from '@tsundoku/contracts';
 import type { Logger } from './log.ts';
 import type { BREAKER_STATES } from './circuit-breaker.ts';
+import type { OBSERVABILITY_LEVELS, OTLP_PROTOCOLS } from './observability.ts';
 
 export interface StrOptions {
 	minLength?: number;
@@ -29,7 +31,7 @@ export interface ProblemIds {
 }
 
 export interface ProblemResult {
-	body: ProblemBody;
+	body: ProblemView;
 	status: number;
 }
 
@@ -43,7 +45,7 @@ export interface MutableClock extends Clock {
 	advance(by: Temporal.DurationLike): void;
 }
 
-export type OtlpProtocol = 'grpc' | 'http/protobuf' | 'http/json';
+export type OtlpProtocol = (typeof OTLP_PROTOCOLS)[number];
 
 export interface OtlpUrls {
 	traces: string;
@@ -57,12 +59,7 @@ export interface OtlpExporters {
 	log: LogRecordExporter;
 }
 
-export type ObservabilityLevel =
-	| 'off'
-	| 'metrics'
-	| 'metrics+als'
-	| 'traces-sampled'
-	| 'traces-full';
+export type ObservabilityLevel = (typeof OBSERVABILITY_LEVELS)[number];
 
 export interface TelemetryOptions {
 	serviceName: string;
@@ -179,20 +176,6 @@ export interface LoggerOptions {
 	otelLogger?: OtelLogger | undefined;
 	/** Where lines are written; stdout by default. Tests pass a sink to stay quiet. */
 	destination?: { write(line: string): unknown };
-}
-
-/** RFC 9457 problem details. */
-export interface ProblemBody {
-	type: string;
-	title: string;
-	status: number;
-	detail: string;
-	code: string;
-	details?: Readonly<Record<string, unknown>>;
-	/** Identifies the request in the logs; always present. */
-	requestId: string;
-	/** The trace's id, when the request was traced; the two are different ids. */
-	traceId?: string;
 }
 
 /**

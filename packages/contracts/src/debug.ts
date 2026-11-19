@@ -13,3 +13,4 @@ export const SleepQuery = v.object({
 		v.maxValue(MAX_DEBUG_SLEEP_MS),
 	),
 });
+export type SleepQuery = v.InferOutput<typeof SleepQuery>;
