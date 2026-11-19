@@ -134,3 +134,77 @@ export function handleSignals(options: SignalOptions): void {
 		stop('uncaughtException', 1);
 	});
 }
+
+export interface HealthResult {
+	ok: boolean;
+	detail?: string;
+}
+
+/** Something the container builds that may need starting, draining, health-checking and release. */
+export interface Resource extends AsyncDisposable {
+	readonly name: string;
+	start?(signal: AbortSignal): Promise<void>;
+	drain?(signal: AbortSignal): Promise<void>;
+	check?(signal: AbortSignal): Promise<HealthResult>;
+}
+
+/**
+ * Resources in startup order. Drain and disposal run in reverse, so what was built last goes
+ * first. Disposal keeps going past a failure (a consumer left running would be cut off when its
+ * broker closes) and throws the failures afterwards, like `releaseAll` in akashic.
+ */
+export class ResourceStack implements AsyncDisposable {
+	#stack = new AsyncDisposableStack();
+	#resources: Resource[] = [];
+	#disposal: Promise<void> | undefined;
+
+	/** Starts the resource, then keeps it. One that fails to start is not kept, nor disposed. */
+	async add<R extends Resource>(resource: R, signal: AbortSignal): Promise<R> {
+		await resource.start?.(signal);
+		this.#resources.push(resource);
+		return resource;
+	}
+
+	async drainAll(signal: AbortSignal): Promise<void> {
+		for (const resource of this.#resources.toReversed()) await resource.drain?.(signal);
+	}
+
+	async checkAll(signal: AbortSignal): Promise<Record<string, HealthResult>> {
+		const checked = this.#resources.filter((resource) => resource.check !== undefined);
+		const results = await Promise.all(
+			checked.map(async (resource): Promise<HealthResult> => {
+				try {
+					return await resource.check!(signal);
+				} catch (error) {
+					return { ok: false, detail: error instanceof Error ? error.message : String(error) };
+				}
+			}),
+		);
+		return Object.fromEntries(checked.map((resource, i) => [resource.name, results[i]!]));
+	}
+
+	names(): readonly string[] {
+		return this.#resources.map((resource) => resource.name);
+	}
+
+	[Symbol.asyncDispose](): Promise<void> {
+		this.#disposal ??= this.#dispose();
+		return this.#disposal;
+	}
+
+	async #dispose(): Promise<void> {
+		const failures: unknown[] = [];
+		for (const resource of this.#resources) {
+			this.#stack.defer(async () => {
+				try {
+					await resource[Symbol.asyncDispose]();
+				} catch (error) {
+					failures.push(error);
+				}
+			});
+		}
+		await this.#stack.disposeAsync();
+		if (failures.length === 1) throw failures[0];
+		if (failures.length > 1) throw new AggregateError(failures, 'several could not be released');
+	}
+}
