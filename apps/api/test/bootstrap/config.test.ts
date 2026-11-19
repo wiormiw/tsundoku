@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { loadEnv } from '@tsundoku/lib/config';
-import { assertEnvBudgets, assertEnvSafe, Env } from '#src/config.ts';
+import { assertEnvBudgets, assertEnvSafe, Env } from '#src/bootstrap/config.ts';
 
 const required = {
 	DATABASE_URL: 'postgres://u:p@127.0.0.1:4632/db',
@@ -84,7 +84,7 @@ describe('Env', () => {
 });
 
 test('.env.example parses and names every Env key', async () => {
-	const text = await Bun.file(`${import.meta.dir}/../../../.env.example`).text();
+	const text = await Bun.file(`${import.meta.dir}/../../../../.env.example`).text();
 	const values = Object.fromEntries(
 		text
 			.split('\n')

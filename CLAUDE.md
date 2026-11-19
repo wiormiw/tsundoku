@@ -17,14 +17,38 @@ bun run check          format:check, lint, typecheck, test: what CI runs
 bun run format         oxfmt apps packages
 ```
 
+## Layout (`apps/api/src`)
+
+```
+main.ts          entry only
+bootstrap/       config.ts, container.ts, runtime.ts, app.ts, types.ts (the Module shape)
+middleware/      request-context.ts, error-handler.ts, security.ts
+infra/           valkey.ts, runtime-metrics.ts
+shared/http/     reply.ts, app-env.ts
+modules/<m>/     <m>.module.ts, <m>.types.ts, router/<m>.router.ts, use-cases/<verb-noun>.ts,
+                 repository/<m>.repository.ts (if it has tables), consumers/<m>.consumer.ts
+```
+
+Tests mirror it under `apps/api/test/` (`bootstrap/`, `middleware/`, `modules/<m>/`, `infra/`);
+shared helpers (`testApp`, `recordMetrics`, the Valkey/Postgres probes) are in `test/support/`.
+`health` is the first module. A module is `createXModule(deps): Module`, and `bootstrap/app.ts`
+mounts every module's `routes`; routers translate a use case's result through `reply`, use cases
+hold the logic.
+
 Desktop and Android commands arrive with their slices. Ports (127.0.0.1): API 4600, Postgres 4632,
 Valkey 4679, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki 4610, Tempo 4620.
 
 ## Rules
 
-- **Nothing runs on import.** Files export factories; `container.ts` constructs everything and
-  `main.ts` alone starts the process (`Bun.serve`, `handleSignals`). Only `container.ts` imports
-  InferDI. `apps/api/test/structure.test.ts` enforces these and the syntax rules below.
+- **Nothing runs on import.** Files export factories; `bootstrap/container.ts` constructs
+  everything and `main.ts` alone starts the process (`Bun.serve`, `handleSignals`). Only
+  `container.ts` imports InferDI. `apps/api/test/structure.test.ts` enforces these and the syntax
+  rules below.
+- **Modules are closed.** A module folder holds only the role files in the layout above; modules
+  never import each other (alias or relative); only `src/bootstrap/**` imports from
+  `src/modules/**`; a router never imports its repository (it calls use cases); nothing under
+  `modules/` builds a raw response (`c.json(`, `.body(`, `new Response(`): use `reply`/`respond`.
+  Shared code goes in `shared/`, `middleware/` or `infra/`. The structure test enforces all of it.
 - **Everything with a lifetime is a `Resource`** (`@tsundoku/lib`: `name`, optional `start`,
   `drain`, `check`, and `Symbol.asyncDispose`) added to a `ResourceStack` in startup order. Drain
   and disposal run in reverse and keep going past a failure. Constructors are sync and
@@ -35,7 +59,7 @@ Valkey 4679, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki 4610, Tempo 462
 - **Inside `apps/api`, own-file imports are `#src/...ts`** (the `imports` of its package.json),
   never `../`. The `.ts` extension is part of the specifier (trap 14).
 - **One error funnel.** Deliberate failures are classes from `@tsundoku/lib/errors`; services return
-  `Result`s, and `http/problem.ts` renders them as problem+json. `throw` is for bugs and
+  `Result`s, and `middleware/error-handler.ts` renders them as problem+json. `throw` is for bugs and
   infrastructure failing.
 - **Timeouts are config, and ordered.** Startup asserts `PRE_STOP_DELAY_MS + DRAIN_TIMEOUT_MS +
   DB_CLOSE_TIMEOUT_S * 1000 < SHUTDOWN_TIMEOUT_MS`. Every await on I/O takes an `AbortSignal`.

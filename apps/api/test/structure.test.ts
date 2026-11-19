@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { Glob } from 'bun';
 import { existsSync } from 'node:fs';
+import { posix } from 'node:path';
 
 const api = `${import.meta.dir}/..`;
 const repo = `${api}/../..`;
@@ -107,6 +108,64 @@ const tsOnly = (src: string) => {
 	return rules.filter(([, re]) => re.test(code)).map(([name]) => name);
 };
 
+/**
+ * The repo-relative path a specifier points at, alias or relative, or undefined for a package.
+ * `importer` is repo-relative too. No extension is added: a specifier into a folder stays a folder.
+ */
+const resolveSpec = (importer: string, spec: string) => {
+	if (spec.startsWith('#src/')) return `apps/api/src/${spec.slice('#src/'.length)}`;
+	if (spec.startsWith('./') || spec.startsWith('../')) {
+		return posix.normalize(posix.join(posix.dirname(importer), spec));
+	}
+	return undefined;
+};
+
+const MODULE_PATH = /^apps\/api\/(src|test)\/modules\/([^/]+)(?:\/(.*))?$/;
+const KEBAB_TS = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*\.ts$/;
+
+/** Why a file under apps/api/src/modules does not fit the module shape, or undefined if it does. */
+const moduleLayoutViolation = (path: string) => {
+	const m = /^apps\/api\/src\/modules\/(.+)$/.exec(path);
+	if (!m) return undefined;
+	const parts = m[1]!.split('/');
+	const [name, ...rest] = parts;
+	if (rest.length === 0) return 'a file directly under modules/, which holds module folders only';
+	const roleFiles = new Set([`${name}.module.ts`, `${name}.types.ts`]);
+	const sub: Record<string, (file: string) => boolean> = {
+		router: (f) => f === `${name}.router.ts`,
+		'use-cases': (f) => KEBAB_TS.test(f),
+		repository: (f) => f === `${name}.repository.ts`,
+		consumers: (f) => f === `${name}.consumer.ts`,
+	};
+	if (rest.length === 1) return roleFiles.has(rest[0]!) ? undefined : 'not a module role file';
+	const [dir, file, ...deeper] = rest;
+	const ok = sub[dir!];
+	if (!ok) return `"${dir}/" is not a module subfolder`;
+	if (deeper.length > 0) return `nested below ${dir}/`;
+	return ok(file!) ? undefined : `not an allowed file name in ${dir}/`;
+};
+
+/** Specifiers in `src` that land in a module other than the importer's own (`own`). */
+const crossModuleImports = (file: string, src: string, own: string | undefined) =>
+	specifiers(src).filter((s) => {
+		const hit = MODULE_PATH.exec(resolveSpec(file, s) ?? '');
+		return hit !== null && hit[2] !== own;
+	});
+
+/** Specifiers in `src` that land anywhere under apps/api/src/modules. */
+const moduleImports = (file: string, src: string) =>
+	specifiers(src).filter((s) => /^apps\/api\/src\/modules(\/|$)/.test(resolveSpec(file, s) ?? ''));
+
+/** Specifiers in `src` that land in a module's repository folder. */
+const repositoryImports = (file: string, src: string) =>
+	specifiers(src).filter((s) =>
+		/^apps\/api\/src\/modules\/[^/]+\/repository(\/|$)/.test(resolveSpec(file, s) ?? ''),
+	);
+
+/** A response built by hand instead of through `reply`/`respond`, in comment- and string-free code. */
+const rawResponse = (src: string) =>
+	/\bc\.json\(|\.body\(|new Response\(|Response\.json\(/.test(strip(src));
+
 describe('structure', () => {
 	test('a glob that matches nothing fails the rule instead of passing it', () => {
 		expect(() => scan('apps/api/src/no-such-dir/**/*.ts')).toThrow('matched no files');
@@ -114,7 +173,9 @@ describe('structure', () => {
 	});
 
 	test('only container.ts imports @inferdi/inferdi', async () => {
-		expect(await importers(/^@inferdi\/inferdi(\/|$)/)).toEqual(['apps/api/src/container.ts']);
+		expect(await importers(/^@inferdi\/inferdi(\/|$)/)).toEqual([
+			'apps/api/src/bootstrap/container.ts',
+		]);
 	});
 
 	test('only main.ts calls Bun.serve or handleSignals', async () => {
@@ -177,45 +238,124 @@ describe('structure', () => {
 
 	// scripts/ is scanned when it exists; its rules join in the slice that adds the folder.
 
-	// modules/ is empty in slice 1, so these rules would scan nothing and fail the glob check.
-	// Enabled by the first module (slice B2): drop `.skip` there and run them against real files.
-	// A module is a directory under modules/; beside them sit module.ts (the contract every module
-	// may import) and index.ts (the one file that knows every module).
-	test.skip('a module folder holds role files only', () => {
+	// A module is a directory under modules/ holding <m>.module.ts, <m>.types.ts and the subfolders
+	// router/, use-cases/, repository/ and consumers/, each with the files its role allows.
+	test('the module layout detector flags each stray file and accepts the shape', () => {
+		const m = 'apps/api/src/modules/health';
+		expect(moduleLayoutViolation(`${m}/health.module.ts`)).toBeUndefined();
+		expect(moduleLayoutViolation(`${m}/health.types.ts`)).toBeUndefined();
+		expect(moduleLayoutViolation(`${m}/router/health.router.ts`)).toBeUndefined();
+		expect(moduleLayoutViolation(`${m}/use-cases/check-readiness.ts`)).toBeUndefined();
+		expect(moduleLayoutViolation(`${m}/repository/health.repository.ts`)).toBeUndefined();
+		expect(moduleLayoutViolation(`${m}/consumers/health.consumer.ts`)).toBeUndefined();
+		expect(moduleLayoutViolation(`${m}/health.service.ts`)).toBeDefined();
+		expect(moduleLayoutViolation(`${m}/billing.module.ts`)).toBeDefined();
+		expect(moduleLayoutViolation(`${m}/router/extra.ts`)).toBeDefined();
+		expect(moduleLayoutViolation(`${m}/use-cases/CheckReadiness.ts`)).toBeDefined();
+		expect(moduleLayoutViolation(`${m}/use-cases/deep/check.ts`)).toBeDefined();
+		expect(moduleLayoutViolation(`${m}/repository/queries.ts`)).toBeDefined();
+		expect(moduleLayoutViolation(`${m}/consumers/health.router.ts`)).toBeDefined();
+		expect(moduleLayoutViolation(`${m}/helpers/x.ts`)).toBeDefined();
+		expect(moduleLayoutViolation('apps/api/src/modules/stray.ts')).toBeDefined();
+	});
+
+	test('a module folder holds role files only', () => {
 		const stray: string[] = [];
-		for (const f of scan('apps/api/src/modules/*/*.ts')) {
-			const [, name, file] = /^apps\/api\/src\/modules\/([^/]+)\/(.+)$/.exec(f)!;
-			const role = new RegExp(
-				`^${name}(\\.[a-z][a-z0-9-]*\\.service|\\.(module|service|routes|consumer|types|grpc|graphql))\\.ts$`,
-			);
-			if (!role.test(file!)) stray.push(f);
+		for (const f of scan('apps/api/src/modules/**/*.ts')) {
+			const why = moduleLayoutViolation(f);
+			if (why) stray.push(`${f}: ${why}`);
 		}
 		expect(stray).toEqual([]);
 	});
 
-	test.skip('modules never import each other, nor the module list', async () => {
+	test('the cross-module detector catches alias and relative imports into another module', () => {
+		const from = 'apps/api/src/modules/health/router/health.router.ts';
+		const hit = (src: string, file = from, own = 'health') => crossModuleImports(file, src, own);
+		expect(hit("import { x } from '#src/modules/goals/goals.module.ts';")).toHaveLength(1);
+		expect(hit("import { x } from '../../goals/goals.types.ts';")).toHaveLength(1);
+		expect(hit("export * from '#src/modules/goals/use-cases/a.ts';")).toHaveLength(1);
+		expect(hit("const m = await import('#src/modules/goals/goals.module.ts');")).toHaveLength(1);
+		expect(hit("import { x } from '../../../../test/modules/goals/a.ts';", from)).toHaveLength(1);
+		expect(hit("import { x } from '#src/modules/health/health.types.ts';")).toEqual([]);
+		expect(hit("import { x } from '../health.types.ts';")).toEqual([]);
+		expect(hit("import { x } from '#src/bootstrap/types.ts';")).toEqual([]);
+		expect(hit("import { x } from 'hono';")).toEqual([]);
+	});
+
+	test('modules never import each other', async () => {
 		const crossing: string[] = [];
 		for (const f of scan('apps/api/src/modules/*/**/*.ts', 'apps/api/test/modules/*/**/*.ts')) {
-			const own = /^apps\/api\/(?:src|test)\/modules\/([^/]+)\//.exec(f)?.[1];
-			for (const s of specifiers(await read(f))) {
-				const under = /^#src\/modules(?:\/(.*))?$/.exec(s);
-				if (!under) continue;
-				const rel = under[1] || 'index.ts';
-				if (rel === 'module.ts') continue;
-				if (rel.split('/')[0] !== own) crossing.push(`${f} -> ${rel}`);
-			}
+			const own = MODULE_PATH.exec(f)?.[2];
+			for (const s of crossModuleImports(f, await read(f), own)) crossing.push(`${f} -> ${s}`);
 		}
 		expect(crossing).toEqual([]);
 	});
 
-	test.skip('no fail. and no raw responses under modules/', async () => {
+	test('the modules-import detector catches alias and relative imports of a module', () => {
+		const from = 'apps/api/src/middleware/security.ts';
+		expect(
+			moduleImports(from, "import { x } from '#src/modules/health/health.module.ts';"),
+		).toHaveLength(1);
+		expect(
+			moduleImports(from, "import { x } from '../modules/health/health.module.ts';"),
+		).toHaveLength(1);
+		expect(moduleImports(from, "import { x } from '#src/bootstrap/types.ts';")).toEqual([]);
+		expect(moduleImports(from, "import { x } from 'hono';")).toEqual([]);
+	});
+
+	test('only src/bootstrap imports from src/modules', async () => {
+		const outside: string[] = [];
+		for (const f of scan('apps/api/src/**/*.ts')) {
+			if (f.startsWith('apps/api/src/bootstrap/') || f.startsWith('apps/api/src/modules/'))
+				continue;
+			for (const s of moduleImports(f, await read(f))) outside.push(`${f} -> ${s}`);
+		}
+		expect(outside).toEqual([]);
+	});
+
+	test('the router detector catches a repository import, alias or relative', () => {
+		const from = 'apps/api/src/modules/health/router/health.router.ts';
+		expect(
+			repositoryImports(
+				from,
+				"import { r } from '#src/modules/health/repository/health.repository.ts';",
+			),
+		).toHaveLength(1);
+		expect(
+			repositoryImports(from, "import { r } from '../repository/health.repository.ts';"),
+		).toHaveLength(1);
+		expect(
+			repositoryImports(
+				from,
+				"import { c } from '#src/modules/health/use-cases/check-readiness.ts';",
+			),
+		).toEqual([]);
+		expect(
+			repositoryImports(from, "import { c } from '#src/modules/health/health.types.ts';"),
+		).toEqual([]);
+	});
+
+	test('routers never import a repository directly', async () => {
+		const bad: string[] = [];
+		for (const f of scan('apps/api/src/modules/*/router/**/*.ts')) {
+			for (const s of repositoryImports(f, await read(f))) bad.push(`${f} -> ${s}`);
+		}
+		expect(bad).toEqual([]);
+	});
+
+	test('the raw-response detector catches each form and ignores look-alikes', () => {
+		expect(rawResponse('return c.json({ a: 1 });')).toBe(true);
+		expect(rawResponse('return c.body(null, 204);')).toBe(true);
+		expect(rawResponse('return new Response("x");')).toBe(true);
+		expect(rawResponse('return Response.json({});')).toBe(true);
+		expect(rawResponse('return reply(c, HealthView, { status: "ok" });')).toBe(false);
+		expect(rawResponse('// c.json({}) is not allowed\nconst s = "new Response(";')).toBe(false);
+	});
+
+	test('no raw responses under modules/', async () => {
 		const bad: string[] = [];
 		for (const f of scan('apps/api/src/modules/**/*.ts')) {
-			const code = strip(await read(f));
-			if (/\bfail\.[A-Za-z_]/.test(code)) bad.push(`${f}: fail.`);
-			if (/\b\w+\.json\(|\.body\(|new Response\(|Response\.json\(/.test(code)) {
-				bad.push(`${f}: raw response`);
-			}
+			if (rawResponse(await read(f))) bad.push(f);
 		}
 		expect(bad).toEqual([]);
 	});

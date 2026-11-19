@@ -1,42 +1,25 @@
 import { Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
-import { createMiddleware } from 'hono/factory';
 import * as v from 'valibot';
-import { PayloadTooLarge, ValidationFailed } from '@tsundoku/lib/errors';
+import { ValidationFailed } from '@tsundoku/lib/errors';
 import { untilAborted } from '@tsundoku/lib/abort';
-import type { HealthResult, Lifecycle } from '@tsundoku/lib/lifecycle';
+import type { Lifecycle } from '@tsundoku/lib/lifecycle';
 import type { Logger } from '@tsundoku/lib/log';
-import type { AppEnv } from '#src/http/env.ts';
-import { healthRoutes } from '#src/http/meta.ts';
-import { notFound, problemHandler, problemResponse } from '#src/http/problem.ts';
-import { requestContext } from '#src/http/request-context.ts';
+import type { Module } from '#src/bootstrap/types.ts';
+import { notFound, problemHandler } from '#src/middleware/error-handler.ts';
+import { requestContext } from '#src/middleware/request-context.ts';
+import { bodyCeiling, securityHeaders } from '#src/middleware/security.ts';
+import type { AppEnv } from '#src/shared/http/app-env.ts';
 
-const MAX_BODY_BYTES = 1024 * 1024;
 const MAX_DEBUG_SLEEP_MS = 30_000;
 
 export interface AppDeps {
 	logger: Logger;
 	lifecycle: Lifecycle;
-	checks: () => Promise<Record<string, HealthResult>>;
+	modules: Module[];
 	budgetMs: number;
 	/** Mounts routes that provoke failures; off outside tests and local runs. */
 	debugRoutes: boolean;
 }
-
-const security = createMiddleware<AppEnv>(async (c, next) => {
-	c.header('content-security-policy', "default-src 'none'; frame-ancestors 'none'");
-	c.header('x-content-type-options', 'nosniff');
-	c.header('referrer-policy', 'no-referrer');
-	await next();
-});
-
-// Counted as the body streams in, so a chunked body is cut off too. Over it, the answer is a 413
-// problem with the request id, unlike Bun's bare 413 at the server's own ceiling.
-const ceiling = bodyLimit({
-	maxSize: MAX_BODY_BYTES,
-	onError: (c) =>
-		problemResponse(c, new PayloadTooLarge(`Request body exceeds ${MAX_BODY_BYTES} bytes.`)),
-});
 
 const SleepQuery = v.object({
 	ms: v.pipe(
@@ -59,9 +42,9 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 				service: 'tsundoku',
 			}),
 		)
-		.use(security)
-		.use((c, next) => ceiling(c, next))
-		.route('/', healthRoutes({ lifecycle: deps.lifecycle, checks: deps.checks }));
+		.use(securityHeaders)
+		.use((c, next) => bodyCeiling(c, next));
+	for (const module of deps.modules) app.route('/', module.routes);
 
 	if (deps.debugRoutes) {
 		// Lets a test hold a request open to watch the deadline, a disconnect or a drain act on it.

@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import * as v from 'valibot';
 import { ProblemView } from '@tsundoku/contracts';
-import { recordMetrics } from '../metrics.ts';
-import { testApp } from './support.ts';
+import { recordMetrics } from '../support/metrics.ts';
+import { testApp } from '../support/app.ts';
 
 const meters = recordMetrics();
 

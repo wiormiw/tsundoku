@@ -3,8 +3,8 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import * as v from 'valibot';
 import type { AppError } from '@tsundoku/lib/errors';
 import type { Result } from '@tsundoku/lib/result';
-import type { AppEnv } from './env.ts';
-import { problemResponse } from './problem.ts';
+import type { AppEnv } from '#src/shared/http/app-env.ts';
+import { problemResponse } from '#src/middleware/error-handler.ts';
 
 /**
  * Sends `value` as `view` describes it. Parsing drops keys the view doesn't declare, so a column

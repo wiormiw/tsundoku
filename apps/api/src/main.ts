@@ -1,9 +1,9 @@
 import { websocket } from '@hono/bun';
 import { loadEnv } from '@tsundoku/lib/config';
 import { handleSignals } from '@tsundoku/lib/lifecycle';
-import { assertEnvBudgets, assertEnvSafe, Env } from '#src/config.ts';
-import { buildContainer } from '#src/container.ts';
-import { listen, start, stop, type Served, type Started } from '#src/runtime.ts';
+import { assertEnvBudgets, assertEnvSafe, Env } from '#src/bootstrap/config.ts';
+import { buildContainer } from '#src/bootstrap/container.ts';
+import { listen, start, stop, type Served, type Started } from '#src/bootstrap/runtime.ts';
 
 const MAX_REQUEST_BODY_BYTES = 1024 * 1024;
 

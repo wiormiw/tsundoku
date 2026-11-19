@@ -2,10 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import { loadEnv } from '@tsundoku/lib/config';
 import { ResourceStack, type Lifecycle, type Resource } from '@tsundoku/lib/lifecycle';
 import { captureLogger } from '@tsundoku/lib/testing';
-import { Env } from '#src/config.ts';
-import type { AppContainer } from '#src/container.ts';
-import type { HealthResult } from '@tsundoku/lib/lifecycle';
-import { logReadinessChanges, start, stop, type Started } from '#src/runtime.ts';
+import { Env } from '#src/bootstrap/config.ts';
+import type { AppContainer } from '#src/bootstrap/container.ts';
+import { start, stop, type Started } from '#src/bootstrap/runtime.ts';
 
 const env = loadEnv(Env, {
 	DATABASE_URL: 'postgres://u:p@127.0.0.1:1/db',
@@ -231,45 +230,5 @@ describe('stop', () => {
 			}),
 		).rejects.toThrow('release broke');
 		expect(events.at(-1)).toBe('markStopped');
-	});
-});
-
-describe('logReadinessChanges', () => {
-	const level = { info: 30, warn: 40, error: 50 };
-
-	test('logs a failing check at warn once, then recovery at info, and nothing while steady', async () => {
-		const { logger, lines } = captureLogger();
-		let result: Record<string, HealthResult> = { database: { ok: true }, valkey: { ok: true } };
-		const checks = logReadinessChanges(async () => result, logger);
-		await checks();
-		expect(lines).toEqual([]);
-
-		result = { database: { ok: true }, valkey: { ok: false, detail: 'connection refused' } };
-		await checks();
-		await checks();
-		expect(lines).toHaveLength(1);
-		expect(lines[0]).toMatchObject({
-			level: level.warn,
-			check: 'valkey',
-			detail: 'connection refused',
-			msg: 'readiness check failing',
-		});
-
-		result = { database: { ok: true }, valkey: { ok: true } };
-		await checks();
-		await checks();
-		expect(lines).toHaveLength(2);
-		expect(lines[1]).toMatchObject({ level: level.info, check: 'valkey' });
-	});
-
-	test('a throwing checks() is logged at error once and still rethrown', async () => {
-		const { logger, lines } = captureLogger();
-		const checks = logReadinessChanges(async () => {
-			throw new Error('boom');
-		}, logger);
-		await expect(checks()).rejects.toThrow('boom');
-		await expect(checks()).rejects.toThrow('boom');
-		expect(lines).toHaveLength(1);
-		expect(lines[0]).toMatchObject({ level: level.error, msg: 'readiness checks threw' });
 	});
 });

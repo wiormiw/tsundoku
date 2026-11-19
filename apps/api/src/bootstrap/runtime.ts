@@ -1,10 +1,11 @@
 import type { Hono } from 'hono';
-import { ResourceStack, type HealthResult, type Lifecycle } from '@tsundoku/lib/lifecycle';
+import { ResourceStack, type Lifecycle } from '@tsundoku/lib/lifecycle';
 import type { Logger } from '@tsundoku/lib/log';
-import { createApp } from '#src/app.ts';
-import type { Env } from '#src/config.ts';
-import type { AppContainer } from '#src/container.ts';
-import type { AppEnv } from '#src/http/env.ts';
+import { createApp } from '#src/bootstrap/app.ts';
+import type { Env } from '#src/bootstrap/config.ts';
+import type { AppContainer } from '#src/bootstrap/container.ts';
+import { createHealthModule } from '#src/modules/health/health.module.ts';
+import type { AppEnv } from '#src/shared/http/app-env.ts';
 
 /** Room for each connect timeout to run out and report before the deadline cuts in. */
 const STARTUP_SLACK_MS = 2000;
@@ -22,43 +23,6 @@ async function release(stack: ResourceStack, logger: Logger): Promise<void> {
 	const resources = [...stack.names()];
 	await stack[Symbol.asyncDispose]();
 	logger.info({ resources }, 'resources disposed');
-}
-
-/**
- * Wraps the readiness checks so a dependency going bad is logged, which `/readyz` hides on
- * purpose (the wire carries flags only). It logs on a change per check, not on every probe: a
- * probe every few seconds would otherwise repeat the same line for the whole outage.
- */
-export function logReadinessChanges(
-	checks: () => Promise<Record<string, HealthResult>>,
-	logger: Logger,
-): () => Promise<Record<string, HealthResult>> {
-	const log = logger.child({ component: 'readiness' });
-	// Absent means "not seen yet", which counts as healthy so a healthy start logs nothing.
-	const failing = new Set<string>();
-	const transition = (name: string, ok: boolean, onFail: () => void) => {
-		if (ok && failing.delete(name)) log.info({ check: name }, 'readiness check recovered');
-		else if (!ok && !failing.has(name)) {
-			failing.add(name);
-			onFail();
-		}
-	};
-	return async () => {
-		let results: Record<string, HealthResult>;
-		try {
-			results = await checks();
-		} catch (error) {
-			transition('(checks)', false, () => log.error({ err: error }, 'readiness checks threw'));
-			throw error;
-		}
-		transition('(checks)', true, () => {});
-		for (const [name, result] of Object.entries(results)) {
-			transition(name, result.ok, () =>
-				log.warn({ check: name, detail: result.detail }, 'readiness check failing'),
-			);
-		}
-		return results;
-	};
 }
 
 /**
@@ -95,10 +59,14 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 		const app = createApp({
 			logger,
 			lifecycle,
-			checks: logReadinessChanges(
-				() => resources.checkAll(lifecycle.linkedSignal(env.REQUEST_TIMEOUT_MS)),
-				logger,
-			),
+			modules: [
+				createHealthModule({
+					lifecycle,
+					logger,
+					checks: (signal) => resources.checkAll(signal),
+					budgetMs: env.REQUEST_TIMEOUT_MS,
+				}),
+			],
 			budgetMs: env.REQUEST_TIMEOUT_MS,
 			debugRoutes: env.DEBUG_ROUTES,
 		});

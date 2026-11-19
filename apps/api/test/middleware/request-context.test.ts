@@ -4,11 +4,11 @@ import { ProblemView } from '@tsundoku/contracts';
 import { Hono } from 'hono';
 import { createLifecycle } from '@tsundoku/lib/lifecycle';
 import { captureLogger, recordSpans } from '@tsundoku/lib/testing';
-import type { AppEnv } from '#src/http/env.ts';
-import { problemHandler } from '#src/http/problem.ts';
-import { currentContext, methodLabel, requestContext } from '#src/http/request-context.ts';
-import { recordMetrics } from '../metrics.ts';
-import { testApp } from './support.ts';
+import type { AppEnv } from '#src/shared/http/app-env.ts';
+import { problemHandler } from '#src/middleware/error-handler.ts';
+import { currentContext, methodLabel, requestContext } from '#src/middleware/request-context.ts';
+import { recordMetrics } from '../support/metrics.ts';
+import { testApp } from '../support/app.ts';
 
 const meters = recordMetrics();
 recordSpans();

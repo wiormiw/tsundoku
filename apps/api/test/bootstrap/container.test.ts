@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { BunSqlDatabase } from '@tsundoku/db';
 import { loadEnv } from '@tsundoku/lib/config';
-import { Env } from '#src/config.ts';
-import { buildContainer } from '#src/container.ts';
+import { Env } from '#src/bootstrap/config.ts';
+import { buildContainer } from '#src/bootstrap/container.ts';
 import { Valkey } from '#src/infra/valkey.ts';
 import { RuntimeMetrics } from '#src/infra/runtime-metrics.ts';
 
