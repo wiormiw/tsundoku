@@ -7,3 +7,9 @@ export interface RequestContextOptions {
 	lifecycle: Lifecycle;
 	service: string;
 }
+
+export interface RequestContext {
+	requestId: string;
+	traceId: string | undefined;
+	logger: Logger;
+}

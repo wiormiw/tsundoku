@@ -1,8 +1,8 @@
 import { bodyLimit } from 'hono/body-limit';
 import { createMiddleware } from 'hono/factory';
 import { PayloadTooLarge } from '@tsundoku/lib/errors';
-import { problemResponse } from '#src/middleware/error-handler.ts';
-import type { AppEnv } from '#src/shared/http/app-env.ts';
+import { problemResponse } from '#src/shared/http/problem.ts';
+import type { AppEnv } from '#src/shared/http/types.ts';
 
 const MAX_BODY_BYTES = 1024 * 1024;
 

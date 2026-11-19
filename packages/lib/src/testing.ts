@@ -12,6 +12,7 @@ import { pino } from 'pino';
 import { AppError } from './errors.ts';
 import type { ErrorOf, Result } from './result.ts';
 import type { CapturedLogger } from './types.ts';
+export type { Equal } from './types.ts';
 
 // OpenTelemetry ignores a second global registration, and `bun test` runs every file in one
 // process, so the provider is registered once and every caller shares its exporter.
@@ -80,10 +81,6 @@ export function expectErr(
 
 /** Compiles only when `value` is a T; returns it, so a runtime check can follow. */
 export const expectType = <T>(value: T): T => value;
-
-/** True only when A and B are the same type, not merely assignable either way. */
-export type Equal<A, B> =
-	(<X>() => X extends A ? 1 : 2) extends <X>() => X extends B ? 1 : 2 ? true : false;
 
 /** Compiles only when T is `true`: `assertTrue<Equal<A, B>>()`. */
 export const assertTrue = <_T extends true>(): void => {};

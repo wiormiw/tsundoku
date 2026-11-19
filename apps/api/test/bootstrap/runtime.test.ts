@@ -3,7 +3,7 @@ import { loadEnv } from '@tsundoku/lib/config';
 import { ResourceStack, type Lifecycle, type Resource } from '@tsundoku/lib/lifecycle';
 import { captureLogger } from '@tsundoku/lib/testing';
 import { Env } from '#src/bootstrap/config.ts';
-import type { AppContainer } from '#src/bootstrap/container.ts';
+import type { AppContainer } from '#src/bootstrap/types.ts';
 import { start, stop } from '#src/bootstrap/runtime.ts';
 import type { Started } from '#src/bootstrap/types.ts';
 

@@ -1,5 +1,5 @@
 import { HTTPException } from 'hono/http-exception';
-import type { Context, ErrorHandler, NotFoundHandler } from 'hono';
+import type { ErrorHandler, NotFoundHandler } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import {
 	AppError,
@@ -10,31 +10,14 @@ import {
 	ValidationFailed,
 } from '@tsundoku/lib/errors';
 import type { Logger } from '@tsundoku/lib/log';
-import { PROBLEM_CONTENT_TYPE, toProblem } from '@tsundoku/lib/problem';
 import { isTimeout } from '@tsundoku/lib/tracing';
-import type { AppEnv } from '#src/shared/http/app-env.ts';
+import { problemResponse } from '#src/shared/http/problem.ts';
+import type { AppEnv } from '#src/shared/http/types.ts';
 
 // nginx's "client closed request": keeps disconnects out of the 5xx count.
 const CLIENT_CLOSED_REQUEST = 499;
 // Seconds a client cut off by shutdown waits before retrying; another instance takes it by then.
 const SHUTDOWN_RETRY_AFTER = '5';
-
-/** The problem+json response for a failure; also how `respond` renders a returned `err`. */
-export function problemResponse<E extends AppEnv>(c: Context<E>, failure: AppError): Response {
-	const { body, status } = toProblem(failure, {
-		requestId: c.get('requestId') ?? '',
-		traceId: c.get('traceId'),
-	});
-	// Our own deadline passing is a gateway timeout, not the 502 an upstream's failure gets.
-	const timedOut = failure instanceof RequestTimeout;
-	const rendered = timedOut ? { ...body, status: 504, title: 'Request timed out' } : body;
-	// newResponse, not `new Response`, so headers set earlier (request id, Retry-After) ride along.
-	return c.newResponse(
-		JSON.stringify(rendered),
-		(timedOut ? 504 : status) as ContentfulStatusCode,
-		{ 'content-type': PROBLEM_CONTENT_TYPE },
-	);
-}
 
 /**
  * The one place a thrown failure becomes a response. `shutdown` is the lifecycle's signal: a

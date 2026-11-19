@@ -149,15 +149,24 @@ test('a dead OTLP endpoint does not block startup or shutdown', async () => {
 		stdout: 'pipe',
 		stderr: 'pipe',
 	});
-	const [out, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
-	expect(code).toBe(0);
-	const result = JSON.parse(out.trim().split('\n').at(-1)!) as {
-		elapsedMs: number;
-		unhandled: number;
-		warnings: number;
-	};
-	expect(result.elapsedMs).toBeLessThan(1000 + 500);
-	expect(result.unhandled).toBe(0);
-	// Traces, metrics and logs all fail; the rate limit lets one warning through.
-	expect(result.warnings).toBe(1);
+	try {
+		// stderr is drained too: a full pipe would stall the child, and it explains a failure.
+		const [out, err, code] = await Promise.all([
+			new Response(child.stdout).text(),
+			new Response(child.stderr).text(),
+			child.exited,
+		]);
+		expect(code, err).toBe(0);
+		const result = JSON.parse(out.trim().split('\n').at(-1)!) as {
+			elapsedMs: number;
+			unhandled: number;
+			warnings: number;
+		};
+		expect(result.elapsedMs).toBeLessThan(1000 + 500);
+		expect(result.unhandled).toBe(0);
+		// Traces, metrics and logs all fail; the rate limit lets one warning through.
+		expect(result.warnings).toBe(1);
+	} finally {
+		child.kill();
+	}
 }, 15_000);

@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { HealthView, ReadinessView } from '@tsundoku/contracts';
 import type { CheckReadinessDeps } from '#src/modules/health/health.types.ts';
 import { checkReadiness } from '#src/modules/health/use-cases/check-readiness.ts';
-import type { AppEnv } from '#src/shared/http/app-env.ts';
+import type { AppEnv } from '#src/shared/http/types.ts';
 import { reply } from '#src/shared/http/reply.ts';
 
 /**

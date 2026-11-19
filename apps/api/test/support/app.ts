@@ -1,6 +1,7 @@
 import { createLifecycle } from '@tsundoku/lib/lifecycle';
 import { captureLogger } from '@tsundoku/lib/testing';
-import { createApp, type AppDeps } from '#src/bootstrap/app.ts';
+import { createApp } from '#src/bootstrap/app.ts';
+import type { AppDeps } from '#src/bootstrap/types.ts';
 import { createHealthModule } from '#src/modules/health/health.module.ts';
 import type { ReadinessChecks } from '#src/modules/health/health.types.ts';
 

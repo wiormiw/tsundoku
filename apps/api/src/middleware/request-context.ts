@@ -3,12 +3,11 @@ import { httpInstrumentationMiddleware } from '@hono/otel';
 import { createNoopMeter, metrics, trace, type MeterProvider, type Span } from '@opentelemetry/api';
 import { createMiddleware } from 'hono/factory';
 import { RequestTimeout } from '@tsundoku/lib/errors';
-import type { Logger } from '@tsundoku/lib/log';
 import { LATENCY_BUCKETS_S } from '@tsundoku/lib/metrics';
 import { recordThrow, recordTimeout } from '@tsundoku/lib/tracing';
-import type { AppEnv } from '#src/shared/http/app-env.ts';
-import { problemResponse } from '#src/middleware/error-handler.ts';
-import type { RequestContextOptions } from '#src/middleware/types.ts';
+import type { AppEnv } from '#src/shared/http/types.ts';
+import { problemResponse } from '#src/shared/http/problem.ts';
+import type { RequestContext, RequestContextOptions } from '#src/middleware/types.ts';
 
 export const REQUEST_ID_HEADER = 'x-request-id';
 
@@ -32,12 +31,6 @@ const STANDARD_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE
 /** The `http.request.method` label: a standard verb, else `_OTHER`. */
 export const methodLabel = (method: string): string =>
 	STANDARD_METHODS.has(method) ? method : '_OTHER';
-
-export interface RequestContext {
-	requestId: string;
-	traceId: string | undefined;
-	logger: Logger;
-}
 
 const store = new AsyncLocalStorage<RequestContext>();
 

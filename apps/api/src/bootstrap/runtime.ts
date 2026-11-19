@@ -1,7 +1,7 @@
 import { ResourceStack } from '@tsundoku/lib/lifecycle';
 import type { Logger } from '@tsundoku/lib/log';
 import { createApp } from '#src/bootstrap/app.ts';
-import type { AppContainer } from '#src/bootstrap/container.ts';
+import type { AppContainer } from '#src/bootstrap/types.ts';
 import type { ListenOptions, Served, Started, StopOptions } from '#src/bootstrap/types.ts';
 import { createHealthModule } from '#src/modules/health/health.module.ts';
 
