@@ -3,12 +3,12 @@ import { httpInstrumentationMiddleware } from '@hono/otel';
 import { createNoopMeter, metrics, trace, type MeterProvider, type Span } from '@opentelemetry/api';
 import { createMiddleware } from 'hono/factory';
 import { RequestTimeout } from '@tsundoku/lib/errors';
-import type { Lifecycle } from '@tsundoku/lib/lifecycle';
 import type { Logger } from '@tsundoku/lib/log';
 import { LATENCY_BUCKETS_S } from '@tsundoku/lib/metrics';
 import { recordThrow, recordTimeout } from '@tsundoku/lib/tracing';
 import type { AppEnv } from '#src/shared/http/app-env.ts';
 import { problemResponse } from '#src/middleware/error-handler.ts';
+import type { RequestContextOptions } from '#src/middleware/types.ts';
 
 export const REQUEST_ID_HEADER = 'x-request-id';
 
@@ -69,12 +69,7 @@ function routeTemplate(matched: readonly { method: string; path: string }[]): st
 }
 
 /** A server span, a request id, a deadline signal, a duration metric and one access-log line. */
-export function requestContext(options: {
-	budgetMs: number;
-	logger: Logger;
-	lifecycle: Lifecycle;
-	service: string;
-}) {
+export function requestContext(options: RequestContextOptions) {
 	const log = options.logger.child({ component: 'http' });
 	const traced = httpInstrumentationMiddleware({
 		serviceName: options.service,

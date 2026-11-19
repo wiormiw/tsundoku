@@ -1,4 +1,5 @@
 import type { AppError, ErrorKind } from './errors.ts';
+import type { ProblemIds, ProblemResult } from './types.ts';
 
 /** The only place an error kind becomes an HTTP status. */
 export const httpStatusByKind: Record<ErrorKind, number> = {
@@ -47,10 +48,7 @@ const titleByKind: Record<ErrorKind, string> = {
 	internal: 'Unexpected error',
 };
 
-export function toProblem(
-	error: AppError,
-	ids: { requestId: string; traceId?: string | undefined },
-): { body: ProblemBody; status: number } {
+export function toProblem(error: AppError, ids: ProblemIds): ProblemResult {
 	const status = httpStatusByKind[error.kind];
 	return {
 		status,

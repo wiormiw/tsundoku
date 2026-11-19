@@ -3,7 +3,8 @@ import { loadEnv } from '@tsundoku/lib/config';
 import { handleSignals } from '@tsundoku/lib/lifecycle';
 import { assertEnvBudgets, assertEnvSafe, Env } from '#src/bootstrap/config.ts';
 import { buildContainer } from '#src/bootstrap/container.ts';
-import { listen, start, stop, type Served, type Started } from '#src/bootstrap/runtime.ts';
+import { listen, start, stop } from '#src/bootstrap/runtime.ts';
+import type { Served, Started } from '#src/bootstrap/types.ts';
 
 const MAX_REQUEST_BODY_BYTES = 1024 * 1024;
 

@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import * as v from 'valibot';
+import { MAX_DEBUG_SLEEP_MS, SleepQuery } from '@tsundoku/contracts';
 import { ValidationFailed } from '@tsundoku/lib/errors';
 import { untilAborted } from '@tsundoku/lib/abort';
 import type { Lifecycle } from '@tsundoku/lib/lifecycle';
@@ -10,8 +11,6 @@ import { requestContext } from '#src/middleware/request-context.ts';
 import { bodyCeiling, securityHeaders } from '#src/middleware/security.ts';
 import type { AppEnv } from '#src/shared/http/app-env.ts';
 
-const MAX_DEBUG_SLEEP_MS = 30_000;
-
 export interface AppDeps {
 	logger: Logger;
 	lifecycle: Lifecycle;
@@ -20,16 +19,6 @@ export interface AppDeps {
 	/** Mounts routes that provoke failures; off outside tests and local runs. */
 	debugRoutes: boolean;
 }
-
-const SleepQuery = v.object({
-	ms: v.pipe(
-		v.string(),
-		v.transform(Number),
-		v.integer(),
-		v.minValue(0),
-		v.maxValue(MAX_DEBUG_SLEEP_MS),
-	),
-});
 
 /** The HTTP surface: cross-cutting middleware around the routes. */
 export function createApp(deps: AppDeps): Hono<AppEnv> {

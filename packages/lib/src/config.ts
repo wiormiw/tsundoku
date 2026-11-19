@@ -1,9 +1,10 @@
 import * as v from 'valibot';
+import type { IntOptions, StrOptions } from './types.ts';
 
 // Every variable arrives as a string. These builders coerce one, apply its default (given as the
 // string an operator would write), and validate the result. Without a default a key is required.
 
-export const str = (options: { minLength?: number; default?: string } = {}) => {
+export const str = (options: StrOptions = {}) => {
 	const schema = v.pipe(
 		v.string('is required'),
 		v.minLength(options.minLength ?? 0, 'must not be empty'),
@@ -11,7 +12,7 @@ export const str = (options: { minLength?: number; default?: string } = {}) => {
 	return options.default === undefined ? schema : v.optional(schema, options.default);
 };
 
-export const int = (options: { min?: number; max?: number; default?: number } = {}) => {
+export const int = (options: IntOptions = {}) => {
 	const text = v.string('is required');
 	return v.pipe(
 		options.default === undefined ? text : v.optional(text, String(options.default)),

@@ -10,6 +10,7 @@ import {
 	type TextMapGetter,
 } from '@opentelemetry/api';
 import { AppError } from './errors.ts';
+import type { TracedOptions } from './types.ts';
 
 export const tracer = () => trace.getTracer('tsundoku');
 
@@ -79,7 +80,7 @@ export function traced<T>(
 	name: string,
 	attributes: Attributes,
 	fn: (span: Span) => Promise<T>,
-	options: { kind?: SpanKind | undefined; signal?: AbortSignal | undefined } = {},
+	options: TracedOptions = {},
 ): Promise<T> {
 	return tracer().startActiveSpan(
 		name,
@@ -110,7 +111,7 @@ export function tracedChild<T>(
 	name: string,
 	attributes: Attributes,
 	fn: (span: Span) => Promise<T>,
-	options: { kind?: SpanKind | undefined; signal?: AbortSignal | undefined } = {},
+	options: TracedOptions = {},
 ): Promise<T> {
 	const parent = trace.getActiveSpan();
 	if (parent?.isRecording()) return traced(name, attributes, fn, options);

@@ -1,3 +1,4 @@
+import type { MutableClock } from './types.ts';
 // Temporal.Instant is the time type everywhere; Date appears only at the driver edge.
 
 export interface Clock {
@@ -13,7 +14,7 @@ export function fixedClock(iso: string): Clock {
 }
 
 /** A clock a test can move forward. */
-export function mutableClock(iso: string): Clock & { advance(by: Temporal.DurationLike): void } {
+export function mutableClock(iso: string): MutableClock {
 	let instant = Temporal.Instant.from(iso);
 	return {
 		now: () => instant,
