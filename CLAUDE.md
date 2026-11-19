@@ -21,9 +21,9 @@ bun run format         oxfmt apps packages
 
 ```
 main.ts          entry only
-bootstrap/       config.ts, container.ts, runtime.ts, app.ts, types.ts (the Module shape)
-middleware/      request-context.ts, error-handler.ts, security.ts
-infra/           valkey.ts, runtime-metrics.ts
+bootstrap/       config.ts, container.ts, runtime.ts, app.ts, types.ts (Module, Started, option types)
+middleware/      request-context.ts, error-handler.ts, security.ts, types.ts
+infra/           valkey.ts, runtime-metrics.ts, types.ts
 shared/http/     reply.ts, app-env.ts
 modules/<m>/     <m>.module.ts, <m>.types.ts, router/<m>.router.ts, use-cases/<verb-noun>.ts,
                  repository/<m>.repository.ts (if it has tables), consumers/<m>.consumer.ts
@@ -49,6 +49,16 @@ Valkey 4679, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki 4610, Tempo 462
   `src/modules/**`; a router never imports its repository (it calls use cases); nothing under
   `modules/` builds a raw response (`c.json(`, `.body(`, `new Response(`): use `reply`/`respond`.
   Shared code goes in `shared/`, `middleware/` or `infra/`. The structure test enforces all of it.
+- **Exported signatures use named types.** The parameters and return type of an exported function
+  or public method are never an object literal (`{ ... }`): name them (`<Thing>Options`,
+  `<Thing>Deps`, `<Thing>Result`) in the folder's `types.ts` (`<m>.types.ts` in a module;
+  `packages/lib/src/types.ts`, split into `<area>.types.ts` past ~300 lines). Primitives, named,
+  generic and utility types, and destructuring (`({ a }: Opts)`) are fine; local helpers may be
+  inline. Wire shapes come from `@tsundoku/contracts`.
+- **Object schemas live in contracts and config.** `v.object`, `v.strictObject`, `v.looseObject`
+  and `v.objectWithRest` appear only in `packages/contracts/src/**` and `bootstrap/config.ts`; a
+  route's query or body schema is a contract export (`*Query`, with a sample in `samples/`). The
+  structure test enforces both rules (it is a text heuristic: see its comment for the gaps).
 - **Everything with a lifetime is a `Resource`** (`@tsundoku/lib`: `name`, optional `start`,
   `drain`, `check`, and `Symbol.asyncDispose`) added to a `ResourceStack` in startup order. Drain
   and disposal run in reverse and keep going past a failure. Constructors are sync and

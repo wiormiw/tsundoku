@@ -1,22 +1,12 @@
-import type { Hono } from 'hono';
-import { ResourceStack, type Lifecycle } from '@tsundoku/lib/lifecycle';
+import { ResourceStack } from '@tsundoku/lib/lifecycle';
 import type { Logger } from '@tsundoku/lib/log';
 import { createApp } from '#src/bootstrap/app.ts';
-import type { Env } from '#src/bootstrap/config.ts';
 import type { AppContainer } from '#src/bootstrap/container.ts';
+import type { ListenOptions, Served, Started, StopOptions } from '#src/bootstrap/types.ts';
 import { createHealthModule } from '#src/modules/health/health.module.ts';
-import type { AppEnv } from '#src/shared/http/app-env.ts';
 
 /** Room for each connect timeout to run out and report before the deadline cuts in. */
 const STARTUP_SLACK_MS = 2000;
-
-export interface Started {
-	app: Hono<AppEnv>;
-	resources: ResourceStack;
-	env: Env;
-	logger: Logger;
-	lifecycle: Lifecycle;
-}
 
 /** Disposes the stack and says what it released, so a shutdown that raced startup is visible. */
 async function release(stack: ResourceStack, logger: Logger): Promise<void> {
@@ -81,16 +71,8 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 	}
 }
 
-/** What `listen` and `stop` need of the server. */
-export interface Served {
-	stop(closeActive?: boolean): Promise<void>;
-}
-
 /** Starts the server. If it can't (the port is taken), what `start` built is released. */
-export async function listen<S extends Served>(options: {
-	serve: () => S;
-	started: Started;
-}): Promise<S> {
+export async function listen<S extends Served>(options: ListenOptions<S>): Promise<S> {
 	const { started } = options;
 	try {
 		return options.serve();
@@ -107,14 +89,7 @@ export async function listen<S extends Served>(options: {
  * that stops sending first. `started` is undefined when shutdown began during startup: `start`
  * releases what it built itself.
  */
-export async function stop(options: {
-	reason: string;
-	server: Served;
-	started: Started | undefined;
-	lifecycle: Pick<Lifecycle, 'beginDraining' | 'abort' | 'markStopped'>;
-	preStopMs: number;
-	drainMs: number;
-}): Promise<void> {
+export async function stop(options: StopOptions): Promise<void> {
 	const { reason, server, started, lifecycle } = options;
 	// One drain window, measured once: the server and the resources share it, so the worst case is
 	// preStop + drain, however the time is split between them.

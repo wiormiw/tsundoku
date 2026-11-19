@@ -166,6 +166,152 @@ const repositoryImports = (file: string, src: string) =>
 const rawResponse = (src: string) =>
 	/\bc\.json\(|\.body\(|new Response\(|Response\.json\(/.test(strip(src));
 
+/** Index just past the `>` that closes the `<` at `open`, or `open` if it does not close. */
+const skipAngle = (code: string, open: number) => {
+	let depth = 0;
+	for (let i = open; i < code.length; i++) {
+		if (code[i] === '<') depth++;
+		else if (code[i] === '>' && code[i - 1] !== '=') {
+			depth--;
+			if (depth === 0) return i + 1;
+		}
+	}
+	return open;
+};
+
+type Frame = '(' | '<' | 'filter' | '[' | 'pat' | 'bpat' | 'val';
+
+/**
+ * Scans a parameter list (`mode` 'params', `at` is its `(`) or a return type (`mode` 'return', `at`
+ * is just after the `:`) and says whether it holds an object type literal, plus where it ended.
+ * A `{` is a literal unless it is a destructuring pattern (right after `(` or `,` of the parameter
+ * list, or nested in one) or a default value (after `=`). Brackets are tracked on a stack so a
+ * pattern's inner `{` after `:` (a rename) is not mistaken for a type.
+ */
+const scanSignature = (code: string, at: number, mode: 'params' | 'return') => {
+	const stack: Frame[] = [];
+	let prev = mode === 'return' ? ':' : '';
+	const top = () => stack[stack.length - 1];
+	const patternSlot = () => {
+		const t = top();
+		if (t === '(') return prev === '(' || prev === ',';
+		if (t === 'pat') return prev === '{' || prev === ',' || prev === ':';
+		if (t === 'bpat') return prev === '[' || prev === ',';
+		return false;
+	};
+	for (let i = at; i < code.length; i++) {
+		const ch = code[i]!;
+		if (/\s/.test(ch)) continue;
+		if (ch === '=' && code[i + 1] === '>') {
+			if (mode === 'return' && stack.length === 0) return { literal: false, end: i };
+			prev = '>';
+			i++;
+			continue;
+		}
+		if (top() === 'val' && ch !== '{' && ch !== '}' && ch !== '(' && ch !== ')') {
+			prev = ch;
+			continue;
+		}
+		if (ch === '{') {
+			if (top() === 'val' || top() === 'filter' || prev === '=') stack.push('val');
+			else if (patternSlot()) stack.push('pat');
+			else if (mode === 'return' && stack.length === 0 && !':|&'.includes(prev)) {
+				return { literal: false, end: i }; // the function body
+			} else return { literal: true, end: i };
+		} else if (ch === '}') {
+			while (stack.length && top() !== 'pat' && top() !== 'val') stack.pop();
+			stack.pop();
+		} else if (ch === '(') {
+			stack.push(top() === 'val' ? 'val' : '(');
+		} else if (ch === ')') {
+			while (stack.length && top() !== '(' && top() !== 'val') stack.pop();
+			stack.pop();
+			if (stack.length === 0) return { literal: false, end: i + 1 };
+		} else if (ch === '[') {
+			stack.push(patternSlot() ? 'bpat' : '[');
+		} else if (ch === ']') {
+			while (stack.length && top() !== '[' && top() !== 'bpat') stack.pop();
+			stack.pop();
+		} else if (ch === '<') {
+			// Extract/Exclude take a filter pattern (`Extract<R, { ok: true }>`), not a data shape.
+			stack.push(
+				/\b(?:Extract|Exclude)\s*$/.test(code.slice(Math.max(0, i - 12), i)) ? 'filter' : '<',
+			);
+		} else if (ch === '>') {
+			if (top() === '<' || top() === 'filter') stack.pop();
+		} else if (ch === ';' && stack.length === 0) {
+			return { literal: false, end: i };
+		}
+		prev = ch;
+	}
+	return { literal: false, end: code.length };
+};
+
+/** The names of exported functions and public methods whose parameters or return type use an object literal. */
+const inlineSignatureTypes = (src: string) => {
+	const code = strip(src);
+	const found: string[] = [];
+	const check = (name: string, paren: number) => {
+		const params = scanSignature(code, paren, 'params');
+		let literal = params.literal;
+		if (!literal) {
+			let j = params.end;
+			while (/\s/.test(code[j] ?? '')) j++;
+			if (code[j] === ':') literal = scanSignature(code, j + 1, 'return').literal;
+		}
+		if (literal) found.push(name);
+	};
+	const isCall = (close: number) => /^\s*(?:=>|:|\{)/.test(code.slice(close, close + 12));
+	for (const m of code.matchAll(
+		/\bexport\s+(?:default\s+)?(?:async\s+)?function\b\s*\*?\s*([\w$]*)\s*/g,
+	)) {
+		let i = m.index! + m[0].length;
+		if (code[i] === '<') i = skipAngle(code, i);
+		while (/\s/.test(code[i] ?? '')) i++;
+		if (code[i] === '(') check(m[1] || 'default', i);
+	}
+	for (const m of code.matchAll(
+		/\bexport\s+const\s+([\w$]+)\s*=\s*(?:async\s+)?(?:function\b\s*\*?\s*[\w$]*\s*)?/g,
+	)) {
+		let i = m.index! + m[0].length;
+		if (code[i] === '<') i = skipAngle(code, i);
+		while (/\s/.test(code[i] ?? '')) i++;
+		if (code[i] === '(' && isCall(scanSignature(code, i, 'params').end)) check(m[1]!, i);
+	}
+	// Public methods: members at brace depth 1 of an exported class body (`#x` and fields skipped).
+	for (const m of code.matchAll(/\bexport\s+(?:default\s+)?(?:abstract\s+)?class\b[^{]*\{/g)) {
+		const className = /class\s+([\w$]+)/.exec(m[0])?.[1] ?? 'default';
+		let depth = 0;
+		let prev = '{';
+		for (let i = m.index! + m[0].length - 1; i < code.length; i++) {
+			const ch = code[i]!;
+			if (ch === '{') depth++;
+			else if (ch === '}') {
+				depth--;
+				if (depth === 0) break;
+			}
+			if (depth === 1 && '{};'.includes(prev) && /[A-Za-z_$*]/.test(ch)) {
+				const mem =
+					/^(?:(?:public|static|async|override|get|set)\s+)*\*?\s*([A-Za-z_$][\w$]*)\s*/.exec(
+						code.slice(i),
+					);
+				if (mem) {
+					let k = i + mem[0].length;
+					if (code[k] === '<') k = skipAngle(code, k);
+					while (/\s/.test(code[k] ?? '')) k++;
+					if (code[k] === '(') check(`${className}.${mem[1]}`, k);
+				}
+			}
+			if (!/\s/.test(ch)) prev = ch;
+		}
+	}
+	return found;
+};
+
+/** `v.object(` and its relatives in comment- and string-free code. */
+const objectSchema = (src: string) =>
+	/\bv\.(?:object|strictObject|looseObject|objectWithRest)\(/.test(strip(src));
+
 describe('structure', () => {
 	test('a glob that matches nothing fails the rule instead of passing it', () => {
 		expect(() => scan('apps/api/src/no-such-dir/**/*.ts')).toThrow('matched no files');
@@ -356,6 +502,82 @@ describe('structure', () => {
 		const bad: string[] = [];
 		for (const f of scan('apps/api/src/modules/**/*.ts')) {
 			if (rawResponse(await read(f))) bad.push(f);
+		}
+		expect(bad).toEqual([]);
+	});
+
+	// A text heuristic, not a type checker. It cannot catch: an object literal behind a type alias is
+	// fine by design, but a function type in a variable annotation (`export const f: (o: {}) => X`),
+	// an `export { local }` re-export of an unexported function, a default-value expression holding a
+	// `<` comparison, class fields holding arrow functions, or interface/type members (those belong
+	// in a types.ts anyway). tsc cannot do this; the rule is a guard for the common forms.
+	test('the inline-type detector flags object literals in exported signatures only', () => {
+		const hit = (src: string) => inlineSignatureTypes(src);
+		expect(hit('export function f(o: { a: number }) {}')).toEqual(['f']);
+		expect(hit('export async function f(): Promise<{ a: number }> {}')).toEqual(['f']);
+		expect(hit('export function f(): { a: number } { return x; }')).toEqual(['f']);
+		expect(hit('export function f(): Record<string, { a: 1 }> {}')).toEqual(['f']);
+		expect(hit('export function f(a: X | { a: 1 }) {}')).toEqual(['f']);
+		expect(hit('export function f(a: Map<string, { a: 1 }>) {}')).toEqual(['f']);
+		expect(hit('export function f(a: [{ a: 1 }, X]) {}')).toEqual(['f']);
+		expect(hit('export function f(cb: (o: { a: 1 }) => void) {}')).toEqual(['f']);
+		expect(hit('export function f<T extends X>({ a }: { a: T }) {}')).toEqual(['f']);
+		expect(hit('export const f = (o: { a: 1 }) => o;')).toEqual(['f']);
+		expect(hit('export const f = async (o: X): Promise<{ a: 1 }> => ({ a: 1 });')).toEqual(['f']);
+		expect(hit('export const f = function (o: { a: 1 }) {};')).toEqual(['f']);
+		expect(hit('export class A { run(o: { a: 1 }) {} }')).toEqual(['A.run']);
+		expect(hit('export class A {\n\tstatic async make(): Promise<{ a: 1 }> {}\n}')).toEqual([
+			'A.make',
+		]);
+		expect(hit('export class A { constructor(o: { a: 1 }) {} }')).toEqual(['A.constructor']);
+		expect(
+			hit(
+				[
+					'export function a({ x, y }: Opts) {}',
+					'export function b({ x: { y } }: Opts, [{ z }]: Pair) {}',
+					'export function c(o: Opts = { a: 1 }): Promise<Result> {}',
+					'export function d<T extends { a: 1 }>(t: T): Record<string, T> {}',
+					'export const e = ({ a }: Opts): readonly Foo[] => [];',
+					'export const g = (n: number) => ({ n });',
+					'export const k = <R extends X>(r: R): r is Extract<R, { ok: true }> => r.ok;',
+					'export const h = { a: 1 } satisfies X;',
+					'export const i = (fn(() => 1));',
+					'function local(o: { a: 1 }) {}',
+					'const arrow = (o: { a: 1 }) => o;',
+					'class Local { run(o: { a: 1 }) {} }',
+					'export class B { #p(o: { a: 1 }) {} field = { a: 1 }; get v(): number { return 1; } }',
+					'// export function z(o: { a: 1 }) {}',
+					"const s = 'export function z(o: { a: 1 }) {}';",
+				].join('\n'),
+			),
+		).toEqual([]);
+	});
+
+	test('exported signatures use named types', async () => {
+		const bad: string[] = [];
+		for (const f of scan('apps/api/src/**/*.ts', 'packages/*/src/**/*.ts')) {
+			for (const name of inlineSignatureTypes(await read(f))) bad.push(`${f}: ${name}`);
+		}
+		expect(bad).toEqual([]);
+	});
+
+	test('the object-schema detector flags each valibot object form and ignores look-alikes', () => {
+		expect(objectSchema('const s = v.object({ a: v.string() });')).toBe(true);
+		expect(objectSchema('const s = v.strictObject({});')).toBe(true);
+		expect(objectSchema('const s = v.looseObject({});')).toBe(true);
+		expect(objectSchema('const s = v.objectWithRest({}, v.string());')).toBe(true);
+		expect(objectSchema('const s = v.record(v.string(), v.number());')).toBe(false);
+		expect(objectSchema('// v.object({})\nconst t = "v.object(";')).toBe(false);
+		expect(objectSchema('const s = obj.object(1);')).toBe(false);
+	});
+
+	test('object schemas live only in contracts and config', async () => {
+		const bad: string[] = [];
+		for (const f of scan('apps/api/src/**/*.ts', 'packages/*/src/**/*.ts')) {
+			if (f.startsWith('packages/contracts/src/') || f === 'apps/api/src/bootstrap/config.ts') {
+				continue;
+			}
+			if (objectSchema(await read(f))) bad.push(f);
 		}
 		expect(bad).toEqual([]);
 	});

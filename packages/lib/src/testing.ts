@@ -10,8 +10,8 @@ import {
 import { expect } from 'bun:test';
 import { pino } from 'pino';
 import { AppError } from './errors.ts';
-import type { Logger } from './log.ts';
 import type { ErrorOf, Result } from './result.ts';
+import type { CapturedLogger } from './types.ts';
 
 // OpenTelemetry ignores a second global registration, and `bun test` runs every file in one
 // process, so the provider is registered once and every caller shares its exporter.
@@ -33,7 +33,7 @@ export function recordSpans() {
 }
 
 /** A real logger at `trace` level whose lines are parsed into `lines`, so a test can assert on them. */
-export function captureLogger(): { logger: Logger; lines: Record<string, unknown>[] } {
+export function captureLogger(): CapturedLogger {
 	const lines: Record<string, unknown>[] = [];
 	const logger = pino(
 		{ level: 'trace' },
