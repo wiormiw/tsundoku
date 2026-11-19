@@ -3,7 +3,12 @@ import { isAbortOf, untilAborted } from '@tsundoku/lib/abort';
 import type { HealthResult, Resource } from '@tsundoku/lib/lifecycle';
 import type { Logger } from '@tsundoku/lib/log';
 import { tracedChild } from '@tsundoku/lib/tracing';
-import type { ValkeyOptions } from '#src/infra/valkey.types.ts';
+
+interface ValkeyOptions {
+	url: string;
+	connectTimeoutMs: number;
+	logger: Logger;
+}
 
 /** A health check that waits longer than this is already a failed one. */
 const CHECK_TIMEOUT_MS = 1000;
