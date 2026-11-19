@@ -12,10 +12,10 @@ class CollectingReader extends MetricReader {
 		// process don't see each other's points.
 		super({ aggregationTemporalitySelector: () => AggregationTemporality.DELTA });
 	}
-	protected onShutdown(): Promise<void> {
+	onShutdown(): Promise<void> {
 		return Promise.resolve();
 	}
-	protected onForceFlush(): Promise<void> {
+	onForceFlush(): Promise<void> {
 		return Promise.resolve();
 	}
 }
