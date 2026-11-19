@@ -16,6 +16,7 @@ const setup = () => {
 		service: 'test',
 		environment: 'test',
 		otelLogger: provider.getLogger('test'),
+		destination: { write: () => undefined },
 	});
 	return { exporter, logger };
 };

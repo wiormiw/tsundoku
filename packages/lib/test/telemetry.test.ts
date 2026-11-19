@@ -1,7 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
 import { AlwaysOnSampler, ParentBasedSampler } from '@opentelemetry/sdk-trace';
-import { boundedFlush, createTelemetry, sdkConfiguration } from '@tsundoku/lib/telemetry';
+import {
+	boundedFlush,
+	createTelemetry,
+	sdkConfiguration,
+	shutDownTogether,
+} from '@tsundoku/lib/telemetry';
 
 test('a flush that hangs is abandoned at the timeout', async () => {
 	const startedAt = performance.now();
@@ -68,5 +73,16 @@ describe('observability levels', () => {
 
 	test('off yields a disposable that does nothing', async () => {
 		await using _telemetry = createTelemetry({ ...base, level: 'off' });
+	});
+
+	test('a failing log exporter does not prevent sdk shutdown', async () => {
+		let sdkShutDown = false;
+		await shutDownTogether([
+			() => Promise.reject(new Error('log export is down')),
+			async () => {
+				sdkShutDown = true;
+			},
+		]);
+		expect(sdkShutDown).toBe(true);
 	});
 });

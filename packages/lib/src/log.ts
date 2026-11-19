@@ -16,6 +16,8 @@ export interface LoggerOptions {
 	enabled?: boolean;
 	/** When given, every record is also emitted to it (OTLP). Stdout output is unchanged. */
 	otelLogger?: OtelLogger | undefined;
+	/** Where lines are written; stdout by default. Tests pass a sink to stay quiet. */
+	destination?: { write(line: string): unknown };
 }
 
 const SEVERITY: Record<string, SeverityNumber> = {
@@ -65,7 +67,7 @@ function otelStream(logger: OtelLogger) {
 }
 
 export function createLogger(options: LoggerOptions): Logger {
-	const stdout = pino.destination(1);
+	const stdout = options.destination ?? pino.destination(1);
 	return pino(
 		pinoOptions(options),
 		options.otelLogger

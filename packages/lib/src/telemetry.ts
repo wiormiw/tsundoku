@@ -67,6 +67,11 @@ export async function boundedFlush(flush: () => Promise<void>, timeoutMs: number
 	}
 }
 
+/** Starts every shutdown at once and waits for all, so one that throws or hangs skips no other. */
+export async function shutDownTogether(steps: (() => Promise<void>)[]): Promise<void> {
+	await Promise.allSettled(steps.map((step) => step()));
+}
+
 /**
  * What each level hands the SDK; `undefined` means no SDK at all. Split from `createTelemetry`
  * so the choices can be asserted without registering process-global providers.
@@ -150,8 +155,7 @@ export function createTelemetry(options: TelemetryOptions): Telemetry {
 	// Never block exit on a telemetry flush.
 	return owned({ logger: logs.getLogger(options.serviceName) }, () =>
 		boundedFlush(async () => {
-			await logs.shutdown();
-			await sdk.shutdown();
+			await shutDownTogether([() => logs.shutdown(), () => sdk.shutdown()]);
 		}, options.flushTimeoutMs ?? 3000),
 	);
 }

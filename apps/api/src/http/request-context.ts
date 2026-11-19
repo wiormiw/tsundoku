@@ -12,11 +12,11 @@ import { problemResponse } from './problem.ts';
 
 export const REQUEST_ID_HEADER = 'x-request-id';
 
-// A proxy's id is echoed into logs and headers, so only a plain token is trusted.
 // @hono/otel records its own `http.server.request.duration`; this hands it a meter that drops
 // everything, so ours (route templates, second buckets) is the only recorder.
 const NO_METRICS: MeterProvider = { getMeter: () => createNoopMeter() };
 
+// A proxy's id is echoed into logs and headers, so only a plain token is trusted.
 const SAFE_REQUEST_ID = /^[\w.:-]{1,128}$/;
 
 // Semantic-convention names, as @hono/otel sets them.
