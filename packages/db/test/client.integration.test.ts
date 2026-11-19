@@ -42,7 +42,7 @@ describe.skipIf(!live)('database', () => {
 		await database.start(signal());
 		await database[Symbol.asyncDispose]();
 		const health = await database.check(signal());
-		expect(health.ok).toBe(false);
+		expect(health).toEqual({ ok: false, detail: 'database closed' });
 	});
 
 	test('dispose twice closes once', async () => {
@@ -55,6 +55,7 @@ describe.skipIf(!live)('database', () => {
 		await first;
 		await database[Symbol.asyncDispose]();
 		expect(close).toHaveBeenCalledTimes(1);
+		expect(close).toHaveBeenCalledWith({ timeout: 2 });
 	});
 
 	test('run rejects with the signal reason without sending the query when already aborted', async () => {

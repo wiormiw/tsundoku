@@ -86,18 +86,25 @@ describe.skipIf(!live)('Bun SQL traps', () => {
 		expect(payload).toBe('hello');
 	});
 
-	test('SET LOCAL inside db.transaction is visible to later statements in the same transaction and gone after commit', async () => {
-		const setting = 'tsundoku.trap_value';
-		const read = sql`SELECT current_setting(${setting}, true) AS value`;
-		const inside = await database.db.transaction(async (tx) => {
-			await tx.execute(sql.raw(`SET LOCAL ${setting} = 'on'`));
-			const first = await tx.execute<{ value: string | null }>(read);
-			const second = await tx.execute<{ value: string | null }>(read);
-			return [first[0]?.value, second[0]?.value];
-		});
-		expect(inside).toEqual(['on', 'on']);
-		const after = await database.db.execute<{ value: string | null }>(read);
-		// A custom setting that was SET LOCAL reads as '' (not NULL) once its transaction ended.
-		expect(after[0]?.value === '' || after[0]?.value === null).toBe(true);
+	test('SET LOCAL inside db.transaction is visible to later statements in the same transaction and reads as empty string on the same connection after commit', async () => {
+		// One connection, so the read after commit provably hits the backend that had the setting.
+		const single = BunSqlDatabase.create(testOptions({ poolMax: 1 }));
+		try {
+			const setting = 'app.user_id';
+			const read = sql`SELECT current_setting(${setting}, true) AS value, pg_backend_pid() AS pid`;
+			type Row = { value: string | null; pid: number };
+			const inside = await single.db.transaction(async (tx) => {
+				await tx.execute(sql.raw(`SET LOCAL ${setting} = 'u1'`));
+				const first = await tx.execute<Row>(read);
+				const second = await tx.execute<Row>(read);
+				return [first[0], second[0]];
+			});
+			expect(inside.map((row) => row?.value)).toEqual(['u1', 'u1']);
+			const after = await single.db.execute<Row>(read);
+			expect(after[0]?.pid).toBe(inside[0]?.pid ?? -1);
+			expect(after[0]?.value).toBe('');
+		} finally {
+			await single[Symbol.asyncDispose]();
+		}
 	});
 });
