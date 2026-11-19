@@ -5,9 +5,13 @@ import { createMiddleware } from 'hono/factory';
 import { RequestTimeout } from '@tsundoku/lib/errors';
 import { LATENCY_BUCKETS_S } from '@tsundoku/lib/metrics';
 import { recordThrow, recordTimeout } from '@tsundoku/lib/tracing';
-import type { AppEnv, RequestContext } from '#src/shared/http/types.ts';
+import type { AppEnv, HttpDeps, RequestContext } from '#src/shared/http/types.ts';
 import { problemResponse } from '#src/shared/http/problem.ts';
-import type { RequestContextOptions } from '#src/middleware/request-context.types.ts';
+
+interface RequestContextOptions extends HttpDeps {
+	/** The service name on the server span. */
+	service: string;
+}
 
 export const REQUEST_ID_HEADER = 'x-request-id';
 

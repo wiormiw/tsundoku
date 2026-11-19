@@ -607,37 +607,6 @@ describe('structure', () => {
 		expect(bad).toEqual([]);
 	});
 
-	// infra/ and middleware/ hold independent units, so one types.ts would collect unrelated types.
-	// Cohesive folders (bootstrap/, shared/http/, a module, packages/db) keep their single file.
-	const unitTypesViolation = (path: string, siblings: string[]) => {
-		const name = posix.basename(path);
-		if (!name.endsWith('types.ts')) return undefined;
-		const unit = /^([\w-]+)\.types\.ts$/.exec(name)?.[1];
-		if (!unit) return 'a shared types.ts for unrelated units';
-		return siblings.includes(`${unit}.ts`) ? undefined : `no ${unit}.ts beside it`;
-	};
-
-	test('the unit-types detector wants <unit>.types.ts beside <unit>.ts', () => {
-		const siblings = ['valkey.ts', 'valkey.types.ts', 'types.ts'];
-		expect(unitTypesViolation('infra/types.ts', siblings)).toBeDefined();
-		expect(unitTypesViolation('infra/mailer.types.ts', siblings)).toBeDefined();
-		expect(unitTypesViolation('infra/valkey.types.ts', siblings)).toBeUndefined();
-		expect(unitTypesViolation('infra/valkey.ts', siblings)).toBeUndefined();
-	});
-
-	test('infra/ and middleware/ have one types file per unit', () => {
-		const bad: string[] = [];
-		for (const dir of ['infra', 'middleware']) {
-			const files = scan(`apps/api/src/${dir}/*.ts`);
-			const siblings = files.map((f) => posix.basename(f));
-			for (const f of files) {
-				const why = unitTypesViolation(f, siblings);
-				if (why) bad.push(`${f}: ${why}`);
-			}
-		}
-		expect(bad).toEqual([]);
-	});
-
 	// lib takes its types from contracts, so contracts reaching back into the workspace would be a cycle.
 	const leavesContracts = (file: string, src: string) =>
 		specifiers(src).filter((s) => {

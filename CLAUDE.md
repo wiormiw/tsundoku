@@ -22,8 +22,8 @@ bun run format         oxfmt apps packages
 ```
 main.ts          entry only
 bootstrap/       config.ts, container.ts, runtime.ts, app.ts, types.ts (Module, Started, option types)
-middleware/      request-context.ts, request-context.types.ts, error-handler.ts, security.ts
-infra/           valkey.ts, valkey.types.ts, runtime-metrics.ts
+middleware/      request-context.ts, error-handler.ts, security.ts
+infra/           valkey.ts, runtime-metrics.ts
 shared/http/     reply.ts, problem.ts, types.ts (HttpDeps, RequestContext, AppEnv)
 modules/<m>/     <m>.module.ts, <m>.types.ts, router/<m>.router.ts, use-cases/<verb-noun>.ts,
                  repository/<m>.repository.ts (if it has tables), consumers/<m>.consumer.ts
@@ -56,14 +56,13 @@ Valkey 4679, OTLP/gRPC 4617, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki
   generic and utility types, and destructuring (`({ a }: Opts)`) are fine; local helpers may be
   inline. An object literal nested in a generic (`Record<string, { ... }>`, `Promise<{ ... }>`) is
   flagged too.
-- **One topic per types file.** A folder of independent units (`infra/`, `middleware/`) gets one
-  `<unit>.types.ts` beside each `<unit>.ts` (`valkey.types.ts`), never a shared `types.ts`, so
-  unrelated types don't pile into one file. A folder that is one cohesive thing keeps a single
-  `types.ts` (`bootstrap/`, `shared/http/`, a module's `<m>.types.ts`, `packages/db`); `packages/lib`
-  is a library and keeps its one `types.ts`. The structure test enforces it for `infra/` and
-  `middleware/`.
-- **Exported types live in types files.** Every exported `interface` and `type` alias is declared in
-  a `types.ts` (`<m>.types.ts`, `<area>.types.ts`); only `packages/contracts/src/**` (types inferred
+- **A type lives where it is read.** A type only one file uses is declared in that file, unexported
+  (`ValkeyOptions` in `infra/valkey.ts`). A type two or more files use goes in the folder's
+  `types.ts`, and a `types.ts` holds one topic: `bootstrap/`, `shared/http/`, a module's
+  `<m>.types.ts` and `packages/db` each keep a single file for their related types, and
+  `packages/lib` is a library with one `types.ts`. Unrelated types never share a file.
+- **Exported types live in types files.** Every *exported* `interface` and `type` alias is declared in
+  a `types.ts` (`<m>.types.ts`, `<area>.types.ts`); an unexported one stays in the file that uses it; only `packages/contracts/src/**` (types inferred
   beside their schemas) and class-companion types (`export type X = InstanceType<typeof X>`,
   `v.InferOutput<typeof X>`) stay beside their value. A module may re-export a moved type
   (`export type { X } from './types.ts'`) to keep its public import path. Derived types
