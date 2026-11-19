@@ -4,7 +4,7 @@ import { drizzle } from 'drizzle-orm/bun-sql';
 import { isAbortOf } from '@tsundoku/lib/abort';
 import type { HealthResult, Resource } from '@tsundoku/lib/lifecycle';
 import type { Logger } from '@tsundoku/lib/log';
-import { LATENCY_BUCKETS_S } from '@tsundoku/lib/telemetry';
+import { LATENCY_BUCKETS_S } from '@tsundoku/lib/metrics';
 import { traced } from '@tsundoku/lib/tracing';
 import { relations } from './relations.ts';
 

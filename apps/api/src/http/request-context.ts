@@ -1,11 +1,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { httpInstrumentationMiddleware } from '@hono/otel';
-import { metrics, trace, type Span } from '@opentelemetry/api';
+import { createNoopMeter, metrics, trace, type MeterProvider, type Span } from '@opentelemetry/api';
 import { createMiddleware } from 'hono/factory';
 import { RequestTimeout } from '@tsundoku/lib/errors';
 import type { Lifecycle } from '@tsundoku/lib/lifecycle';
 import type { Logger } from '@tsundoku/lib/log';
-import { LATENCY_BUCKETS_S } from '@tsundoku/lib/telemetry';
+import { LATENCY_BUCKETS_S } from '@tsundoku/lib/metrics';
 import { recordThrow, recordTimeout } from '@tsundoku/lib/tracing';
 import type { AppEnv } from './env.ts';
 import { problemResponse } from './problem.ts';
@@ -13,6 +13,10 @@ import { problemResponse } from './problem.ts';
 export const REQUEST_ID_HEADER = 'x-request-id';
 
 // A proxy's id is echoed into logs and headers, so only a plain token is trusted.
+// @hono/otel records its own `http.server.request.duration`; this hands it a meter that drops
+// everything, so ours (route templates, second buckets) is the only recorder.
+const NO_METRICS: MeterProvider = { getMeter: () => createNoopMeter() };
+
 const SAFE_REQUEST_ID = /^[\w.:-]{1,128}$/;
 
 // Semantic-convention names, as @hono/otel sets them.
@@ -65,7 +69,10 @@ export function requestContext(options: {
 	service: string;
 }) {
 	const log = options.logger.child({ component: 'http' });
-	const traced = httpInstrumentationMiddleware({ serviceName: options.service });
+	const traced = httpInstrumentationMiddleware({
+		serviceName: options.service,
+		meterProvider: NO_METRICS,
+	});
 	const duration = metrics.getMeter('tsundoku').createHistogram('http.server.request.duration', {
 		unit: 's',
 		description: 'Duration of inbound HTTP requests.',

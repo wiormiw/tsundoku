@@ -17,6 +17,7 @@
 		"./circuit-breaker": "./src/circuit-breaker.ts",
 		"./tracing": "./src/tracing.ts",
 		"./telemetry": "./src/telemetry.ts",
+		"./metrics": "./src/metrics.ts",
 		"./testing": "./src/testing.ts"
 	},
 	"scripts": {
@@ -26,9 +27,11 @@
 		"@opentelemetry/api": "~1.10.0",
 		"@opentelemetry/context-async-hooks": "^3.0.0",
 		"@opentelemetry/core": "^3.0.0",
+		"@opentelemetry/exporter-logs-otlp-http": "^0.300.0",
 		"@opentelemetry/exporter-metrics-otlp-http": "^0.300.0",
 		"@opentelemetry/exporter-trace-otlp-http": "^0.300.0",
 		"@opentelemetry/resources": "^3.0.0",
+		"@opentelemetry/sdk-logs": "^3.0.0",
 		"@opentelemetry/sdk-metrics": "^3.0.0",
 		"@opentelemetry/sdk-node": "^0.300.0",
 		"@opentelemetry/sdk-trace": "^3.0.0",

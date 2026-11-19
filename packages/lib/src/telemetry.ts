@@ -1,7 +1,14 @@
-import type { ContextManager } from '@opentelemetry/api';
+import type { ContextManager, Logger as OtelLogger } from '@opentelemetry/api';
+import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http';
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import { resourceFromAttributes } from '@opentelemetry/resources';
+import {
+	BatchLogRecordProcessor,
+	LoggerProvider,
+	type LogRecordExporter,
+	SimpleLogRecordProcessor,
+} from '@opentelemetry/sdk-logs';
 import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
 import { NodeSDK, type NodeSDKConfiguration } from '@opentelemetry/sdk-node';
@@ -35,6 +42,13 @@ export interface TelemetryOptions {
 	level?: ObservabilityLevel;
 	/** Share of root traces kept at 'traces-sampled'. Default 0.1. */
 	traceSampleRatio?: number;
+	/** Replaces the OTLP log exporter (tests); records then export synchronously. */
+	logExporter?: LogRecordExporter;
+}
+
+export interface Telemetry extends AsyncDisposable {
+	/** Where log records go; undefined when the level is 'off'. Hand it to `createLogger`. */
+	readonly logger: OtelLogger | undefined;
 }
 
 /**
@@ -114,16 +128,30 @@ export function sdkConfiguration(
  * spans come from our own `traced` calls, and the OTel API's proxy tracer picks up the provider
  * whenever this runs.
  */
-export function createTelemetry(options: TelemetryOptions): AsyncDisposable {
+export function createTelemetry(options: TelemetryOptions): Telemetry {
 	const configuration = sdkConfiguration(options);
-	if (!configuration) return owned({}, () => {});
+	if (!configuration) return owned({ logger: undefined }, () => {});
 
 	const sdk = new NodeSDK(configuration);
 	sdk.start();
 
-	// Never block exit on a telemetry flush.
-	return owned({}, () => boundedFlush(() => sdk.shutdown(), options.flushTimeoutMs ?? 3000));
-}
+	// A provider of its own, not the global one: the logger is handed to whoever needs it.
+	const logs = new LoggerProvider({
+		...(configuration.resource ? { resource: configuration.resource } : {}),
+		processors: [
+			options.logExporter
+				? new SimpleLogRecordProcessor({ exporter: options.logExporter })
+				: new BatchLogRecordProcessor({
+						exporter: new OTLPLogExporter({ url: `${options.endpoint}/v1/logs` }),
+					}),
+		],
+	});
 
-/** Explicit boundaries for duration histograms recorded in seconds (the SDK default is ms). */
-export const LATENCY_BUCKETS_S = [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10];
+	// Never block exit on a telemetry flush.
+	return owned({ logger: logs.getLogger(options.serviceName) }, () =>
+		boundedFlush(async () => {
+			await logs.shutdown();
+			await sdk.shutdown();
+		}, options.flushTimeoutMs ?? 3000),
+	);
+}

@@ -27,8 +27,9 @@ export function buildContainer(env: Env) {
 				traceSampleRatio: env.TRACE_SAMPLE_RATIO,
 			}),
 		)
-		.registerFactory('logger', () =>
+		.registerFactory('logger', (c) =>
 			createLogger({
+				otelLogger: c.get('telemetry').logger,
 				level: env.LOG_LEVEL,
 				service: env.OTEL_SERVICE_NAME,
 				environment: env.NODE_ENV,
