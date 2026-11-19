@@ -1,3 +1,4 @@
+import { RedisClient } from 'bun';
 import { afterAll, describe, expect, test } from 'bun:test';
 import { recordSpans } from '@tsundoku/lib/testing';
 import type { Valkey } from '#src/infra/valkey.ts';
@@ -46,13 +47,56 @@ describe.skipIf(!live)('valkey', () => {
 		expect(span?.attributes['db.system.name']).toBe('valkey');
 	});
 
-	// With autoReconnect Bun keeps retrying a refused connection and connect() stays pending
-	// (observed 8 s+), so only the caller's signal bounds start.
-	test('start against a refused port stays pending until the signal aborts', async () => {
-		const valkey = open('redis://127.0.0.1:1');
+	test('start rejects with "valkey unreachable" within connectTimeoutMs + 500 ms for a closed port', async () => {
+		const valkey = open('redis://127.0.0.1:1'); // connectTimeoutMs is 1000
 		const began = performance.now();
-		await expect(valkey.start(AbortSignal.timeout(1500))).rejects.toThrow();
-		expect(performance.now() - began).toBeLessThan(2500);
+		const error = await valkey.start(new AbortController().signal).catch((e: Error) => e);
+		expect(error).toBeInstanceOf(Error);
+		expect((error as Error).message).toBe('valkey unreachable');
+		expect(performance.now() - began).toBeLessThan(1500);
+	});
+
+	test('a caller abort during start rethrows the caller reason', async () => {
+		const valkey = open('redis://127.0.0.1:1');
+		const reason = new Error('caller gave up');
+		const controller = new AbortController();
+		setTimeout(() => controller.abort(reason), 200);
+		await expect(valkey.start(controller.signal)).rejects.toBe(reason);
+	});
+
+	test('a start aborted during connect leaves no open client', async () => {
+		const valkey = open();
+		await expect(valkey.start(AbortSignal.abort(new Error('early')))).rejects.toThrow('early');
+		await Bun.sleep(300); // a late duplicate() would have resolved by now
+		expect(valkey.command.connected).toBe(false);
+		expect(() => valkey.subscriber).toThrow('valkey not started');
+		const aborted = open();
+		const controller = new AbortController();
+		const starting = aborted.start(controller.signal);
+		controller.abort(new Error('mid-start'));
+		await expect(starting).rejects.toThrow('mid-start');
+		await Bun.sleep(300);
+		expect(aborted.command.connected).toBe(false);
+	});
+
+	// Pins why start needs its own deadline: Bun's connect() never rejects on a refused port.
+	test('with autoReconnect, connect() to a closed port stays pending', async () => {
+		const client = new RedisClient('redis://127.0.0.1:1', {
+			autoReconnect: true,
+			connectionTimeout: 500,
+		});
+		try {
+			const outcome = await Promise.race([
+				client.connect().then(
+					() => 'settled',
+					() => 'settled',
+				),
+				Bun.sleep(2500).then(() => 'pending'),
+			]);
+			expect(outcome).toBe('pending');
+		} finally {
+			client.close();
+		}
 	});
 
 	test('subscriber receives a message published on command', async () => {

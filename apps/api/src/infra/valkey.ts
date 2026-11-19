@@ -19,6 +19,7 @@ export class Valkey implements Resource {
 	#subscriber: RedisClient | undefined;
 	#log: Logger;
 	#host: string;
+	#connectTimeoutMs: number;
 	#disposal: Promise<void> | undefined;
 
 	/** Builds the command client. Nothing connects until `start`. */
@@ -33,6 +34,7 @@ export class Valkey implements Resource {
 	constructor(command: RedisClient, options: ValkeyOptions) {
 		this.#command = command;
 		this.#log = options.logger.child({ component: 'valkey' });
+		this.#connectTimeoutMs = options.connectTimeoutMs;
 		this.#host = URL.canParse(options.url) ? new URL(options.url).hostname : 'unknown';
 	}
 
@@ -48,12 +50,33 @@ export class Valkey implements Resource {
 	}
 
 	async start(signal: AbortSignal): Promise<void> {
+		// With autoReconnect Bun retries a refused connection forever, so the deadline is ours.
+		const limit = AbortSignal.any([signal, AbortSignal.timeout(this.#connectTimeoutMs)]);
+		const closed = () => new Error('valkey closed');
 		try {
-			await untilAborted(this.#command.connect(), signal);
+			if (this.#disposal) throw closed();
+			await untilAborted(this.#command.connect(), limit);
 			// duplicate() opens a second connection with the same options.
-			this.#subscriber = await untilAborted(this.#command.duplicate(), signal);
-			await untilAborted(this.#command.send('PING', []), signal);
+			const pending = this.#command.duplicate();
+			let subscriber: RedisClient;
+			try {
+				subscriber = await untilAborted(pending, limit);
+			} catch (error) {
+				// The wait lost, but the connection may still arrive; nobody would close it.
+				pending.then(
+					(late) => late.close(),
+					() => {},
+				);
+				throw error;
+			}
+			this.#subscriber = subscriber;
+			if (this.#disposal) throw closed();
+			await untilAborted(this.#command.send('PING', []), limit);
+			if (this.#disposal) throw closed();
 		} catch (error) {
+			// A failed start leaves nothing connecting in the background.
+			this.#subscriber?.close();
+			this.#command.close();
 			if (isAbortOf(error, signal)) throw error;
 			this.#log.error({ err: error }, 'valkey unreachable');
 			throw new Error('valkey unreachable', { cause: error });

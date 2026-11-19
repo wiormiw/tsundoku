@@ -10,7 +10,7 @@ export const openValkey = (url = valkeyUrl) =>
 export async function isValkeyReachable(): Promise<boolean> {
 	const probe = openValkey();
 	try {
-		await probe.start(AbortSignal.timeout(5000));
+		await probe.start(AbortSignal.timeout(1500));
 		return true;
 	} catch {
 		return false;
