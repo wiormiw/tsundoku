@@ -1,0 +1,133 @@
+import { describe, expect, test } from 'bun:test';
+import { loadEnv } from '@tsundoku/lib/config';
+import { ResourceStack, type Lifecycle, type Resource } from '@tsundoku/lib/lifecycle';
+import { captureLogger } from '@tsundoku/lib/testing';
+import { Env } from '#src/config.ts';
+import type { AppContainer } from '#src/container.ts';
+import { start, stop, type Started } from '#src/runtime.ts';
+
+const env = loadEnv(Env, {
+	DATABASE_URL: 'postgres://u:p@127.0.0.1:1/db',
+	VALKEY_URL: 'redis://127.0.0.1:1',
+	OBSERVABILITY_LEVEL: 'off',
+});
+
+/** A resource that writes what happens to it into `events`. */
+function fakeResource(name: string, events: string[], failStart = false): Resource {
+	return {
+		name,
+		async start() {
+			events.push(`start ${name}`);
+			if (failStart) throw new Error(`${name} unreachable`);
+		},
+		async drain() {
+			events.push(`drain ${name}`);
+		},
+		async [Symbol.asyncDispose]() {
+			events.push(`dispose ${name}`);
+		},
+	};
+}
+
+function fakeContainer(events: string[], failing?: string) {
+	const { logger } = captureLogger();
+	const values = {
+		env,
+		logger,
+		lifecycle: {
+			signal: new AbortController().signal,
+			linkedSignal: () => new AbortController().signal,
+		},
+		runtimeMetrics: fakeResource('runtime-metrics', events, failing === 'runtime-metrics'),
+		database: fakeResource('database', events, failing === 'database'),
+		valkey: fakeResource('valkey', events, failing === 'valkey'),
+	};
+	return {
+		get: (key: keyof typeof values) => values[key],
+	} as unknown as Pick<AppContainer, 'get'>;
+}
+
+describe('start', () => {
+	test('adds resources in order runtime-metrics, database, valkey', async () => {
+		const events: string[] = [];
+		const started = await start(fakeContainer(events));
+		expect(started.resources.names()).toEqual(['runtime-metrics', 'database', 'valkey']);
+		expect(events.filter((e) => e.startsWith('start'))).toEqual([
+			'start runtime-metrics',
+			'start database',
+			'start valkey',
+		]);
+		await started.resources[Symbol.asyncDispose]();
+	});
+
+	test('a failing database start disposes runtime-metrics and rethrows', async () => {
+		const events: string[] = [];
+		await expect(start(fakeContainer(events, 'database'))).rejects.toThrow('database unreachable');
+		expect(events).toContain('dispose runtime-metrics');
+		// valkey is never reached
+		expect(events).not.toContain('start valkey');
+	});
+});
+
+function fakeLifecycle(events: string[]) {
+	return {
+		beginDraining: () => void events.push('beginDraining'),
+		abort: () => void events.push('abort'),
+		markStopped: () => void events.push('markStopped'),
+	} satisfies Pick<Lifecycle, 'beginDraining' | 'abort' | 'markStopped'>;
+}
+
+function fakeStarted(events: string[]): Started {
+	const { logger } = captureLogger();
+	const resources = new ResourceStack();
+	void resources.add(fakeResource('database', events), new AbortController().signal);
+	return { resources, logger } as unknown as Started;
+}
+
+describe('stop', () => {
+	test('runs beginDraining, then server.stop, then drainAll, then dispose, in that order', async () => {
+		const events: string[] = [];
+		const started = fakeStarted(events);
+		await Bun.sleep(0);
+		events.length = 0;
+		await stop({
+			reason: 'SIGTERM',
+			server: { stop: async () => void events.push('server.stop') },
+			started,
+			lifecycle: fakeLifecycle(events),
+			preStopMs: 0,
+			drainMs: 1000,
+		});
+		expect(events).toEqual([
+			'beginDraining',
+			'server.stop',
+			'abort',
+			'drain database',
+			'dispose database',
+			'markStopped',
+		]);
+	});
+
+	test('stop forces server.stop(true) when drain exceeds drainMs', async () => {
+		const calls: (boolean | undefined)[] = [];
+		const server = {
+			stop(closeActive?: boolean) {
+				calls.push(closeActive);
+				return closeActive ? Promise.resolve() : new Promise<void>(() => {});
+			},
+		};
+		const events: string[] = [];
+		const began = performance.now();
+		await stop({
+			reason: 'SIGTERM',
+			server,
+			started: undefined,
+			lifecycle: fakeLifecycle(events),
+			preStopMs: 0,
+			drainMs: 100,
+		});
+		expect(calls).toEqual([undefined, true]);
+		expect(performance.now() - began).toBeGreaterThanOrEqual(90);
+		expect(events).toEqual(['beginDraining', 'abort', 'markStopped']);
+	});
+});

@@ -6,9 +6,11 @@
 		"#src/*": "./src/*"
 	},
 	"scripts": {
+		"dev": "bun --env-file=../../.env --watch src/main.ts",
 		"typecheck": "tsc --noEmit -p ."
 	},
 	"dependencies": {
+		"@hono/bun": "^1.0.1",
 		"@hono/otel": "1.3.0",
 		"@inferdi/inferdi": "6.1.1",
 		"@opentelemetry/api": "~1.10.0",
