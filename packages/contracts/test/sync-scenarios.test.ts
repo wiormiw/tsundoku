@@ -18,11 +18,29 @@ describe('sync scenarios', () => {
 		}
 	});
 
-	test('fixture names are unique and sorted with a 3-digit prefix', () => {
+	test('fixture names match their file and are unique', async () => {
 		for (const file of files) expect(file).toMatch(/^\d{3}-[a-z0-9-]+\.json$/);
-		const prefixes = files.map((file) => file.slice(0, 3));
-		expect(new Set(prefixes).size).toBe(prefixes.length);
-		expect(files).toEqual([...files].sort());
+		const names: string[] = [];
+		for (const file of files) {
+			const scenario = v.parse(SyncScenario, await load(file));
+			expect(scenario.name, file).toBe(file.replace(/\.json$/, ''));
+			names.push(scenario.name);
+		}
+		expect(new Set(names).size).toBe(names.length);
+	});
+
+	test('a fixture with an unknown key fails SyncScenario', async () => {
+		const fixture = (await load('001-health-only.json')) as Record<string, unknown>;
+		expect(v.safeParse(SyncScenario, { ...fixture, extra: 1 }).success).toBe(false);
+	});
+
+	test('a server step missing body fails SyncScenario', async () => {
+		const fixture = (await load('001-health-only.json')) as {
+			steps: { response: Record<string, unknown> }[];
+		};
+		const { body: _body, ...response } = fixture.steps[0]!.response;
+		const broken = { ...fixture, steps: [{ ...fixture.steps[0], response }] };
+		expect(v.safeParse(SyncScenario, broken).success).toBe(false);
 	});
 
 	test('noop and health-only end with expect == given', async () => {

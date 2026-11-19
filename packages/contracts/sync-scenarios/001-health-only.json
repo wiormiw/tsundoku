@@ -1,5 +1,5 @@
 {
-	"name": "health-only",
+	"name": "001-health-only",
 	"v": 1,
 	"given": { "local": {}, "outbox": [] },
 	"steps": [
