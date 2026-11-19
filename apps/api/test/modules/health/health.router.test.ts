@@ -3,7 +3,7 @@ import * as v from 'valibot';
 import { HealthView, ReadinessView } from '@tsundoku/contracts';
 import { createLifecycle } from '@tsundoku/lib/lifecycle';
 import { silentLogger } from '@tsundoku/lib/log';
-import { testApp } from './support.ts';
+import { testApp } from '../../support/app.ts';
 
 describe('meta routes', () => {
 	test('healthz is 200 without calling checks', async () => {
@@ -47,7 +47,7 @@ describe('meta routes', () => {
 
 	test('the readyz body has exactly the keys of the ReadinessView sample', async () => {
 		const sample = (await Bun.file(
-			new URL('../../../../packages/contracts/samples/ReadinessView.json', import.meta.url),
+			new URL('../../../../../packages/contracts/samples/ReadinessView.json', import.meta.url),
 		).json()) as Record<string, unknown>;
 		const { app } = testApp();
 		const body = (await (await app.request('/readyz')).json()) as Record<string, unknown>;

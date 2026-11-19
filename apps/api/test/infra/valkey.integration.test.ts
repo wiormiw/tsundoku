@@ -3,7 +3,7 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { tracer } from '@tsundoku/lib/tracing';
 import { recordSpans } from '@tsundoku/lib/testing';
 import type { Valkey } from '#src/infra/valkey.ts';
-import { isValkeyReachable, openValkey, valkeyUrl } from '../support.ts';
+import { isValkeyReachable, openValkey, valkeyUrl } from '../support/infra.ts';
 
 const live = await isValkeyReachable();
 const recorder = recordSpans();

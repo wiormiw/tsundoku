@@ -12,7 +12,7 @@ import {
 import type { Logger } from '@tsundoku/lib/log';
 import { PROBLEM_CONTENT_TYPE, toProblem } from '@tsundoku/lib/problem';
 import { isTimeout } from '@tsundoku/lib/tracing';
-import type { AppEnv } from './env.ts';
+import type { AppEnv } from '#src/shared/http/app-env.ts';
 
 // nginx's "client closed request": keeps disconnects out of the 5xx count.
 const CLIENT_CLOSED_REQUEST = 499;

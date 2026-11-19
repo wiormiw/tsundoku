@@ -7,8 +7,8 @@ import type { Lifecycle } from '@tsundoku/lib/lifecycle';
 import type { Logger } from '@tsundoku/lib/log';
 import { LATENCY_BUCKETS_S } from '@tsundoku/lib/metrics';
 import { recordThrow, recordTimeout } from '@tsundoku/lib/tracing';
-import type { AppEnv } from './env.ts';
-import { problemResponse } from './problem.ts';
+import type { AppEnv } from '#src/shared/http/app-env.ts';
+import { problemResponse } from '#src/middleware/error-handler.ts';
 
 export const REQUEST_ID_HEADER = 'x-request-id';
 

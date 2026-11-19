@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { databaseUrl, isPostgresReachable, isValkeyReachable, valkeyUrl } from './support.ts';
+import { databaseUrl, isPostgresReachable, isValkeyReachable, valkeyUrl } from './support/infra.ts';
 
 const live = (await isPostgresReachable()) && (await isValkeyReachable());
 

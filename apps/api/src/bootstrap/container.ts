@@ -4,7 +4,7 @@ import { createLifecycle } from '@tsundoku/lib/lifecycle';
 import { createLogger } from '@tsundoku/lib/log';
 import { createTelemetry } from '@tsundoku/lib/telemetry';
 import { systemClock, type Clock } from '@tsundoku/lib/time';
-import type { Env } from '#src/config.ts';
+import type { Env } from '#src/bootstrap/config.ts';
 import { RuntimeMetrics } from '#src/infra/runtime-metrics.ts';
 import { Valkey } from '#src/infra/valkey.ts';
 

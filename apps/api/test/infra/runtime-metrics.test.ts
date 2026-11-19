@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { RuntimeMetrics } from '#src/infra/runtime-metrics.ts';
-import { recordMetrics } from '../metrics.ts';
+import { recordMetrics } from '../support/metrics.ts';
 
 const meters = recordMetrics();
 
