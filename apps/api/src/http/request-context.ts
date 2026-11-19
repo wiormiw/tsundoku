@@ -26,9 +26,16 @@ const ATTR_URL_QUERY = 'url.query';
 // Probed every few seconds by the orchestrator; a trace each would bury the real traffic.
 const UNTRACED_PATHS = new Set(['/healthz', '/readyz']);
 
+// A method label from the client would make a series per invented verb.
+const STANDARD_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']);
+
+/** The `http.request.method` label: a standard verb, else `_OTHER`. */
+export const methodLabel = (method: string): string =>
+	STANDARD_METHODS.has(method) ? method : '_OTHER';
+
 export interface RequestContext {
 	requestId: string;
-	traceId: string;
+	traceId: string | undefined;
 	logger: Logger;
 }
 
@@ -94,7 +101,11 @@ export function requestContext(options: {
 		c.set('signal', AbortSignal.any([c.req.raw.signal, deadline, options.lifecycle.signal]));
 		c.header(REQUEST_ID_HEADER, requestId);
 
-		const traceId = trace.getActiveSpan()?.spanContext().traceId ?? requestId;
+		// Without a tracer (or on an untraced path) there is no span, or one with an all-zero id.
+		const spanContext = trace.getActiveSpan()?.spanContext();
+		const traceId =
+			spanContext && trace.isSpanContextValid(spanContext) ? spanContext.traceId : undefined;
+		if (traceId) c.set('traceId', traceId);
 		await store.run({ requestId, traceId, logger: requestLog }, next);
 
 		// Checked after the handler rather than raced against it, so nothing keeps running once the
@@ -109,7 +120,7 @@ export function requestContext(options: {
 		const elapsedMs = performance.now() - startedAt;
 		// The route template, never the path: an id in the path would make every request a new series.
 		duration.record(elapsedMs / 1000, {
-			'http.request.method': c.req.method,
+			'http.request.method': methodLabel(c.req.method),
 			'http.route': routeTemplate(c.req.matchedRoutes),
 			'http.response.status_code': c.res.status,
 		});

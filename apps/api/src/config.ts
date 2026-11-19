@@ -59,11 +59,28 @@ export const Env = v.object({
 
 export type Env = v.InferOutput<typeof Env>;
 
-/** Startup check: the drain and the pre-stop wait must both fit inside the shutdown deadline. */
+/**
+ * Startup check: the pre-stop wait, the one drain window and the pool's close must all fit inside
+ * the shutdown deadline, since `stop` runs them one after another.
+ */
 export function assertEnvBudgets(env: Env): void {
 	assertNestedBudget(
 		'DRAIN_TIMEOUT_MS + PRE_STOP_DELAY_MS',
 		env.DRAIN_TIMEOUT_MS + env.PRE_STOP_DELAY_MS,
 		env.SHUTDOWN_TIMEOUT_MS,
 	);
+	assertNestedBudget(
+		'PRE_STOP_DELAY_MS + DRAIN_TIMEOUT_MS + DB_CLOSE_TIMEOUT_S * 1000',
+		env.PRE_STOP_DELAY_MS + env.DRAIN_TIMEOUT_MS + env.DB_CLOSE_TIMEOUT_S * 1000,
+		env.SHUTDOWN_TIMEOUT_MS,
+	);
+}
+
+/** Startup check: settings that are fine on a laptop and wrong in production. */
+export function assertEnvSafe(env: Env): void {
+	if (env.DEBUG_ROUTES && env.NODE_ENV === 'production') {
+		throw new Error(
+			'Invalid environment configuration:\n  DEBUG_ROUTES=true is not allowed when NODE_ENV=production.',
+		);
+	}
 }

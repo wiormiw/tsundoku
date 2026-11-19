@@ -92,6 +92,10 @@ function pinoOptions(options: LoggerOptions): LoggerOptionsPino {
 		},
 		redact: {
 			paths: [
+				// Bare keys cover a top-level field; the wildcards cover one level down.
+				'token',
+				'password',
+				'authorization',
 				'*.token',
 				'*.password',
 				'*.authorization',

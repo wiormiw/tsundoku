@@ -2,7 +2,13 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import { SpanStatusCode } from '@opentelemetry/api';
 import { Forbidden, ErrorCode, RouteNotFound, RequestTimeout } from '@tsundoku/lib/errors';
 import { err, ok, type Result } from '@tsundoku/lib/result';
-import { currentTraceparent, traced, withConsumerSpan } from '@tsundoku/lib/tracing';
+import {
+	currentTraceparent,
+	traced,
+	tracedChild,
+	tracer,
+	withConsumerSpan,
+} from '@tsundoku/lib/tracing';
 import { recordSpans } from '@tsundoku/lib/testing';
 
 const recorder = recordSpans();
@@ -11,6 +17,25 @@ const recorder = recordSpans();
 const exported = (span: ReturnType<typeof recorder.spans>[number] | undefined) =>
 	JSON.stringify({ attributes: span?.attributes, events: span?.events, status: span?.status });
 beforeEach(() => recorder.reset());
+
+describe('tracedChild', () => {
+	test('records no span when there is no active parent', async () => {
+		expect(await tracedChild('probe', {}, async () => 1)).toBe(1);
+		expect(recorder.spans()).toEqual([]);
+	});
+
+	test('records a child span under a recording parent', async () => {
+		await tracer().startActiveSpan('parent', async (parent) => {
+			await tracedChild('probe', {}, async () => 1);
+			parent.end();
+		});
+		const spans = recorder.spans();
+		const probe = spans.find((s) => s.name === 'probe');
+		expect(probe?.parentSpanContext?.spanId).toBe(
+			spans.find((s) => s.name === 'parent')?.spanContext().spanId,
+		);
+	});
+});
 
 describe('traced', () => {
 	test('ends the span with its attributes on success', async () => {

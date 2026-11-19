@@ -3,7 +3,7 @@
 A goal tracker (the improvement of rnd) in a Bun monorepo: Bun 1.4, Hono, Valibot, Drizzle 1.0 rc,
 Postgres 18, Valkey 8, InferDI, OpenTelemetry. Slice 1 is the backend skeleton: `apps/api`
 (HTTP shell, config, lifecycle, health, telemetry) and `packages/{lib,db,contracts}`; no domain
-features yet. The design lives in `docs/specs/` (local only, gitignored); read it once.
+features yet. The design lives in `docs/specs/` (local, gitignored; read it if present).
 
 Bun is usually off PATH here: `export PATH="$HOME/.bun/bin:$PATH"`.
 
@@ -37,8 +37,8 @@ Valkey 4679, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki 4610, Tempo 462
 - **One error funnel.** Deliberate failures are classes from `@tsundoku/lib/errors`; services return
   `Result`s, and `http/problem.ts` renders them as problem+json. `throw` is for bugs and
   infrastructure failing.
-- **Timeouts are config, and ordered.** Startup asserts `DRAIN_TIMEOUT_MS + PRE_STOP_DELAY_MS <
-  SHUTDOWN_TIMEOUT_MS`. Every await on I/O takes an `AbortSignal`.
+- **Timeouts are config, and ordered.** Startup asserts `PRE_STOP_DELAY_MS + DRAIN_TIMEOUT_MS +
+  DB_CLOSE_TIMEOUT_S * 1000 < SHUTDOWN_TIMEOUT_MS`. Every await on I/O takes an `AbortSignal`.
 - **Comments say why, briefly.**
 - **One code style:** tabs, single quotes, 100 columns (`.oxfmtrc.json`).
 - **`docs/`, `.superpowers/`, `*.plan.md` and `.env` stay out of git** (they are in `.gitignore`).
@@ -76,16 +76,17 @@ tests that need several connections commit uniquely named rows and delete exactl
 6. **There is no request scope.** Per-request values are on `c.var` and go to services as
    arguments.
 7. **The OpenTelemetry SDK accepts one minor of `@opentelemetry/api`** (SDK 3: `>=1.10.0
-   <1.11.0`), and Bun does not warn on a mismatch. Every package pins the API with `~`, and moves
+   <1.11.0`), and Bun was not observed to warn on a mismatch. Every package pins the API with `~`, and moves
    it only with the SDK.
 8. **Bun SQL cancel works.** Aborting `run()` calls `query.cancel()` and the backend leaves
    `active` in about 3 ms. The raw cancel rejects with errno `57014`; `run()` replaces it with the
    signal's reason. Bun's `Query` exposes no SQL text, so `run` takes an explicit operation name
    for spans and metrics.
 9. **`LISTEN`/`NOTIFY` works** through `sql.listen(channel, cb)` and `sql.notify`.
-10. **`SET LOCAL` lasts the transaction only, and resets to `''` (not NULL) afterwards** on the same
-    backend. It takes no bind parameters, so use `sql.raw` with a constant. Row-level security
-    (slice 2) reads `current_setting('app.user_id', true)` and must treat `''` as unset.
+10. **A transaction-local setting resets to `''` (not NULL) afterwards** on the same backend. `SET
+    LOCAL` takes no bind parameters, so set it with ``select set_config('app.user_id', ${id}, true)``
+    (a bound parameter, transaction-local); never interpolate a user value into `sql.raw`. Row-level
+    security (slice 2) reads `current_setting('app.user_id', true)` and must treat `''` as unset.
 11. **A subscribed Valkey client throws synchronously on ordinary commands**
     (`ERR_REDIS_INVALID_STATE`), not a rejected promise. The subscriber needs its own connection
     (`command.duplicate()`), and tests use `expect(() => ...).toThrow`.

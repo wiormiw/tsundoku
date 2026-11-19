@@ -5,6 +5,8 @@ import type { Logger } from '@tsundoku/lib/log';
 export interface AppEnv extends HonoEnv {
 	Variables: {
 		requestId: string;
+		/** The server span's trace id; unset when the request is untraced. */
+		traceId?: string;
 		/** Aborts on client disconnect, the request deadline, or shutdown. */
 		signal: AbortSignal;
 		/** Carries the request id on every line. */

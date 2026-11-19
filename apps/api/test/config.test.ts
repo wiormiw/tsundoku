@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { loadEnv } from '@tsundoku/lib/config';
-import { assertEnvBudgets, Env } from '#src/config.ts';
+import { assertEnvBudgets, assertEnvSafe, Env } from '#src/config.ts';
 
 const required = {
 	DATABASE_URL: 'postgres://u:p@127.0.0.1:4632/db',
@@ -63,6 +63,23 @@ describe('Env', () => {
 		expect(() => assertEnvBudgets({ ...env, SHUTDOWN_TIMEOUT_MS: 13_000 })).toThrow(
 			'DRAIN_TIMEOUT_MS + PRE_STOP_DELAY_MS',
 		);
+	});
+
+	test('the pool close time counts against the shutdown deadline too', () => {
+		const env = loadEnv(Env, required);
+		// 3000 + 10000 fits in 17000; adding the 5 s close does not.
+		expect(() => assertEnvBudgets({ ...env, SHUTDOWN_TIMEOUT_MS: 17_000 })).toThrow(
+			'DB_CLOSE_TIMEOUT_S',
+		);
+		expect(() => assertEnvBudgets({ ...env, SHUTDOWN_TIMEOUT_MS: 18_001 })).not.toThrow();
+	});
+
+	test('debug routes are refused in production', () => {
+		const prod = loadEnv(Env, { ...required, NODE_ENV: 'production', DEBUG_ROUTES: 'true' });
+		expect(() => assertEnvSafe(prod)).toThrow('DEBUG_ROUTES');
+		expect(() => assertEnvSafe({ ...prod, DEBUG_ROUTES: false })).not.toThrow();
+		const dev = loadEnv(Env, { ...required, DEBUG_ROUTES: 'true' });
+		expect(() => assertEnvSafe(dev)).not.toThrow();
 	});
 });
 

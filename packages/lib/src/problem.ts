@@ -26,7 +26,10 @@ export interface ProblemBody {
 	detail: string;
 	code: string;
 	details?: Readonly<Record<string, unknown>>;
-	traceId: string;
+	/** Identifies the request in the logs; always present. */
+	requestId: string;
+	/** The trace's id, when the request was traced; the two are different ids. */
+	traceId?: string;
 }
 
 const TYPE_BASE = 'urn:tsundoku:problem:';
@@ -44,7 +47,10 @@ const titleByKind: Record<ErrorKind, string> = {
 	internal: 'Unexpected error',
 };
 
-export function toProblem(error: AppError, traceId: string): { body: ProblemBody; status: number } {
+export function toProblem(
+	error: AppError,
+	ids: { requestId: string; traceId?: string | undefined },
+): { body: ProblemBody; status: number } {
 	const status = httpStatusByKind[error.kind];
 	return {
 		status,
@@ -52,14 +58,15 @@ export function toProblem(error: AppError, traceId: string): { body: ProblemBody
 			type: `${TYPE_BASE}${error.code}`,
 			title: titleByKind[error.kind],
 			status,
-			// An internal message can carry connection strings or row data; the trace id finds it.
+			// An internal message can carry connection strings or row data; the request id finds it.
 			detail:
 				error.kind === 'internal'
-					? 'An unexpected error occurred. The trace id identifies this request in the logs.'
+					? 'An unexpected error occurred. The request id identifies this request in the logs.'
 					: error.message,
 			code: error.code,
 			...(error.details ? { details: error.details } : {}),
-			traceId,
+			requestId: ids.requestId,
+			...(ids.traceId ? { traceId: ids.traceId } : {}),
 		},
 	};
 }

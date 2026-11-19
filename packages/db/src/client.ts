@@ -5,7 +5,7 @@ import { isAbortOf } from '@tsundoku/lib/abort';
 import type { HealthResult, Resource } from '@tsundoku/lib/lifecycle';
 import type { Logger } from '@tsundoku/lib/log';
 import { LATENCY_BUCKETS_S } from '@tsundoku/lib/metrics';
-import { traced } from '@tsundoku/lib/tracing';
+import { tracedChild, traced } from '@tsundoku/lib/tracing';
 import { relations } from './relations.ts';
 
 export interface DatabaseOptions {
@@ -45,6 +45,9 @@ const duration = () =>
 		// in the first bucket and the quantiles would be meaningless.
 		advice: { explicitBucketBoundaries: LATENCY_BUCKETS_S },
 	});
+
+/** A health check that waits longer than this is already a failed one. */
+const CHECK_TIMEOUT_MS = 1000;
 
 export class BunSqlDatabase implements Resource {
 	readonly name = 'database';
@@ -105,8 +108,10 @@ export class BunSqlDatabase implements Resource {
 
 	async check(signal: AbortSignal): Promise<HealthResult> {
 		if (this.#disposal) return { ok: false, detail: 'database closed' };
+		// A saturated pool queues the query behind busy connections, so the check bounds its own wait.
+		const limit = AbortSignal.any([signal, AbortSignal.timeout(CHECK_TIMEOUT_MS)]);
 		try {
-			await this.run(this.#sql`SELECT 1`, signal, 'select');
+			await this.#execute(this.#sql`SELECT 1`, limit, 'select', tracedChild);
 			return { ok: true };
 		} catch (error) {
 			return { ok: false, detail: error instanceof Error ? error.message : String(error) };
@@ -118,7 +123,17 @@ export class BunSqlDatabase implements Resource {
 	 * reason. A Bun query is lazy, so one aborted beforehand is never sent. Bun exposes no query
 	 * text, so the caller names the `operation` (the SQL's first keyword) for spans and metrics.
 	 */
-	async run<T>(query: SQL.Query<T>, signal: AbortSignal, operation = 'query'): Promise<T> {
+	run<T>(query: SQL.Query<T>, signal: AbortSignal, operation = 'query'): Promise<T> {
+		return this.#execute(query, signal, operation, traced);
+	}
+
+	// `span` is `traced`, or `tracedChild` for probes that must not start a trace of their own.
+	async #execute<T>(
+		query: SQL.Query<T>,
+		signal: AbortSignal,
+		operation: string,
+		span: typeof traced,
+	): Promise<T> {
 		signal.throwIfAborted();
 		const attributes = {
 			'db.system.name': 'postgresql',
@@ -127,7 +142,7 @@ export class BunSqlDatabase implements Resource {
 		};
 		const began = performance.now();
 		try {
-			return await traced(
+			return await span(
 				'db.query',
 				attributes,
 				async () => {

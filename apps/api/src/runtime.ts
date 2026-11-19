@@ -1,5 +1,5 @@
 import type { Hono } from 'hono';
-import { ResourceStack, type Lifecycle } from '@tsundoku/lib/lifecycle';
+import { ResourceStack, type HealthResult, type Lifecycle } from '@tsundoku/lib/lifecycle';
 import type { Logger } from '@tsundoku/lib/log';
 import { createApp } from '#src/app.ts';
 import type { Env } from '#src/config.ts';
@@ -22,6 +22,43 @@ async function release(stack: ResourceStack, logger: Logger): Promise<void> {
 	const resources = [...stack.names()];
 	await stack[Symbol.asyncDispose]();
 	logger.info({ resources }, 'resources disposed');
+}
+
+/**
+ * Wraps the readiness checks so a dependency going bad is logged, which `/readyz` hides on
+ * purpose (the wire carries flags only). It logs on a change per check, not on every probe: a
+ * probe every few seconds would otherwise repeat the same line for the whole outage.
+ */
+export function logReadinessChanges(
+	checks: () => Promise<Record<string, HealthResult>>,
+	logger: Logger,
+): () => Promise<Record<string, HealthResult>> {
+	const log = logger.child({ component: 'readiness' });
+	// Absent means "not seen yet", which counts as healthy so a healthy start logs nothing.
+	const failing = new Set<string>();
+	const transition = (name: string, ok: boolean, onFail: () => void) => {
+		if (ok && failing.delete(name)) log.info({ check: name }, 'readiness check recovered');
+		else if (!ok && !failing.has(name)) {
+			failing.add(name);
+			onFail();
+		}
+	};
+	return async () => {
+		let results: Record<string, HealthResult>;
+		try {
+			results = await checks();
+		} catch (error) {
+			transition('(checks)', false, () => log.error({ err: error }, 'readiness checks threw'));
+			throw error;
+		}
+		transition('(checks)', true, () => {});
+		for (const [name, result] of Object.entries(results)) {
+			transition(name, result.ok, () =>
+				log.warn({ check: name, detail: result.detail }, 'readiness check failing'),
+			);
+		}
+		return results;
+	};
 }
 
 /**
@@ -58,7 +95,10 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 		const app = createApp({
 			logger,
 			lifecycle,
-			checks: () => resources.checkAll(lifecycle.linkedSignal(env.REQUEST_TIMEOUT_MS)),
+			checks: logReadinessChanges(
+				() => resources.checkAll(lifecycle.linkedSignal(env.REQUEST_TIMEOUT_MS)),
+				logger,
+			),
 			budgetMs: env.REQUEST_TIMEOUT_MS,
 			debugRoutes: env.DEBUG_ROUTES,
 		});
@@ -108,6 +148,9 @@ export async function stop(options: {
 	drainMs: number;
 }): Promise<void> {
 	const { reason, server, started, lifecycle } = options;
+	// One drain window, measured once: the server and the resources share it, so the worst case is
+	// preStop + drain, however the time is split between them.
+	const drainEnd = performance.now() + options.preStopMs + options.drainMs;
 	// Whatever fails, the steps after it still run: a resource left open is cut off at exit. The
 	// first failure is thrown at the end, the rest are logged.
 	const failures: unknown[] = [];
@@ -140,7 +183,10 @@ export async function stop(options: {
 		lifecycle.abort(reason);
 		if (started) {
 			await attempt(
-				() => started.resources.drainAll(AbortSignal.timeout(options.drainMs)),
+				() =>
+					started.resources.drainAll(
+						AbortSignal.timeout(Math.max(0, drainEnd - performance.now())),
+					),
 				'draining resources',
 			);
 			await attempt(() => release(started.resources, started.logger), 'releasing resources');

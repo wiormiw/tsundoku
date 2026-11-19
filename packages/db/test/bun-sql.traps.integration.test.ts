@@ -107,4 +107,24 @@ describe.skipIf(!live)('Bun SQL traps', () => {
 			await single[Symbol.asyncDispose]();
 		}
 	});
+
+	test('set_config with a bound parameter is transaction-local and reads as empty string on the same connection after commit', async () => {
+		const single = BunSqlDatabase.create(testOptions({ poolMax: 1 }));
+		try {
+			// A value that would break out of a quoted `sql.raw` string, bound instead of interpolated.
+			const id = `u1'; select 'pwned`;
+			const read = sql`SELECT current_setting('app.user_id', true) AS value, pg_backend_pid() AS pid`;
+			type Row = { value: string | null; pid: number };
+			const inside = await single.db.transaction(async (tx) => {
+				await tx.execute(sql`select set_config('app.user_id', ${id}, true)`);
+				return (await tx.execute<Row>(read))[0];
+			});
+			expect(inside?.value).toBe(id);
+			const after = await single.db.execute<Row>(read);
+			expect(after[0]?.pid).toBe(inside?.pid ?? -1);
+			expect(after[0]?.value).toBe('');
+		} finally {
+			await single[Symbol.asyncDispose]();
+		}
+	});
 });

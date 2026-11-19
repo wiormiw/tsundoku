@@ -43,7 +43,10 @@ describe('app', () => {
 		});
 		const res = await app.request('/boom');
 		expect(res.status).toBe(500);
-		const text = JSON.stringify(await res.json());
+		const problem = v.parse(ProblemView, await res.json());
+		expect(problem.requestId).toBe(res.headers.get('x-request-id')!);
+		expect(problem.detail).toContain('request id');
+		const text = JSON.stringify(problem);
 		expect(text).not.toContain('hunter2');
 		expect(lines.some((line) => line['msg'] === 'unhandled error')).toBe(true);
 		const duration = (await meters.collect()).find(

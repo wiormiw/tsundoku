@@ -4,7 +4,8 @@ import { ResourceStack, type Lifecycle, type Resource } from '@tsundoku/lib/life
 import { captureLogger } from '@tsundoku/lib/testing';
 import { Env } from '#src/config.ts';
 import type { AppContainer } from '#src/container.ts';
-import { start, stop, type Started } from '#src/runtime.ts';
+import type { HealthResult } from '@tsundoku/lib/lifecycle';
+import { logReadinessChanges, start, stop, type Started } from '#src/runtime.ts';
 
 const env = loadEnv(Env, {
 	DATABASE_URL: 'postgres://u:p@127.0.0.1:1/db',
@@ -108,6 +109,33 @@ describe('stop', () => {
 		]);
 	});
 
+	test('resources get only what is left of the one drain window', async () => {
+		const events: string[] = [];
+		const { logger } = captureLogger();
+		const resources = new ResourceStack();
+		let sawAbortAfterMs: number | undefined;
+		const slow = fakeResource('database', events);
+		slow.drain = async (signal) => {
+			const began = performance.now();
+			if (!signal.aborted)
+				await new Promise((resolve) => signal.addEventListener('abort', resolve));
+			sawAbortAfterMs = performance.now() - began;
+		};
+		await resources.add(slow, new AbortController().signal);
+		const began = performance.now();
+		await stop({
+			reason: 'SIGTERM',
+			// Takes 150 ms of the 250 ms window, so the drain may have about 100 ms, not 250.
+			server: { stop: () => Bun.sleep(150) },
+			started: { resources, logger } as unknown as Started,
+			lifecycle: fakeLifecycle(events),
+			preStopMs: 0,
+			drainMs: 250,
+		});
+		expect(sawAbortAfterMs).toBeLessThan(180);
+		expect(performance.now() - began).toBeLessThan(330);
+	});
+
 	test('stop forces server.stop(true) when drain exceeds drainMs', async () => {
 		const calls: (boolean | undefined)[] = [];
 		const server = {
@@ -203,5 +231,45 @@ describe('stop', () => {
 			}),
 		).rejects.toThrow('release broke');
 		expect(events.at(-1)).toBe('markStopped');
+	});
+});
+
+describe('logReadinessChanges', () => {
+	const level = { info: 30, warn: 40, error: 50 };
+
+	test('logs a failing check at warn once, then recovery at info, and nothing while steady', async () => {
+		const { logger, lines } = captureLogger();
+		let result: Record<string, HealthResult> = { database: { ok: true }, valkey: { ok: true } };
+		const checks = logReadinessChanges(async () => result, logger);
+		await checks();
+		expect(lines).toEqual([]);
+
+		result = { database: { ok: true }, valkey: { ok: false, detail: 'connection refused' } };
+		await checks();
+		await checks();
+		expect(lines).toHaveLength(1);
+		expect(lines[0]).toMatchObject({
+			level: level.warn,
+			check: 'valkey',
+			detail: 'connection refused',
+			msg: 'readiness check failing',
+		});
+
+		result = { database: { ok: true }, valkey: { ok: true } };
+		await checks();
+		await checks();
+		expect(lines).toHaveLength(2);
+		expect(lines[1]).toMatchObject({ level: level.info, check: 'valkey' });
+	});
+
+	test('a throwing checks() is logged at error once and still rethrown', async () => {
+		const { logger, lines } = captureLogger();
+		const checks = logReadinessChanges(async () => {
+			throw new Error('boom');
+		}, logger);
+		await expect(checks()).rejects.toThrow('boom');
+		await expect(checks()).rejects.toThrow('boom');
+		expect(lines).toHaveLength(1);
+		expect(lines[0]).toMatchObject({ level: level.error, msg: 'readiness checks threw' });
 	});
 });

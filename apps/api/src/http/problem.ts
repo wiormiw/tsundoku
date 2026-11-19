@@ -21,7 +21,10 @@ const SHUTDOWN_RETRY_AFTER = '5';
 
 /** The problem+json response for a failure; also how `respond` renders a returned `err`. */
 export function problemResponse<E extends AppEnv>(c: Context<E>, failure: AppError): Response {
-	const { body, status } = toProblem(failure, c.get('requestId') ?? '');
+	const { body, status } = toProblem(failure, {
+		requestId: c.get('requestId') ?? '',
+		traceId: c.get('traceId'),
+	});
 	// Our own deadline passing is a gateway timeout, not the 502 an upstream's failure gets.
 	const timedOut = failure instanceof RequestTimeout;
 	const rendered = timedOut ? { ...body, status: 504, title: 'Request timed out' } : body;
@@ -49,6 +52,8 @@ export function problemHandler(logger: Logger, shutdown?: AbortSignal): ErrorHan
 
 		const failure = classify(error, c.get('signal'), shutdown);
 		if (failure instanceof ServiceUnavailable) {
+			// Rarely reached: `server.stop(true)` closes the sockets before `lifecycle.abort` fires, so a
+			// cut-off client usually sees a closed connection, not this 503.
 			c.header('retry-after', SHUTDOWN_RETRY_AFTER);
 			log.info(
 				{ path: c.req.path, method: c.req.method, requestId },
