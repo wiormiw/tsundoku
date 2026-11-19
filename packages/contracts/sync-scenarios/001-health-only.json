@@ -1,0 +1,13 @@
+{
+	"name": "health-only",
+	"v": 1,
+	"given": { "local": {}, "outbox": [] },
+	"steps": [
+		{
+			"kind": "server",
+			"request": { "method": "GET", "path": "/healthz" },
+			"response": { "status": 200, "body": { "status": "ok" } }
+		}
+	],
+	"expect": { "local": {}, "outbox": [] }
+}

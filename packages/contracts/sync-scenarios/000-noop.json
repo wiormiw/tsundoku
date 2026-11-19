@@ -1,0 +1,7 @@
+{
+	"name": "noop",
+	"v": 1,
+	"given": { "local": {}, "outbox": [] },
+	"steps": [],
+	"expect": { "local": {}, "outbox": [] }
+}

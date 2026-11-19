@@ -1,0 +1,8 @@
+{
+	"type": "urn:tsundoku:problem:not_found",
+	"title": "Not found",
+	"status": 404,
+	"detail": "No such thing",
+	"code": "not_found",
+	"traceId": "0af7651916cd43dd8448eb211c80319c"
+}

@@ -1,0 +1,1 @@
+{ "status": "ready", "postgres": true, "valkey": true }

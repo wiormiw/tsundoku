@@ -17,6 +17,12 @@
         "@tsundoku/lib": "workspace:*",
       },
     },
+    "packages/contracts": {
+      "name": "@tsundoku/contracts",
+      "dependencies": {
+        "valibot": "1.5.0",
+      },
+    },
     "packages/db": {
       "name": "@tsundoku/db",
       "dependencies": {
@@ -204,6 +210,8 @@
     "@protobufjs/utf8": ["@protobufjs/utf8@1.1.2", "", {}, "sha512-b1UQwcEZ4yCnMCD8DAL1VlbvBJE9/IX4FTIp7BG1xYpf29SLazLSrqUkj4w7Y5y7cCVP6E5tcqqcI0xemPkHug=="],
 
     "@tsundoku/api": ["@tsundoku/api@workspace:apps/api"],
+
+    "@tsundoku/contracts": ["@tsundoku/contracts@workspace:packages/contracts"],
 
     "@tsundoku/db": ["@tsundoku/db@workspace:packages/db"],
 
