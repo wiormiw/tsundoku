@@ -1,0 +1,172 @@
+import { afterAll, describe, expect, test } from 'bun:test';
+import { recordSpans } from '@tsundoku/lib/testing';
+import type { Valkey } from '#src/infra/valkey.ts';
+import { isValkeyReachable, openValkey, valkeyUrl } from '../support.ts';
+
+const live = await isValkeyReachable();
+const recorder = recordSpans();
+const opened: Valkey[] = [];
+const open = (url?: string) => {
+	const valkey = openValkey(url);
+	opened.push(valkey);
+	return valkey;
+};
+afterAll(() => Promise.all(opened.map((valkey) => valkey[Symbol.asyncDispose]())));
+
+const signal = () => AbortSignal.timeout(5000);
+const until = async (done: () => Promise<boolean>, timeoutMs: number): Promise<number> => {
+	const began = performance.now();
+	while (performance.now() - began < timeoutMs) {
+		if (await done()) return Math.round(performance.now() - began);
+		await Bun.sleep(100);
+	}
+	throw new Error(`not satisfied within ${timeoutMs} ms`);
+};
+
+describe('create', () => {
+	test('create opens no connection and dispose is idempotent', async () => {
+		const valkey = open('redis://127.0.0.1:1');
+		expect(valkey.name).toBe('valkey');
+		await valkey[Symbol.asyncDispose]();
+		await valkey[Symbol.asyncDispose]();
+		expect(await valkey.check(signal())).toEqual({ ok: false, detail: 'valkey closed' });
+	});
+});
+
+describe.skipIf(!live)('valkey', () => {
+	test('start connects command and subscriber and check is ok', async () => {
+		const valkey = open();
+		await valkey.start(signal());
+		expect(valkey.command).not.toBe(valkey.subscriber);
+		expect(valkey.command.connected).toBe(true);
+		expect(valkey.subscriber.connected).toBe(true);
+		recorder.reset();
+		expect(await valkey.check(signal())).toEqual({ ok: true });
+		const span = recorder.spans().find((s) => s.name === 'valkey.command');
+		expect(span?.attributes['db.system.name']).toBe('valkey');
+	});
+
+	// With autoReconnect Bun keeps retrying a refused connection and connect() stays pending
+	// (observed 8 s+), so only the caller's signal bounds start.
+	test('start against a refused port stays pending until the signal aborts', async () => {
+		const valkey = open('redis://127.0.0.1:1');
+		const began = performance.now();
+		await expect(valkey.start(AbortSignal.timeout(1500))).rejects.toThrow();
+		expect(performance.now() - began).toBeLessThan(2500);
+	});
+
+	test('subscriber receives a message published on command', async () => {
+		const valkey = open();
+		await valkey.start(signal());
+		const channel = `tsundoku:test:${crypto.randomUUID()}`;
+		const received = Promise.withResolvers<string>();
+		await valkey.subscriber.subscribe(channel, (message) => received.resolve(message));
+		await valkey.command.publish(channel, 'hello');
+		expect(await received.promise).toBe('hello');
+	});
+
+	test('a subscribed client throws synchronously on ordinary commands', async () => {
+		const valkey = open();
+		await valkey.start(signal());
+		await valkey.subscriber.subscribe(`tsundoku:test:${crypto.randomUUID()}`, () => {});
+		// Not a rejected promise: the call itself throws ERR_REDIS_INVALID_STATE.
+		expect(() => valkey.subscriber.set('tsundoku:test:k', 'v')).toThrow(/subscriber mode/);
+		expect(await valkey.command.get('tsundoku:test:k')).toBeNull();
+	});
+
+	test('EVALSHA via send works after SCRIPT LOAD', async () => {
+		const valkey = open();
+		await valkey.start(signal());
+		const sha = (await valkey.command.send('SCRIPT', [
+			'LOAD',
+			"return redis.call('INCRBY', KEYS[1], ARGV[1])",
+		])) as string;
+		const key = `tsundoku:test:${crypto.randomUUID()}`;
+		const result = await valkey.command.send('EVALSHA', [sha, '1', key, '5']);
+		expect(result).toBe(5);
+		await valkey.command.del(key);
+	});
+});
+
+describe.skipIf(!live || Bun.env['TSUNDOKU_DOCKER_TESTS'] !== '1')('valkey outage', () => {
+	// Task 10 points this at the compose container.
+	const container = Bun.env['TSUNDOKU_VALKEY_CONTAINER'] ?? 'tsundoku-valkey-scratch';
+	const docker = async (verb: 'stop' | 'start') => {
+		const proc = Bun.spawn(['docker', verb, container], { stdout: 'ignore', stderr: 'pipe' });
+		if ((await proc.exited) !== 0) throw new Error(await new Response(proc.stderr).text());
+	};
+	const healthy = (valkey: Valkey) => async () =>
+		(await valkey.check(AbortSignal.timeout(2000))).ok;
+
+	test('check reports false while Valkey is stopped and true after', async () => {
+		const valkey = open(valkeyUrl);
+		await valkey.start(signal());
+		await docker('stop');
+		try {
+			const began = performance.now();
+			const result = await valkey.check(AbortSignal.timeout(5000));
+			const tookMs = Math.round(performance.now() - began);
+			console.log('check while stopped ->', result, `${tookMs} ms`);
+			expect(result.ok).toBe(false);
+			expect(tookMs).toBeLessThan(1500);
+			await until(async () => !(await healthy(valkey)()), 5000);
+		} finally {
+			await docker('start');
+		}
+		const recoveryMs = await until(healthy(valkey), 10_000);
+		console.log('auto-reconnect recovery after start ->', recoveryMs, 'ms');
+	}, 30_000);
+
+	test('a command queued while the server is down is retried after reconnect', async () => {
+		const valkey = open(valkeyUrl);
+		await valkey.start(signal());
+		await docker('stop');
+		let outcome: string;
+		try {
+			await Bun.sleep(300);
+			const began = performance.now();
+			const pending = valkey.command.get('tsundoku:test:inflight').then(
+				(v) => `resolved ${String(v)}`,
+				(error: Error) => `rejected: ${error.message}`,
+			);
+			await Bun.sleep(500);
+			await docker('start');
+			outcome = await pending;
+			console.log(
+				'command issued while down ->',
+				outcome,
+				`${Math.round(performance.now() - began)} ms`,
+			);
+		} finally {
+			await docker('start').catch(() => {});
+		}
+		await until(healthy(valkey), 10_000);
+		expect(outcome).toBeString();
+	}, 30_000);
+
+	test('a command already sent when the connection drops', async () => {
+		const valkey = open(valkeyUrl);
+		await valkey.start(signal());
+		// BLPOP on an empty list is on the wire and unanswered when the server goes away.
+		const pending = valkey.command
+			.send('BLPOP', [`tsundoku:test:${crypto.randomUUID()}`, '30'])
+			.then(
+				(v) => `resolved ${JSON.stringify(v)}`,
+				(error: Error) => `rejected: ${error.message}`,
+			);
+		await Bun.sleep(200);
+		await docker('stop');
+		let outcome: string;
+		try {
+			outcome = await Promise.race([
+				pending,
+				Bun.sleep(4000).then(() => 'still pending after 4 s'),
+			]);
+			console.log('command on the wire when server stopped ->', outcome);
+		} finally {
+			await docker('start').catch(() => {});
+		}
+		await until(healthy(valkey), 10_000);
+		expect(outcome).toBeString();
+	}, 30_000);
+});

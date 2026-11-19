@@ -1,0 +1,14 @@
+{
+	"name": "@tsundoku/api",
+	"private": true,
+	"type": "module",
+	"imports": {
+		"#src/*": "./src/*"
+	},
+	"scripts": {
+		"typecheck": "tsc --noEmit -p ."
+	},
+	"dependencies": {
+		"@tsundoku/lib": "workspace:*"
+	}
+}
