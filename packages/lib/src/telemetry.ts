@@ -124,3 +124,6 @@ export function createTelemetry(options: TelemetryOptions): AsyncDisposable {
 	// Never block exit on a telemetry flush.
 	return owned({}, () => boundedFlush(() => sdk.shutdown(), options.flushTimeoutMs ?? 3000));
 }
+
+/** Explicit boundaries for duration histograms recorded in seconds (the SDK default is ms). */
+export const LATENCY_BUCKETS_S = [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10];

@@ -133,8 +133,8 @@ describe.skipIf(!live)('valkey', () => {
 });
 
 describe.skipIf(!live || Bun.env['TSUNDOKU_DOCKER_TESTS'] !== '1')('valkey outage', () => {
-	// Task 10 points this at the compose container.
-	const container = Bun.env['TSUNDOKU_VALKEY_CONTAINER'] ?? 'tsundoku-valkey-scratch';
+	// The compose container; override when the stack runs under another project name.
+	const container = Bun.env['TSUNDOKU_VALKEY_CONTAINER'] ?? 'tsundoku-valkey-1';
 	const docker = async (verb: 'stop' | 'start') => {
 		const proc = Bun.spawn(['docker', verb, container], { stdout: 'ignore', stderr: 'pipe' });
 		if ((await proc.exited) !== 0) throw new Error(await new Response(proc.stderr).text());

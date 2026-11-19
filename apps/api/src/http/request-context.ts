@@ -5,6 +5,7 @@ import { createMiddleware } from 'hono/factory';
 import { RequestTimeout } from '@tsundoku/lib/errors';
 import type { Lifecycle } from '@tsundoku/lib/lifecycle';
 import type { Logger } from '@tsundoku/lib/log';
+import { LATENCY_BUCKETS_S } from '@tsundoku/lib/telemetry';
 import { recordThrow, recordTimeout } from '@tsundoku/lib/tracing';
 import type { AppEnv } from './env.ts';
 import { problemResponse } from './problem.ts';
@@ -68,6 +69,9 @@ export function requestContext(options: {
 	const duration = metrics.getMeter('tsundoku').createHistogram('http.server.request.duration', {
 		unit: 's',
 		description: 'Duration of inbound HTTP requests.',
+		// Seconds-scale buckets: the SDK default boundaries are milliseconds, so every sample would land
+		// in the first bucket and the quantiles would be meaningless.
+		advice: { explicitBucketBoundaries: LATENCY_BUCKETS_S },
 	});
 
 	const context = createMiddleware<AppEnv>(async (c, next) => {

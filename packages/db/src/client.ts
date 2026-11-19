@@ -4,6 +4,7 @@ import { drizzle } from 'drizzle-orm/bun-sql';
 import { isAbortOf } from '@tsundoku/lib/abort';
 import type { HealthResult, Resource } from '@tsundoku/lib/lifecycle';
 import type { Logger } from '@tsundoku/lib/log';
+import { LATENCY_BUCKETS_S } from '@tsundoku/lib/telemetry';
 import { traced } from '@tsundoku/lib/tracing';
 import { relations } from './relations.ts';
 
@@ -40,6 +41,9 @@ const duration = () =>
 	metrics.getMeter('tsundoku').createHistogram('db.client.operation.duration', {
 		unit: 's',
 		description: 'Duration of database client operations.',
+		// Seconds-scale buckets: the SDK default boundaries are milliseconds, so every sample would land
+		// in the first bucket and the quantiles would be meaningless.
+		advice: { explicitBucketBoundaries: LATENCY_BUCKETS_S },
 	});
 
 export class BunSqlDatabase implements Resource {
