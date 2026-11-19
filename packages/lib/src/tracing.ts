@@ -10,7 +10,13 @@ import {
 	type TextMapGetter,
 } from '@opentelemetry/api';
 import { AppError } from './errors.ts';
-import type { TracedOptions } from './types.ts';
+
+/** What `traced` and `tracedChild` take beyond the span's name, attributes and work. */
+export interface TracedOptions {
+	kind?: SpanKind | undefined;
+	/** The signal the work runs under, so its abort reads as cancelled rather than failed. */
+	signal?: AbortSignal | undefined;
+}
 
 export const tracer = () => trace.getTracer('tsundoku');
 

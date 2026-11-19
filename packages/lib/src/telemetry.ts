@@ -1,4 +1,4 @@
-import type { ContextManager } from '@opentelemetry/api';
+import type { ContextManager, Logger as OtelLogger } from '@opentelemetry/api';
 import { OTLPLogExporter as GrpcLogExporter } from '@opentelemetry/exporter-logs-otlp-grpc';
 import { OTLPLogExporter as HttpLogExporter } from '@opentelemetry/exporter-logs-otlp-http';
 import { OTLPLogExporter as ProtoLogExporter } from '@opentelemetry/exporter-logs-otlp-proto';
@@ -13,14 +13,16 @@ import {
 	BatchLogRecordProcessor,
 	LoggerProvider,
 	SimpleLogRecordProcessor,
+	type LogRecordExporter,
 } from '@opentelemetry/sdk-logs';
-import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
+import { PeriodicExportingMetricReader, type PushMetricExporter } from '@opentelemetry/sdk-metrics';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
 import { NodeSDK, type NodeSDKConfiguration } from '@opentelemetry/sdk-node';
 import {
 	AlwaysOnSampler,
 	ParentBasedSampler,
 	TraceIdRatioBasedSampler,
+	type SpanExporter,
 } from '@opentelemetry/sdk-trace';
 import {
 	ATTR_DEPLOYMENT_ENVIRONMENT_NAME,
@@ -29,15 +31,41 @@ import {
 } from '@opentelemetry/semantic-conventions';
 import { ExportResultCode, type ExportResult } from '@opentelemetry/core';
 import { owned } from './lifecycle.ts';
-import type {
-	OtlpExporters,
-	OtlpProtocol,
-	OtlpUrls,
-	Telemetry,
-	TelemetryOptions,
-} from './types.ts';
+import type { ObservabilityLevel, OtlpProtocol } from './observability.ts';
 
-export type { ObservabilityLevel, OtlpProtocol, Telemetry, TelemetryOptions } from './types.ts';
+export interface OtlpUrls {
+	traces: string;
+	metrics: string;
+	logs: string;
+}
+
+export interface OtlpExporters {
+	trace: SpanExporter;
+	metric: PushMetricExporter;
+	log: LogRecordExporter;
+}
+
+export interface TelemetryOptions {
+	serviceName: string;
+	environment: string;
+	/** Base address of the collector: `http://host:4617` for grpc, `http://host:4618` for HTTP. */
+	endpoint: string;
+	protocol: OtlpProtocol;
+	metricIntervalMs: number;
+	/** How long disposal waits for the final flush. Default 3000. */
+	flushTimeoutMs?: number;
+	/** How much to collect. Default 'traces-sampled'. */
+	level?: ObservabilityLevel;
+	/** Share of root traces kept at 'traces-sampled'. Default 0.1. */
+	traceSampleRatio?: number;
+	/** Replaces the OTLP log exporter (tests); records then export synchronously. */
+	logExporter?: LogRecordExporter;
+}
+
+export interface Telemetry extends AsyncDisposable {
+	/** Where log records go; undefined when the level is 'off'. Hand it to `createLogger`. */
+	readonly logger: OtelLogger | undefined;
+}
 
 /**
  * Where each signal goes. gRPC takes the bare address (the service name is the route); both HTTP

@@ -1,5 +1,24 @@
-import type { ErrorKind, ErrorOptions } from './types.ts';
-export type { ErrorKind, ErrorOptions } from './types.ts';
+/**
+ * Every deliberate failure is an AppError with a `kind` and a stable `code`. A service says what
+ * went wrong; `httpStatusByKind` alone decides which HTTP status that becomes.
+ */
+export type ErrorKind =
+	| 'validation'
+	| 'payload_too_large'
+	| 'not_found'
+	| 'conflict'
+	| 'unauthorized'
+	| 'forbidden'
+	| 'rate_limited'
+	| 'external'
+	| 'unavailable'
+	| 'internal';
+
+export interface ErrorOptions {
+	details?: Record<string, unknown>;
+	cause?: unknown;
+}
+
 /** Stable, client-facing codes. Add freely; clients switch on these, so never rename one. */
 export const ErrorCode = {
 	auth: {

@@ -1,5 +1,15 @@
 import * as v from 'valibot';
-import type { IntOptions, StrOptions } from './types.ts';
+
+export interface StrOptions {
+	minLength?: number;
+	default?: string;
+}
+
+export interface IntOptions {
+	min?: number;
+	max?: number;
+	default?: number;
+}
 
 // Every variable arrives as a string. These builders coerce one, apply its default (given as the
 // string an operator would write), and validate the result. Without a default a key is required.

@@ -1,6 +1,13 @@
 // Temporal.Instant is the time type everywhere; Date appears only at the driver edge.
-import type { Clock, MutableClock } from './types.ts';
-export type { Clock } from './types.ts';
+
+export interface Clock {
+	now(): Temporal.Instant;
+}
+
+/** A clock a test can move forward. */
+export interface MutableClock extends Clock {
+	advance(by: Temporal.DurationLike): void;
+}
 
 export const systemClock: Clock = { now: () => Temporal.Now.instant() };
 
