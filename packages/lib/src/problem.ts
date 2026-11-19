@@ -29,7 +29,7 @@ export interface ProblemBody {
 	traceId: string;
 }
 
-const TYPE_BASE = 'https://akashic.dev/errors/';
+const TYPE_BASE = 'urn:tsundoku:problem:';
 
 const titleByKind: Record<ErrorKind, string> = {
 	validation: 'Validation failed',

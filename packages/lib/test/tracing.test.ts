@@ -26,7 +26,7 @@ describe('traced', () => {
 		expect(result.ok).toBe(false);
 		const [span] = recorder.spans();
 		expect(span?.status.code).toBe(SpanStatusCode.ERROR);
-		expect(span?.attributes['akashic.error.code']).toBe('common.auth.forbidden');
+		expect(span?.attributes['tsundoku.error.code']).toBe('common.auth.forbidden');
 	});
 
 	test('an error class is recognised as a failed result, and its type survives', async () => {
@@ -38,7 +38,7 @@ describe('traced', () => {
 			refuse,
 		);
 		expect(result.ok).toBe(false);
-		expect(recorder.spans()[0]?.attributes['akashic.error.code']).toBe('common.auth.forbidden');
+		expect(recorder.spans()[0]?.attributes['tsundoku.error.code']).toBe('common.auth.forbidden');
 	});
 
 	test('a throw is recorded and rethrown', async () => {
@@ -65,7 +65,7 @@ describe('traced', () => {
 			),
 		).rejects.toBe(reason);
 		const [span] = recorder.spans();
-		expect(span?.attributes['akashic.cancelled']).toBe(true);
+		expect(span?.attributes['tsundoku.cancelled']).toBe(true);
 		expect(span?.status.code).not.toBe(SpanStatusCode.ERROR);
 	});
 
@@ -85,7 +85,7 @@ describe('traced', () => {
 			).rejects.toBe(reason);
 		}
 		for (const span of recorder.spans()) {
-			expect(span.attributes['akashic.cancelled']).toBeUndefined();
+			expect(span.attributes['tsundoku.cancelled']).toBeUndefined();
 			expect(span.status.code).toBe(SpanStatusCode.ERROR);
 			expect(span.attributes['error.type']).toBe('AbortError');
 		}
@@ -104,7 +104,7 @@ describe('traced', () => {
 		for (const span of recorder.spans()) {
 			expect(span.status.code).toBe(SpanStatusCode.ERROR);
 			expect(span.attributes['error.type']).toBe('timeout');
-			expect(span.attributes['akashic.cancelled']).toBeUndefined();
+			expect(span.attributes['tsundoku.cancelled']).toBeUndefined();
 		}
 	});
 
@@ -142,7 +142,7 @@ describe('traced', () => {
 			),
 		).rejects.toBe(reason);
 		const [span] = recorder.spans();
-		expect(span?.attributes['akashic.cancelled']).toBe(true);
+		expect(span?.attributes['tsundoku.cancelled']).toBe(true);
 		expect(span?.status.code).not.toBe(SpanStatusCode.ERROR);
 		expect(span?.events).toEqual([]);
 	});
@@ -237,7 +237,7 @@ describe('withConsumerSpan', () => {
 			),
 		).rejects.toBe(aborted);
 		const [span] = recorder.spans();
-		expect(span?.attributes['akashic.cancelled']).toBeUndefined();
+		expect(span?.attributes['tsundoku.cancelled']).toBeUndefined();
 		expect(span?.status.code).toBe(SpanStatusCode.ERROR);
 	});
 
@@ -257,7 +257,7 @@ describe('withConsumerSpan', () => {
 			),
 		).rejects.toBe(reason);
 		const [span] = recorder.spans();
-		expect(span?.attributes['akashic.cancelled']).toBe(true);
+		expect(span?.attributes['tsundoku.cancelled']).toBe(true);
 		expect(span?.status.code).not.toBe(SpanStatusCode.ERROR);
 	});
 

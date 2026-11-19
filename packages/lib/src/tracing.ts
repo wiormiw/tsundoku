@@ -10,7 +10,7 @@ import {
 } from '@opentelemetry/api';
 import { AppError } from './errors.ts';
 
-export const tracer = () => trace.getTracer('akashic');
+export const tracer = () => trace.getTracer('tsundoku');
 
 /** A returned Result that failed. Recognised structurally, so lib doesn't depend on its callers. */
 const isFailedResult = (value: unknown): value is { ok: false; error: AppError } =>
@@ -56,7 +56,7 @@ export function recordThrow(span: Span, error: unknown, signal?: AbortSignal): v
 		return;
 	}
 	if (cancelled) {
-		span.setAttribute('akashic.cancelled', true);
+		span.setAttribute('tsundoku.cancelled', true);
 		return;
 	}
 	const name = error instanceof Error ? error.name : typeof error;
@@ -87,7 +87,7 @@ export function traced<T>(
 			try {
 				const value = await fn(span);
 				if (isFailedResult(value)) {
-					span.setAttribute('akashic.error.code', value.error.code);
+					span.setAttribute('tsundoku.error.code', value.error.code);
 					span.setStatus({ code: SpanStatusCode.ERROR, message: value.error.message });
 				}
 				return value;
