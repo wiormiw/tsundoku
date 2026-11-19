@@ -157,16 +157,35 @@ export class ResourceStack implements AsyncDisposable {
 	#stack = new AsyncDisposableStack();
 	#resources: Resource[] = [];
 	#disposal: Promise<void> | undefined;
+	#closed = false;
 
-	/** Starts the resource, then keeps it. One that fails to start is not kept, nor disposed. */
+	/**
+	 * Starts the resource, then keeps it. One that fails to start is not kept, nor disposed. Await
+	 * adds in sequence: the order they complete in is the order they are disposed in.
+	 */
 	async add<R extends Resource>(resource: R, signal: AbortSignal): Promise<R> {
+		signal.throwIfAborted();
+		if (this.#closed) throw new Error(`cannot add ${resource.name}: the stack is disposed`);
 		await resource.start?.(signal);
+		if (this.#closed) {
+			// Disposal began while it was starting and has already taken its snapshot.
+			await resource[Symbol.asyncDispose]();
+			throw new Error(`${resource.name} started after the stack was disposed`);
+		}
 		this.#resources.push(resource);
 		return resource;
 	}
 
 	async drainAll(signal: AbortSignal): Promise<void> {
-		for (const resource of this.#resources.toReversed()) await resource.drain?.(signal);
+		const failures: unknown[] = [];
+		for (const resource of this.#resources.toReversed()) {
+			try {
+				await resource.drain?.(signal);
+			} catch (error) {
+				failures.push(error);
+			}
+		}
+		throwFailures(failures, 'several could not be drained');
 	}
 
 	async checkAll(signal: AbortSignal): Promise<Record<string, HealthResult>> {
@@ -188,6 +207,7 @@ export class ResourceStack implements AsyncDisposable {
 	}
 
 	[Symbol.asyncDispose](): Promise<void> {
+		this.#closed = true;
 		this.#disposal ??= this.#dispose();
 		return this.#disposal;
 	}
@@ -204,7 +224,11 @@ export class ResourceStack implements AsyncDisposable {
 			});
 		}
 		await this.#stack.disposeAsync();
-		if (failures.length === 1) throw failures[0];
-		if (failures.length > 1) throw new AggregateError(failures, 'several could not be released');
+		throwFailures(failures, 'several could not be released');
 	}
+}
+
+function throwFailures(failures: unknown[], message: string): void {
+	if (failures.length === 1) throw failures[0];
+	if (failures.length > 1) throw new AggregateError(failures, message);
 }

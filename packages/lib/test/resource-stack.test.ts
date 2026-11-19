@@ -23,7 +23,6 @@ describe('ResourceStack', () => {
 		});
 		await expect(stack.add(bad, signal)).rejects.toBe(boom);
 		expect(stack.names()).toEqual([]);
-		await stack[Symbol.asyncDispose]();
 		expect(order).toEqual([]);
 
 		const good = fake('good', order, {
@@ -144,5 +143,59 @@ describe('ResourceStack', () => {
 		await stack.add(fake('plain'), signal);
 		await stack.add(fake('checked', [], { check: async () => ({ ok: true }) }), signal);
 		expect(await stack.checkAll(signal)).toEqual({ checked: { ok: true } });
+	});
+
+	test('add after dispose rejects and does not start the resource', async () => {
+		const stack = new ResourceStack();
+		await stack[Symbol.asyncDispose]();
+		let started = false;
+		const late = fake('late', [], {
+			async start() {
+				started = true;
+			},
+		});
+		await expect(stack.add(late, signal)).rejects.toThrow();
+		expect(started).toBe(false);
+	});
+
+	test('a resource whose start finishes after dispose began is disposed and add rejects', async () => {
+		const order: string[] = [];
+		const stack = new ResourceStack();
+		const gate = Promise.withResolvers<void>();
+		const slow = fake('slow', order, { start: () => gate.promise });
+		const adding = stack.add(slow, signal);
+		const disposing = stack[Symbol.asyncDispose]();
+		gate.resolve();
+		await expect(adding).rejects.toThrow();
+		await disposing;
+		expect(order).toEqual(['slow']);
+		expect(stack.names()).toEqual([]);
+	});
+
+	test('drainAll continues past a failing drain and throws the failures', async () => {
+		const order: string[] = [];
+		const stack = new ResourceStack();
+		const draining = (name: string, fail: boolean) =>
+			fake(name, [], {
+				async drain() {
+					order.push(name);
+					if (fail) throw new Error(`${name} failed`);
+				},
+			});
+		await stack.add(draining('a', false), signal);
+		await stack.add(draining('b', true), signal);
+		await stack.add(draining('c', true), signal);
+		const error = await stack.drainAll(signal).catch((e: unknown) => e);
+		expect(order).toEqual(['c', 'b', 'a']);
+		expect(error).toBeInstanceOf(AggregateError);
+		expect((error as AggregateError).errors).toHaveLength(2);
+	});
+
+	test('add rejects with the signal reason when the signal is already aborted', async () => {
+		const stack = new ResourceStack();
+		const reason = new Error('aborted');
+		const aborted = AbortSignal.abort(reason);
+		await expect(stack.add(fake('a'), aborted)).rejects.toBe(reason);
+		expect(stack.names()).toEqual([]);
 	});
 });
