@@ -197,7 +197,17 @@ describe('startup failures', () => {
 				DATABASE_URL: `postgres://postgres:x@127.0.0.1:${blackhole.port}/none`,
 				DB_CONNECT_TIMEOUT_S: '10',
 			});
-			await Bun.sleep(300);
+			// Only once the first resource is up: earlier, the signal handlers may not exist yet.
+			const deadline = Date.now() + 10_000;
+			while (
+				!child.lines.some(
+					(l) => l['msg'] === 'resource started' && l['resource'] === 'runtime-metrics',
+				)
+			) {
+				if (Date.now() > deadline)
+					throw new Error(`runtime-metrics never started: ${child.output()}`);
+				await Bun.sleep(10);
+			}
 			child.proc.kill('SIGTERM');
 			expect(await child.exited).toBe(0);
 			const disposed = child.lines.find((l) => l['msg'] === 'resources disposed');

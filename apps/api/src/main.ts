@@ -71,7 +71,7 @@ startup = (async () => {
 	} catch (error) {
 		if (signalled()) return;
 		logger.fatal({ err: error }, 'startup failed');
-		await telemetry[Symbol.asyncDispose]();
+		await Promise.resolve(telemetry[Symbol.asyncDispose]()).catch(() => undefined);
 		process.exit(1);
 	}
 	if (!signalled()) {

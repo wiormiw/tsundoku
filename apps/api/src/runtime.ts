@@ -108,28 +108,45 @@ export async function stop(options: {
 	drainMs: number;
 }): Promise<void> {
 	const { reason, server, started, lifecycle } = options;
-	lifecycle.beginDraining(reason);
-	await Bun.sleep(options.preStopMs);
+	// Whatever fails, the steps after it still run: a resource left open is cut off at exit. The
+	// first failure is thrown at the end, the rest are logged.
+	const failures: unknown[] = [];
+	const attempt = async (work: () => Promise<void>, what: string) => {
+		try {
+			await work();
+		} catch (error) {
+			failures.push(error);
+			started?.logger.error({ err: error }, `${what} failed`);
+		}
+	};
 
-	let timer: Timer | undefined;
-	const windowClosed = new Promise<false>((resolve) => {
-		timer = setTimeout(() => resolve(false), options.drainMs);
-	});
-	const drained = await Promise.race([server.stop().then(() => true as const), windowClosed]);
-	clearTimeout(timer);
-	// Requests still running past the window are cut off, so nothing uses what is released next.
-	if (!drained) await server.stop(true);
-
-	lifecycle.abort(reason);
 	try {
-		if (started) {
+		lifecycle.beginDraining(reason);
+		await attempt(async () => {
+			await Bun.sleep(options.preStopMs);
+			let timer: Timer | undefined;
+			const windowClosed = new Promise<false>((resolve) => {
+				timer = setTimeout(() => resolve(false), options.drainMs);
+			});
 			try {
-				await started.resources.drainAll(AbortSignal.timeout(options.drainMs));
+				const drained = await Promise.race([server.stop().then(() => true as const), windowClosed]);
+				// Requests still running past the window are cut off, so nothing uses what is released.
+				if (!drained) await server.stop(true);
 			} finally {
-				await release(started.resources, started.logger);
+				clearTimeout(timer);
 			}
+		}, 'stopping the server');
+
+		lifecycle.abort(reason);
+		if (started) {
+			await attempt(
+				() => started.resources.drainAll(AbortSignal.timeout(options.drainMs)),
+				'draining resources',
+			);
+			await attempt(() => release(started.resources, started.logger), 'releasing resources');
 		}
 	} finally {
 		lifecycle.markStopped();
 	}
+	if (failures.length > 0) throw failures[0];
 }

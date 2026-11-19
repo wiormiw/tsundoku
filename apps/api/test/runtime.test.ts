@@ -130,4 +130,78 @@ describe('stop', () => {
 		expect(performance.now() - began).toBeGreaterThanOrEqual(90);
 		expect(events).toEqual(['beginDraining', 'abort', 'markStopped']);
 	});
+
+	test('a rejecting server.stop still drains, releases and marks stopped', async () => {
+		const events: string[] = [];
+		const started = fakeStarted(events);
+		await Bun.sleep(0);
+		events.length = 0;
+		await expect(
+			stop({
+				reason: 'SIGTERM',
+				server: { stop: () => Promise.reject(new Error('stop broke')) },
+				started,
+				lifecycle: fakeLifecycle(events),
+				preStopMs: 0,
+				drainMs: 1000,
+			}),
+		).rejects.toThrow('stop broke');
+		expect(events).toEqual([
+			'beginDraining',
+			'abort',
+			'drain database',
+			'dispose database',
+			'markStopped',
+		]);
+	});
+
+	test('a throwing drainAll still releases and marks stopped', async () => {
+		const events: string[] = [];
+		const { logger } = captureLogger();
+		const resources = new ResourceStack();
+		const broken = fakeResource('database', events);
+		broken.drain = async () => {
+			throw new Error('drain broke');
+		};
+		await resources.add(broken, new AbortController().signal);
+		await expect(
+			stop({
+				reason: 'SIGTERM',
+				server: { stop: async () => {} },
+				started: { resources, logger } as unknown as Started,
+				lifecycle: fakeLifecycle(events),
+				preStopMs: 0,
+				drainMs: 1000,
+			}),
+		).rejects.toThrow('drain broke');
+		expect(events).toEqual([
+			'start database',
+			'beginDraining',
+			'abort',
+			'dispose database',
+			'markStopped',
+		]);
+	});
+
+	test('a throwing release still marks stopped', async () => {
+		const events: string[] = [];
+		const { logger } = captureLogger();
+		const resources = new ResourceStack();
+		const broken = fakeResource('database', events);
+		broken[Symbol.asyncDispose] = async () => {
+			throw new Error('release broke');
+		};
+		await resources.add(broken, new AbortController().signal);
+		await expect(
+			stop({
+				reason: 'SIGTERM',
+				server: { stop: async () => {} },
+				started: { resources, logger } as unknown as Started,
+				lifecycle: fakeLifecycle(events),
+				preStopMs: 0,
+				drainMs: 1000,
+			}),
+		).rejects.toThrow('release broke');
+		expect(events.at(-1)).toBe('markStopped');
+	});
 });
