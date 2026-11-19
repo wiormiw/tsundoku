@@ -46,6 +46,16 @@ function scrubUrl(span: Span | undefined, url: string) {
 	if (attributes && ATTR_URL_QUERY in attributes) span.setAttribute(ATTR_URL_QUERY, 'REDACTED');
 }
 
+/**
+ * The template of the route that answered. Read from the matched list rather than `routePath`,
+ * which follows Hono's dispatch index and can name a middleware (`/*`) after `next()` returns.
+ * Middleware registers as ALL; nothing but it matching means no route did.
+ */
+function routeTemplate(matched: readonly { method: string; path: string }[]): string {
+	const route = matched.findLast((entry) => entry.method !== 'ALL');
+	return route?.path ?? 'unmatched';
+}
+
 /** A server span, a request id, a deadline signal, a duration metric and one access-log line. */
 export function requestContext(options: {
 	budgetMs: number;
@@ -89,7 +99,7 @@ export function requestContext(options: {
 		// The route template, never the path: an id in the path would make every request a new series.
 		duration.record(elapsedMs / 1000, {
 			'http.request.method': c.req.method,
-			'http.route': c.req.routePath,
+			'http.route': routeTemplate(c.req.matchedRoutes),
 			'http.response.status_code': c.res.status,
 		});
 		requestLog.info(

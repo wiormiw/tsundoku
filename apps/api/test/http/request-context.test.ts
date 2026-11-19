@@ -51,6 +51,8 @@ describe('request context', () => {
 		setTimeout(() => controller.abort(), 20);
 		const gone = await app.request('/_debug/sleep?ms=500', { signal: controller.signal });
 		expect(gone.status).toBe(499);
+		expect(gone.headers.get('x-request-id')).toBeString();
+		expect(gone.headers.get('x-content-type-options')).toBe('nosniff');
 
 		const controller2 = new AbortController();
 		setTimeout(() => controller2.abort(), 20);
@@ -81,6 +83,30 @@ describe('request context', () => {
 			(metric) => metric.descriptor.name === 'http.server.request.duration',
 		);
 		expect(duration!.dataPoints.map((p) => p.attributes['http.route'])).toContain('/things/:id');
+	});
+
+	test('a 404 is labelled unmatched', async () => {
+		const { app } = testApp();
+		await meters.collect();
+		await app.request('/no/such/thing');
+		const duration = (await meters.collect()).find(
+			(metric) => metric.descriptor.name === 'http.server.request.duration',
+		);
+		expect(duration!.dataPoints.map((p) => p.attributes['http.route'])).toEqual(['unmatched']);
+	});
+
+	test('a route behind a middleware-only prefix is labelled by its own template', async () => {
+		const { app } = testApp();
+		app.use('/api/*', async (_c, next) => next());
+		app.get('/api/things/:id', (c) => c.text(c.req.param('id')));
+		await meters.collect();
+		await app.request('/api/things/9');
+		const duration = (await meters.collect()).find(
+			(metric) => metric.descriptor.name === 'http.server.request.duration',
+		);
+		expect(duration!.dataPoints.map((p) => p.attributes['http.route'])).toEqual([
+			'/api/things/:id',
+		]);
 	});
 
 	test('currentContext() inside a handler returns the request id', async () => {

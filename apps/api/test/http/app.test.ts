@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import * as v from 'valibot';
 import { ProblemView } from '@tsundoku/contracts';
+import { recordMetrics } from '../metrics.ts';
 import { testApp } from './support.ts';
+
+const meters = recordMetrics();
 
 describe('app', () => {
 	test('security headers ride on every response', async () => {
@@ -34,6 +37,7 @@ describe('app', () => {
 
 	test('an unexpected throw is a 500 problem that hides the message', async () => {
 		const { app, lines } = testApp();
+		await meters.collect();
 		app.get('/boom', () => {
 			throw new Error('password=hunter2');
 		});
@@ -42,6 +46,15 @@ describe('app', () => {
 		const text = JSON.stringify(await res.json());
 		expect(text).not.toContain('hunter2');
 		expect(lines.some((line) => line['msg'] === 'unhandled error')).toBe(true);
+		const duration = (await meters.collect()).find(
+			(metric) => metric.descriptor.name === 'http.server.request.duration',
+		);
+		expect(
+			duration!.dataPoints.map((p) => [
+				p.attributes['http.route'],
+				p.attributes['http.response.status_code'],
+			]),
+		).toContainEqual(['/boom', 500]);
 	});
 
 	test('the debug route is absent unless debugRoutes is on', async () => {

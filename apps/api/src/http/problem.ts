@@ -43,7 +43,8 @@ export function problemHandler(logger: Logger, shutdown?: AbortSignal): ErrorHan
 		const requestId = c.get('requestId');
 		if (c.req.raw.signal.aborted) {
 			log.debug({ path: c.req.path, method: c.req.method, requestId }, 'client closed request');
-			return new Response(null, { status: CLIENT_CLOSED_REQUEST });
+			// c.body, not `new Response`, so the request id and security headers ride along.
+			return c.body(null, CLIENT_CLOSED_REQUEST as ContentfulStatusCode);
 		}
 
 		const failure = classify(error, c.get('signal'), shutdown);

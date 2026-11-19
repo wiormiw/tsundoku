@@ -58,4 +58,21 @@ describe('meta routes', () => {
 		expect(res.status).toBe(503);
 		expect(await res.json()).toEqual({ status: 'draining' });
 	});
+
+	test('readyz is 503 degraded when checks throws', async () => {
+		const { app } = testApp({
+			checks: async () => {
+				throw new Error('boom');
+			},
+		});
+		const res = await app.request('/readyz');
+		expect(res.status).toBe(503);
+		expect(await res.json()).toEqual({ status: 'degraded' });
+	});
+
+	test('a check named status cannot override the status', async () => {
+		const { app } = testApp({ checks: async () => ({ status: { ok: false } }) });
+		const res = await app.request('/readyz');
+		expect(await res.json()).toEqual({ status: 'degraded' });
+	});
 });
