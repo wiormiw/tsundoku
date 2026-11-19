@@ -2,7 +2,7 @@ import { RedisClient } from 'bun';
 import { isAbortOf, untilAborted } from '@tsundoku/lib/abort';
 import type { HealthResult, Resource } from '@tsundoku/lib/lifecycle';
 import type { Logger } from '@tsundoku/lib/log';
-import { traced } from '@tsundoku/lib/tracing';
+import { tracedChild } from '@tsundoku/lib/tracing';
 
 export interface ValkeyOptions {
 	url: string;
@@ -89,7 +89,7 @@ export class Valkey implements Resource {
 		// would wait for it; the timeout is what makes check return promptly.
 		const limit = AbortSignal.any([signal, AbortSignal.timeout(CHECK_TIMEOUT_MS)]);
 		try {
-			await traced(
+			await tracedChild(
 				'valkey.command',
 				{
 					'db.system.name': 'valkey',

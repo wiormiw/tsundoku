@@ -1,5 +1,6 @@
 import { RedisClient } from 'bun';
 import { afterAll, describe, expect, test } from 'bun:test';
+import { tracer } from '@tsundoku/lib/tracing';
 import { recordSpans } from '@tsundoku/lib/testing';
 import type { Valkey } from '#src/infra/valkey.ts';
 import { isValkeyReachable, openValkey, valkeyUrl } from '../support.ts';
@@ -42,7 +43,14 @@ describe.skipIf(!live)('valkey', () => {
 		expect(valkey.command.connected).toBe(true);
 		expect(valkey.subscriber.connected).toBe(true);
 		recorder.reset();
+		// A probe has no request around it; it must not start a trace of its own.
 		expect(await valkey.check(signal())).toEqual({ ok: true });
+		expect(recorder.spans()).toEqual([]);
+		// Under a request's span it is a child.
+		await tracer().startActiveSpan('request', async (parent) => {
+			expect(await valkey.check(signal())).toEqual({ ok: true });
+			parent.end();
+		});
 		const span = recorder.spans().find((s) => s.name === 'valkey.command');
 		expect(span?.attributes['db.system.name']).toBe('valkey');
 	});

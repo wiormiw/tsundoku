@@ -21,7 +21,7 @@ little of it every day, and makes skipping cost something without making the pla
 
 The AI is an optional helper on a free tier: Groq with a Qwen model first, an OpenRouter free
 model as the fallback. It only drafts and revises curricula. Tsundoku works with the AI switched
-off or out of quota: you write the curriculum yourself. Prompts are never logged.
+off or out of quota: you write the curriculum yourself. Prompts will not be logged.
 
 ## Status
 

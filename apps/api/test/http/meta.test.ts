@@ -45,6 +45,15 @@ describe('meta routes', () => {
 		expect(body).toEqual({ status: 'degraded', database: true, valkey: false });
 	});
 
+	test('the readyz body has exactly the keys of the ReadinessView sample', async () => {
+		const sample = (await Bun.file(
+			new URL('../../../../packages/contracts/samples/ReadinessView.json', import.meta.url),
+		).json()) as Record<string, unknown>;
+		const { app } = testApp();
+		const body = (await (await app.request('/readyz')).json()) as Record<string, unknown>;
+		expect(Object.keys(body).sort()).toEqual(Object.keys(sample).sort());
+	});
+
 	test('readyz is 200 ready when all checks pass', async () => {
 		const { app } = testApp();
 		const res = await app.request('/readyz');

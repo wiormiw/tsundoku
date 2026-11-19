@@ -1,11 +1,18 @@
 import { describe, expect, test } from 'bun:test';
 import * as v from 'valibot';
 import { ProblemView } from '@tsundoku/contracts';
-import { currentContext } from '#src/http/request-context.ts';
+import { Hono } from 'hono';
+import { createLifecycle } from '@tsundoku/lib/lifecycle';
+import { captureLogger, recordSpans } from '@tsundoku/lib/testing';
+import type { AppEnv } from '#src/http/env.ts';
+import { problemHandler } from '#src/http/problem.ts';
+import { currentContext, methodLabel, requestContext } from '#src/http/request-context.ts';
 import { recordMetrics } from '../metrics.ts';
 import { testApp } from './support.ts';
 
 const meters = recordMetrics();
+recordSpans();
+const TRACE_ID = /^[0-9a-f]{32}$/;
 
 describe('request context', () => {
 	test('sets x-request-id and echoes a valid incoming one', async () => {
@@ -30,7 +37,53 @@ describe('request context', () => {
 		expect(res.headers.get('content-type')).toContain('application/problem+json');
 		const body = v.parse(ProblemView, await res.json());
 		expect(body).toMatchObject({ status: 504, code: 'common.request.timeout' });
-		expect(body.traceId).toBe(res.headers.get('x-request-id')!);
+		expect(body.requestId).toBe(res.headers.get('x-request-id')!);
+		// A different id: the request's, not the trace's.
+		expect(body.traceId).toMatch(TRACE_ID);
+		expect(body.traceId).not.toBe(body.requestId);
+	});
+
+	test('an untraced request has a requestId and no traceId in its problem', async () => {
+		const { logger } = captureLogger();
+		const lifecycle = createLifecycle(logger);
+		// /healthz is untraced, so there is no span to take an id from.
+		const app = new Hono<AppEnv>()
+			.use(requestContext({ budgetMs: 5000, logger, lifecycle, service: 'tsundoku' }))
+			.get('/healthz', () => {
+				throw new Error('boom');
+			});
+		app.onError(problemHandler(logger));
+		const res = await app.request('/healthz');
+		const body = v.parse(ProblemView, await res.json());
+		expect(body.requestId).toBe(res.headers.get('x-request-id')!);
+		expect(body.traceId).toBeUndefined();
+	});
+
+	test('the method label is a standard verb, else _OTHER', async () => {
+		// The runtime folds an unknown verb into GET before Hono sees it, so the label is checked
+		// directly, and the recorded one end to end.
+		expect(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'].map(methodLabel)).toEqual([
+			'GET',
+			'HEAD',
+			'POST',
+			'PUT',
+			'PATCH',
+			'DELETE',
+			'OPTIONS',
+		]);
+		expect(['BREW', 'get', 'PROPFIND', ''].map(methodLabel)).toEqual([
+			'_OTHER',
+			'_OTHER',
+			'_OTHER',
+			'_OTHER',
+		]);
+		const { app } = testApp();
+		await meters.collect();
+		await app.request('/healthz');
+		const duration = (await meters.collect()).find(
+			(metric) => metric.descriptor.name === 'http.server.request.duration',
+		);
+		expect(duration!.dataPoints.map((p) => p.attributes['http.request.method'])).toEqual(['GET']);
 	});
 
 	test('client disconnect aborts c.var.signal and records no 5xx', async () => {
@@ -113,10 +166,14 @@ describe('request context', () => {
 		const { app } = testApp();
 		app.get('/who', (c) => c.json({ ...currentContext(), viaVar: c.var.requestId }));
 		const res = await app.request('/who', { headers: { 'x-request-id': 'req-7' } });
-		const body = (await res.json()) as { requestId: string; viaVar: string; traceId: string };
+		const body = (await res.json()) as {
+			requestId: string;
+			viaVar: string;
+			traceId: string | undefined;
+		};
 		expect(body.requestId).toBe('req-7');
 		expect(body.viaVar).toBe('req-7');
-		expect(body.traceId).toBeString();
+		expect(body.traceId).toMatch(TRACE_ID);
 		expect(currentContext()).toBeUndefined();
 	});
 

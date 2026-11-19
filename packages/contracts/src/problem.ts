@@ -8,5 +8,7 @@ export const ProblemView = v.object({
 	detail: v.string(),
 	code: v.string(),
 	details: v.optional(v.record(v.string(), v.unknown())),
-	traceId: v.string(),
+	requestId: v.string(),
+	// Present only when the request was traced.
+	traceId: v.optional(v.string()),
 });

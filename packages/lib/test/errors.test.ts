@@ -95,7 +95,7 @@ describe('defineError', () => {
 	});
 
 	test('unavailable is a 503 with its own title', () => {
-		const { status, body } = toProblem(new ServiceUnavailable(), 't1');
+		const { status, body } = toProblem(new ServiceUnavailable(), { requestId: 'r1' });
 		expect(status).toBe(503);
 		expect(body).toMatchObject({
 			code: 'common.request.unavailable',

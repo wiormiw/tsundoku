@@ -158,6 +158,7 @@ describe.skipIf(!live)('graceful shutdown', () => {
 			DRAIN_TIMEOUT_MS: '300',
 			PRE_STOP_DELAY_MS: '100',
 			SHUTDOWN_TIMEOUT_MS: '5000',
+			DB_CLOSE_TIMEOUT_S: '1',
 		});
 		await child.ready();
 		const slow = fetch(child.url('/_debug/sleep?ms=30000')).then(

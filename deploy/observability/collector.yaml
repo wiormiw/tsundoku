@@ -12,8 +12,7 @@ exporters:
   otlp/tempo:
     endpoint: tempo:4317
     tls: { insecure: true }
-  # Loki takes OTLP natively, so trace ids stay structured. The API does not export logs over
-  # OTLP yet, so this pipeline is idle until it does.
+  # Loki takes OTLP natively, so trace ids stay structured.
   otlphttp/loki:
     endpoint: http://loki:3100/otlp
   # Pushed, not scraped, so Prometheus holds only what the app sent.

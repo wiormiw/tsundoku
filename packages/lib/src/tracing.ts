@@ -1,4 +1,5 @@
 import {
+	INVALID_SPAN_CONTEXT,
 	SpanKind,
 	SpanStatusCode,
 	context,
@@ -99,6 +100,21 @@ export function traced<T>(
 			}
 		},
 	);
+}
+
+/**
+ * `traced`, but only under a recording parent: a span with no parent would be a root trace of its
+ * own, and a probe every few seconds would fill the backend with them.
+ */
+export function tracedChild<T>(
+	name: string,
+	attributes: Attributes,
+	fn: (span: Span) => Promise<T>,
+	options: { kind?: SpanKind | undefined; signal?: AbortSignal | undefined } = {},
+): Promise<T> {
+	const parent = trace.getActiveSpan();
+	if (parent?.isRecording()) return traced(name, attributes, fn, options);
+	return fn(trace.wrapSpanContext(INVALID_SPAN_CONTEXT));
 }
 
 export { SpanKind } from '@opentelemetry/api';

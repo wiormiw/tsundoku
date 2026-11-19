@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, spyOn, test } from 'bun:test';
+import { tracer } from '@tsundoku/lib/tracing';
 import { captureLogger, recordSpans } from '@tsundoku/lib/testing';
 import { BunSqlDatabase } from '@tsundoku/db';
 import { isReachable, testOptions, url } from './support.ts';
@@ -35,6 +36,34 @@ describe.skipIf(!live)('database', () => {
 		const began = performance.now();
 		await expect(database.start(signal())).rejects.toThrow('database unreachable');
 		expect(performance.now() - began).toBeLessThan(2000);
+	});
+
+	test('check records no span without a parent, and a child span under one', async () => {
+		const database = open();
+		await database.start(signal());
+		recorder.reset();
+		expect(await database.check(signal())).toEqual({ ok: true });
+		expect(recorder.spans()).toEqual([]);
+		await tracer().startActiveSpan('request', async (parent) => {
+			await database.check(signal());
+			parent.end();
+		});
+		expect(recorder.spans().map((s) => s.name)).toContain('db.query');
+	});
+
+	test('check fails within ~1.5 s when the pool is exhausted', async () => {
+		const database = open({ poolMax: 1 });
+		await database.start(signal());
+		// Holds the only connection, so the check's query queues behind it.
+		const held = await database.sql.reserve();
+		try {
+			const began = performance.now();
+			const health = await database.check(signal());
+			expect(health.ok).toBe(false);
+			expect(performance.now() - began).toBeLessThan(1500);
+		} finally {
+			held.release();
+		}
 	});
 
 	test('check is false after dispose', async () => {

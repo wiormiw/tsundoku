@@ -1,7 +1,7 @@
 import { websocket } from '@hono/bun';
 import { loadEnv } from '@tsundoku/lib/config';
 import { handleSignals } from '@tsundoku/lib/lifecycle';
-import { assertEnvBudgets, Env } from '#src/config.ts';
+import { assertEnvBudgets, assertEnvSafe, Env } from '#src/config.ts';
 import { buildContainer } from '#src/container.ts';
 import { listen, start, stop, type Served, type Started } from '#src/runtime.ts';
 
@@ -9,6 +9,7 @@ const MAX_REQUEST_BODY_BYTES = 1024 * 1024;
 
 const env = loadEnv(Env, Bun.env);
 assertEnvBudgets(env);
+assertEnvSafe(env);
 
 const container = buildContainer(env);
 // Created before anything connects, so a signal during startup is handled and telemetry is there
