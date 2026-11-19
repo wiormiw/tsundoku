@@ -1,0 +1,69 @@
+import * as v from 'valibot';
+import { assertNestedBudget, baseEnv, bool, int, oneOfEnv, str, url } from '@tsundoku/lib/config';
+
+// A share between 0 and 1, which `int` can't express.
+const ratio = (fallback: number) =>
+	v.pipe(
+		v.optional(v.string(), String(fallback)),
+		v.transform(Number),
+		v.number('must be a number'),
+		v.minValue(0, 'must be at least 0'),
+		v.maxValue(1, 'must be at most 1'),
+	);
+
+/** Deployment settings: what legitimately differs between a laptop and production. */
+export const Env = v.object({
+	...baseEnv,
+	// The repo's own ports and deadlines replace the shared defaults.
+	OTEL_EXPORTER_OTLP_ENDPOINT: url('http://localhost:4618'),
+	SHUTDOWN_TIMEOUT_MS: int({ min: 0, default: 20_000 }),
+	PRE_STOP_DELAY_MS: int({ min: 0, default: 3000 }),
+
+	PORT: int({ min: 1, max: 65_535, default: 4600 }),
+	ROLE: oneOfEnv(['api', 'worker', 'all'], 'all'),
+	REQUEST_TIMEOUT_MS: int({ min: 100, default: 10_000 }),
+
+	DATABASE_URL: url(),
+	DB_POOL_MAX: int({ min: 1, max: 200, default: 10 }),
+	DB_IDLE_TIMEOUT_S: int({ min: 1, default: 30 }),
+	DB_CONNECT_TIMEOUT_S: int({ min: 1, default: 5 }),
+	DB_CLOSE_TIMEOUT_S: int({ min: 1, default: 5 }),
+	// Enforced by Postgres itself, so a slow query or a lock wait gives its connection back instead
+	// of holding one of DB_POOL_MAX until it finishes. Under REQUEST_TIMEOUT_MS on purpose.
+	DB_STATEMENT_TIMEOUT_MS: int({ min: 0, default: 5000 }),
+	DB_LOCK_TIMEOUT_MS: int({ min: 0, default: 2000 }),
+	DB_IDLE_IN_TRANSACTION_TIMEOUT_MS: int({ min: 0, default: 10_000 }),
+	DB_SLOW_QUERY_MS: int({ min: 0, default: 200 }),
+
+	VALKEY_URL: url(),
+	VALKEY_CONNECT_TIMEOUT_MS: int({ min: 100, default: 2000 }),
+
+	OTEL_SERVICE_NAME: str({ default: 'tsundoku-api' }),
+	OBSERVABILITY_LEVEL: oneOfEnv(
+		['off', 'metrics', 'metrics+als', 'traces-sampled', 'traces-full'],
+		'traces-sampled',
+	),
+	TRACE_SAMPLE_RATIO: ratio(0.1),
+
+	// Mounts routes that exist to provoke failures (a slow request); never on in production.
+	DEBUG_ROUTES: bool(false),
+
+	// Unused until the LLM slice; declared so the keys are documented and validated as strings.
+	LLM_PRIMARY_BASE_URL: v.optional(v.string()),
+	LLM_PRIMARY_API_KEY: v.optional(v.string()),
+	LLM_PRIMARY_MODEL: v.optional(v.string()),
+	LLM_FALLBACK_BASE_URL: v.optional(v.string()),
+	LLM_FALLBACK_API_KEY: v.optional(v.string()),
+	LLM_FALLBACK_MODEL: v.optional(v.string()),
+});
+
+export type Env = v.InferOutput<typeof Env>;
+
+/** Startup check: the drain and the pre-stop wait must both fit inside the shutdown deadline. */
+export function assertEnvBudgets(env: Env): void {
+	assertNestedBudget(
+		'DRAIN_TIMEOUT_MS + PRE_STOP_DELAY_MS',
+		env.DRAIN_TIMEOUT_MS + env.PRE_STOP_DELAY_MS,
+		env.SHUTDOWN_TIMEOUT_MS,
+	);
+}

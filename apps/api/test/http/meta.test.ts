@@ -1,0 +1,61 @@
+import { describe, expect, test } from 'bun:test';
+import * as v from 'valibot';
+import { HealthView, ReadinessView } from '@tsundoku/contracts';
+import { createLifecycle } from '@tsundoku/lib/lifecycle';
+import { silentLogger } from '@tsundoku/lib/log';
+import { testApp } from './support.ts';
+
+describe('meta routes', () => {
+	test('healthz is 200 without calling checks', async () => {
+		let calls = 0;
+		const { app } = testApp({
+			checks: async () => {
+				calls++;
+				return {};
+			},
+		});
+		const res = await app.request('/healthz');
+		expect(res.status).toBe(200);
+		expect(v.parse(HealthView, await res.json())).toEqual({ status: 'ok' });
+		expect(calls).toBe(0);
+	});
+
+	test('healthz stays 200 while draining', async () => {
+		const { app, lifecycle } = testApp();
+		lifecycle.beginDraining('test');
+		expect((await app.request('/healthz')).status).toBe(200);
+	});
+
+	test('readyz is 503 draining after beginDraining', async () => {
+		const { app, lifecycle } = testApp();
+		lifecycle.beginDraining('test');
+		const res = await app.request('/readyz');
+		expect(res.status).toBe(503);
+		expect(v.parse(ReadinessView, await res.json())).toEqual({ status: 'draining' });
+	});
+
+	test('readyz is 503 degraded with valkey:false when that check fails', async () => {
+		const { app } = testApp({
+			checks: async () => ({ database: { ok: true }, valkey: { ok: false, detail: 'down' } }),
+		});
+		const res = await app.request('/readyz');
+		expect(res.status).toBe(503);
+		const body = v.parse(ReadinessView, await res.json());
+		// The extras survive the view (looseObject), and the detail never reaches the wire.
+		expect(body).toEqual({ status: 'degraded', database: true, valkey: false });
+	});
+
+	test('readyz is 200 ready when all checks pass', async () => {
+		const { app } = testApp();
+		const res = await app.request('/readyz');
+		expect(res.status).toBe(200);
+		expect(await res.json()).toEqual({ status: 'ready', database: true, valkey: true });
+	});
+
+	test('readyz is 503 while the process is still starting', async () => {
+		const { app } = testApp({ lifecycle: createLifecycle(silentLogger()) });
+		const res = await app.request('/readyz');
+		expect(res.status).toBe(503);
+		expect(await res.json()).toEqual({ status: 'draining' });
+	});
+});
