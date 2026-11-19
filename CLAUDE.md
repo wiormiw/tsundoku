@@ -1,0 +1,122 @@
+# Tsundoku
+
+A goal tracker (the improvement of rnd) in a Bun monorepo: Bun 1.4, Hono, Valibot, Drizzle 1.0 rc,
+Postgres 18, Valkey 8, InferDI, OpenTelemetry. Slice 1 is the backend skeleton: `apps/api`
+(HTTP shell, config, lifecycle, health, telemetry) and `packages/{lib,db,contracts}`; no domain
+features yet. The design lives in `docs/specs/` (local only, gitignored); read it once.
+
+Bun is usually off PATH here: `export PATH="$HOME/.bun/bin:$PATH"`.
+
+## Commands (from the repository root)
+
+```
+docker compose -f deploy/compose.yaml up -d --wait   Postgres, Valkey and the Grafana stack (project tsundoku)
+docker compose -f deploy/compose.yaml down           stop it (add -v to drop the volumes)
+bun run dev            API with reload; reads ./.env (cp .env.example .env), port 4600
+bun run check          format:check, lint, typecheck, test: what CI runs
+bun run format         oxfmt apps packages
+```
+
+Desktop and Android commands arrive with their slices. Ports (127.0.0.1): API 4600, Postgres 4632,
+Valkey 4679, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki 4610, Tempo 4620.
+
+## Rules
+
+- **Nothing runs on import.** Files export factories; `container.ts` constructs everything and
+  `main.ts` alone starts the process (`Bun.serve`, `handleSignals`). Only `container.ts` imports
+  InferDI. `apps/api/test/structure.test.ts` enforces these and the syntax rules below.
+- **Everything with a lifetime is a `Resource`** (`@tsundoku/lib`: `name`, optional `start`,
+  `drain`, `check`, and `Symbol.asyncDispose`) added to a `ResourceStack` in startup order. Drain
+  and disposal run in reverse and keep going past a failure. Constructors are sync and
+  side-effect free; connecting happens in `start`, reached through a static async factory.
+- **Standard JS only** (the code must run unchanged under type stripping): `#private` fields and
+  methods, no TS `private`, no `enum`, no `namespace`, no parameter properties. Use `as const`
+  objects or unions. `tsconfig.base.json` sets `erasableSyntaxOnly`.
+- **Inside `apps/api`, own-file imports are `#src/...ts`** (the `imports` of its package.json),
+  never `../`. The `.ts` extension is part of the specifier (trap 14).
+- **One error funnel.** Deliberate failures are classes from `@tsundoku/lib/errors`; services return
+  `Result`s, and `http/problem.ts` renders them as problem+json. `throw` is for bugs and
+  infrastructure failing.
+- **Timeouts are config, and ordered.** Startup asserts `DRAIN_TIMEOUT_MS + PRE_STOP_DELAY_MS <
+  SHUTDOWN_TIMEOUT_MS`. Every await on I/O takes an `AbortSignal`.
+- **Comments say why, briefly.**
+- **One code style:** tabs, single quotes, 100 columns (`.oxfmtrc.json`).
+- **`docs/`, `.superpowers/`, `*.plan.md` and `.env` stay out of git** (they are in `.gitignore`).
+  Never `git add -A` blindly or `git add -f` them; the README must stand alone and not link to docs/.
+- **Docker: only the compose project `tsundoku`.** Other projects run on this machine
+  (akashic-prod, old-country-local, postgres-9aff4cf4); never stop, restart, exec into or `down`
+  any container whose name does not start with `tsundoku`. Throwaway probes use `docker run --rm`.
+
+## Testing
+
+`bun run test`. Unit tests use in-memory fakes; each fake that stands for a real adapter should
+run the same contract test as the adapter. Integration tests (`*.integration.test.ts`) run
+against the compose Postgres (`DATABASE_URL`, default `127.0.0.1:4632`) and Valkey (`VALKEY_URL`,
+default `127.0.0.1:4679`) and each skips when nothing answers, so `bun run check` passes without
+compose; with compose up nothing should be skipped except the Docker-gated tests. Those stop and
+start containers, so they run only with `TSUNDOKU_DOCKER_TESTS=1` (the Valkey one uses the
+container named by `TSUNDOKU_VALKEY_CONTAINER`, default `tsundoku-valkey-1`). A test that writes
+to the database does it inside `withRollback` (`@tsundoku/db/testing`) so nothing persists; race
+tests that need several connections commit uniquely named rows and delete exactly those.
+
+## Traps already hit
+
+(Numbers follow akashic-records where the trap is the same; this list is its own.)
+
+1. **Drizzle on bun:sql expands a JS array into a parameter list**, `($1, $2)::text[]`, a row cast
+   Postgres refuses. Bind arrays with `pgArray()` from `@tsundoku/db/sql`.
+2. **Backslashes don't survive this shell's heredocs.** Write regex-bearing files with an editor
+   tool, not `cat <<EOF`.
+3. **Bun SQL queries are lazy thenables**: not sent until awaited, and `expect(query).rejects`
+   hangs. Wrap it in `Promise.resolve(query)`.
+4. **OTel ignores a second global registration in one process.** Tests use `recordSpans()` from
+   `@tsundoku/lib/testing`, which registers once; reset it in `beforeEach`.
+5. **Hono drops headers set with `c.header` when a bare `new Response` is returned.** Problem
+   responses use `c.newResponse`.
+6. **There is no request scope.** Per-request values are on `c.var` and go to services as
+   arguments.
+7. **The OpenTelemetry SDK accepts one minor of `@opentelemetry/api`** (SDK 3: `>=1.10.0
+   <1.11.0`), and Bun does not warn on a mismatch. Every package pins the API with `~`, and moves
+   it only with the SDK.
+8. **Bun SQL cancel works.** Aborting `run()` calls `query.cancel()` and the backend leaves
+   `active` in about 3 ms. The raw cancel rejects with errno `57014`; `run()` replaces it with the
+   signal's reason. Bun's `Query` exposes no SQL text, so `run` takes an explicit operation name
+   for spans and metrics.
+9. **`LISTEN`/`NOTIFY` works** through `sql.listen(channel, cb)` and `sql.notify`.
+10. **`SET LOCAL` lasts the transaction only, and resets to `''` (not NULL) afterwards** on the same
+    backend. It takes no bind parameters, so use `sql.raw` with a constant. Row-level security
+    (slice 2) reads `current_setting('app.user_id', true)` and must treat `''` as unset.
+11. **A subscribed Valkey client throws synchronously on ordinary commands**
+    (`ERR_REDIS_INVALID_STATE`), not a rejected promise. The subscriber needs its own connection
+    (`command.duplicate()`), and tests use `expect(() => ...).toThrow`.
+12. **Valkey reconnect behaviour.** `connect()` to a refused port with `autoReconnect: true` stays
+    pending (up to 20 retries), so `start` bounds it with its own deadline. A command queued while
+    the server is down is sent after reconnect and resolves; one already on the wire (BLPOP)
+    rejects with "Connection closed" and is not retried. Recovery after the server returns takes
+    about 0.7 s. A `PING` health check queues while down, so it carries a 1 s timeout.
+13. **`EVALSHA` works** through `send('EVALSHA', [sha, '1', key, ...])` after
+    `send('SCRIPT', ['LOAD', ...])`.
+14. **`rewriteRelativeImportExtensions` must be `false` in `apps/api/tsconfig.json`.** The base
+    config enables it and tsc then raises TS2877 on `#src/*.ts` imports. Package `imports`
+    targets are taken literally (`#src/x.ts` works, `#src/x` finds nothing); nothing is emitted,
+    so the override costs nothing.
+15. **`scheduler.yield` does not exist on Bun 1.4.4** (`typeof scheduler` is `undefined`). Yield
+    with `await Bun.sleep(0)` or `setImmediate`.
+16. **`heapStats()` from `bun:jsc` has no GC fields** (no pause time, no collection counts): only
+    `heapSize`, `heapCapacity`, `extraMemorySize`, object counts and `mimalloc`. Dashboards show
+    heap size and capacity, not GC.
+17. **`process.constrainedMemory()` reports the cgroup limit, and the host RAM without one.**
+    Observed on Bun 1.4.4: `docker run --rm --memory=256m oven/bun:1.4.4 bun -e
+    'console.log(process.constrainedMemory())'` prints `268435456`; the same without `--memory`
+    prints `16030089216`, equal to the host's value outside any container. A value near host RAM
+    means "no limit", not "a 16 GB limit".
+18. **`AsyncDisposableStack` works on Bun 1.4.4** (`ResourceStack` is built on it); no polyfill.
+19. **protobufjs's postinstall is blocked on purpose** (it is not in `trustedDependencies`); the
+    OTLP exporters work without it. Do not add it to silence the install notice.
+20. **Latency histograms need second-scale buckets.** The default OTel buckets are millisecond-scale
+    and made every request land in one bucket, so quantiles were meaningless. `LATENCY_BUCKETS_S`
+    sets them explicitly.
+21. **Request duration has one recorder.** `@hono/otel` is given a no-op meter so only our
+    middleware records `http.server.request.duration`; two recorders double-count in Grafana.
+22. **`/healthz` and `/readyz` are untraced** (probe noise), so check Tempo with another route.
+    Readiness needs both Postgres and Valkey.
