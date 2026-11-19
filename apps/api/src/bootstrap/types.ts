@@ -1,8 +1,9 @@
 import type { Hono } from 'hono';
 import type { Lifecycle, ResourceStack } from '@tsundoku/lib/lifecycle';
 import type { Logger } from '@tsundoku/lib/log';
+import type { buildContainer } from '#src/bootstrap/container.ts';
 import type { Env } from '#src/bootstrap/config.ts';
-import type { AppEnv } from '#src/shared/http/app-env.ts';
+import type { AppEnv } from '#src/shared/http/types.ts';
 
 /** What a feature module hands the app: a name, and the routes `createApp` mounts at the root. */
 export interface Module {
@@ -36,3 +37,14 @@ export interface StopOptions {
 	preStopMs: number;
 	drainMs: number;
 }
+
+export interface AppDeps {
+	logger: Logger;
+	lifecycle: Lifecycle;
+	modules: Module[];
+	budgetMs: number;
+	/** Mounts routes that provoke failures; off outside tests and local runs. */
+	debugRoutes: boolean;
+}
+
+export type AppContainer = ReturnType<typeof buildContainer>;

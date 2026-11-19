@@ -1,5 +1,6 @@
 import type { AppError, ErrorKind } from './errors.ts';
 import type { ProblemIds, ProblemResult } from './types.ts';
+export type { ProblemBody } from './types.ts';
 
 /** The only place an error kind becomes an HTTP status. */
 export const httpStatusByKind: Record<ErrorKind, number> = {
@@ -18,20 +19,6 @@ export const httpStatusByKind: Record<ErrorKind, number> = {
 };
 
 export const PROBLEM_CONTENT_TYPE = 'application/problem+json';
-
-/** RFC 9457 problem details. */
-export interface ProblemBody {
-	type: string;
-	title: string;
-	status: number;
-	detail: string;
-	code: string;
-	details?: Readonly<Record<string, unknown>>;
-	/** Identifies the request in the logs; always present. */
-	requestId: string;
-	/** The trace's id, when the request was traced; the two are different ids. */
-	traceId?: string;
-}
 
 const TYPE_BASE = 'urn:tsundoku:problem:';
 

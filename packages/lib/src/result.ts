@@ -1,25 +1,11 @@
 import type { Logger } from './log.ts';
-
-/**
- * What a service returns when it can fail in a way the caller should handle: a value, or one of
- * the errors its type names. `throw` is left for bugs and infrastructure failing.
- */
-export type Result<T, E> = Ok<T> | Err<E>;
-export type Ok<T> = { readonly ok: true; readonly value: T };
-// One `{ ok: false }` branch per error, so narrowing on one error leaves the rest.
-export type Err<E> = E extends unknown ? { readonly ok: false; readonly error: E } : never;
+import type { Result, Ok, Err, ErrorOf, ValueOf } from './types.ts';
+export type { Result, Ok, Err, ErrorOf, ValueOf } from './types.ts';
 
 type ResultFn<A extends readonly unknown[], T, E> = (...args: A) => Promise<Result<T, E>>;
 type Step<In, Out, E> = ResultFn<[In], Out, E>;
 type AnyResultFn = (...args: never[]) => Promise<Result<unknown, unknown>>;
 type Ctor<T> = abstract new (...args: never[]) => T;
-
-/**
- * The errors and the value, read off a result rather than inferred through `Err<E>`: inference
- * picks one candidate from a union of `{ ok: false }` branches, not all of them.
- */
-export type ErrorOf<R> = R extends { ok: false; error: infer E } ? E : never;
-export type ValueOf<R> = R extends { ok: true; value: infer T } ? T : never;
 
 /** The branches of R whose error is C; a C that subclasses one of the errors narrows to C. */
 type Narrow<R, C> = R extends { ok: false; error: infer E }

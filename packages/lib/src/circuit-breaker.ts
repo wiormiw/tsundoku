@@ -1,8 +1,9 @@
 // Minimal circuit breaker: closed -> open (after N consecutive failures) -> half-open (after reset
 // timeout, lets a few probe calls through) -> closed on success / open on failure.
+import type { BreakerState, BreakerOptions } from './types.ts';
+export type { BreakerState, BreakerOptions } from './types.ts';
 
 export const BREAKER_STATES = ['closed', 'open', 'half-open'] as const;
-export type BreakerState = (typeof BREAKER_STATES)[number];
 
 const isAbortError = (error: unknown): boolean =>
 	error instanceof Error && error.name === 'AbortError';
@@ -14,16 +15,6 @@ export class CircuitOpenError extends Error {
 		super('Circuit is open');
 		this.retryAtMs = retryAtMs;
 	}
-}
-
-export interface BreakerOptions {
-	readonly failureThreshold: number;
-	readonly resetTimeoutMs: number;
-	readonly halfOpenMaxCalls?: number;
-	/** Count only dependency failures (timeouts, 5xx). A 404 or 422 shows the dependency is healthy. */
-	readonly isFailure?: (error: unknown) => boolean;
-	readonly now?: () => number;
-	readonly onStateChange?: (from: BreakerState, to: BreakerState) => void;
 }
 
 export class CircuitBreaker {

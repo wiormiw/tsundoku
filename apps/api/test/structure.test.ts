@@ -162,9 +162,36 @@ const repositoryImports = (file: string, src: string) =>
 		/^apps\/api\/src\/modules\/[^/]+\/repository(\/|$)/.test(resolveSpec(file, s) ?? ''),
 	);
 
-/** A response built by hand instead of through `reply`/`respond`, in comment- and string-free code. */
-const rawResponse = (src: string) =>
-	/\bc\.json\(|\.body\(|new Response\(|Response\.json\(/.test(strip(src));
+/**
+ * A response built by hand instead of through `reply`/`respond`, in comment- and string-free code:
+ * any `x.json(`, `.text(`, `.html(`, `.body(` or `.newResponse(` call, or `new Response(`. Reading
+ * a request (`c.req.json(`, `req.text(`) is not building a response.
+ */
+const rawResponse = (src: string) => {
+	const code = strip(src).replaceAll(/\breq\.(?:json|text|body)\(/g, 'req.read(');
+	return /\b\w+\.(?:json|text|html|body|newResponse)\(|new Response\(/.test(code);
+};
+
+/**
+ * Declarations that belong in a types file: `export interface`, `export type X =`, `export declare`.
+ * A class-companion type (`export type X = InstanceType<typeof X>`, `v.InferOutput<typeof X>`)
+ * names the type of a value of the same name declared beside it, so it stays with that value.
+ */
+const exportedTypeDecls = (src: string) =>
+	[
+		...strip(src).matchAll(
+			/(?:^|[\s;{}])export\s+(?:declare\s+\w+\s+[\w$]+|interface\s+[\w$]+|type\s+([\w$]+)(?![\w$])(?!\s*=\s*(?:InstanceType|v\.InferOutput)<typeof\s+\1\s*>))/g,
+		),
+	].map((m) => m[0].trim());
+
+const isTypesFile = (f: string) => /(?:^|\/)(?:[\w-]+\.)?types\.ts$/.test(f);
+
+/** Specifiers in `src` that land under one of the given apps/api/src folders. */
+const importsUnder = (file: string, src: string, folders: string[]) =>
+	specifiers(src).filter((s) => {
+		const to = resolveSpec(file, s) ?? '';
+		return folders.some((d) => to === `apps/api/src/${d}` || to.startsWith(`apps/api/src/${d}/`));
+	});
 
 /** Index just past the `>` that closes the `<` at `open`, or `open` if it does not close. */
 const skipAngle = (code: string, open: number) => {
@@ -494,6 +521,13 @@ describe('structure', () => {
 		expect(rawResponse('return c.body(null, 204);')).toBe(true);
 		expect(rawResponse('return new Response("x");')).toBe(true);
 		expect(rawResponse('return Response.json({});')).toBe(true);
+		expect(rawResponse('return c.text("x");')).toBe(true);
+		expect(rawResponse('return c.html("x");')).toBe(true);
+		expect(rawResponse('return ctx.newResponse(null, 204);')).toBe(true);
+		expect(rawResponse('return res.json();')).toBe(true);
+		expect(rawResponse('const b = await c.req.json();')).toBe(false);
+		expect(rawResponse('const b = await req.json();')).toBe(false);
+		expect(rawResponse('const b = await c.req.text();')).toBe(false);
 		expect(rawResponse('return reply(c, HealthView, { status: "ok" });')).toBe(false);
 		expect(rawResponse('// c.json({}) is not allowed\nconst s = "new Response(";')).toBe(false);
 	});
@@ -516,6 +550,7 @@ describe('structure', () => {
 		expect(hit('export function f(o: { a: number }) {}')).toEqual(['f']);
 		expect(hit('export async function f(): Promise<{ a: number }> {}')).toEqual(['f']);
 		expect(hit('export function f(): { a: number } { return x; }')).toEqual(['f']);
+		expect(hit('export const f = async (o: { a: number }) => o.a;')).toEqual(['f']);
 		expect(hit('export function f(): Record<string, { a: 1 }> {}')).toEqual(['f']);
 		expect(hit('export function f(a: X | { a: 1 }) {}')).toEqual(['f']);
 		expect(hit('export function f(a: Map<string, { a: 1 }>) {}')).toEqual(['f']);
@@ -557,6 +592,78 @@ describe('structure', () => {
 		const bad: string[] = [];
 		for (const f of scan('apps/api/src/**/*.ts', 'packages/*/src/**/*.ts')) {
 			for (const name of inlineSignatureTypes(await read(f))) bad.push(`${f}: ${name}`);
+		}
+		expect(bad).toEqual([]);
+	});
+
+	test('the exported-type detector flags each declaration form and ignores look-alikes', () => {
+		expect(exportedTypeDecls('export interface A { a: 1 }')).toHaveLength(1);
+		expect(exportedTypeDecls('export type A = { a: 1 };')).toHaveLength(1);
+		expect(exportedTypeDecls('export type A<T> = T[];')).toHaveLength(1);
+		expect(exportedTypeDecls('export type E = InstanceType<typeof Other>;')).toHaveLength(1);
+		expect(exportedTypeDecls('export declare const x: number;')).toHaveLength(1);
+		expect(exportedTypeDecls('const a = 1;\nexport type Db = ReturnType<typeof f>;')).toHaveLength(
+			1,
+		);
+		expect(
+			exportedTypeDecls(
+				[
+					"export type { A } from './types.ts';",
+					"export type * from './types.ts';",
+					'interface Local { a: 1 }',
+					'type Alias = number;',
+					'// export interface C {}',
+					"const s = 'export type A = 1';",
+					'export class K {}',
+					'export const E = defineError(1);\nexport type E = InstanceType<typeof E>;',
+					'export const Env = v.object({});\nexport type Env = v.InferOutput<typeof Env>;',
+					'export const typeOf = 1;',
+				].join('\n'),
+			),
+		).toEqual([]);
+		expect(isTypesFile('apps/api/src/bootstrap/types.ts')).toBe(true);
+		expect(isTypesFile('apps/api/src/modules/health/health.types.ts')).toBe(true);
+		expect(isTypesFile('packages/lib/src/log.types.ts')).toBe(true);
+		expect(isTypesFile('packages/lib/src/retry.ts')).toBe(false);
+		expect(isTypesFile('packages/lib/src/mytypes.ts')).toBe(false);
+	});
+
+	// Types inferred beside their schemas stay in contracts; classes are values and stay put.
+	test('exported types live in types files', async () => {
+		const bad: string[] = [];
+		for (const f of scan('apps/api/src/**/*.ts', 'packages/*/src/**/*.ts')) {
+			if (isTypesFile(f) || f.startsWith('packages/contracts/src/')) continue;
+			for (const d of exportedTypeDecls(await read(f))) bad.push(`${f}: ${d}`);
+		}
+		expect(bad).toEqual([]);
+	});
+
+	test('the shared-imports detector catches alias and relative imports above shared/', () => {
+		const from = 'apps/api/src/shared/http/reply.ts';
+		const up = ['middleware', 'bootstrap', 'modules', 'infra'];
+		expect(
+			importsUnder(from, "import { x } from '#src/middleware/error-handler.ts';", up),
+		).toHaveLength(1);
+		expect(importsUnder(from, "import { x } from '../../infra/valkey.ts';", up)).toHaveLength(1);
+		expect(
+			importsUnder(from, "import { x } from '#src/modules/health/health.module.ts';", up),
+		).toHaveLength(1);
+		expect(importsUnder(from, "import { x } from '#src/shared/http/problem.ts';", up)).toEqual([]);
+		expect(importsUnder(from, "import { x } from './app-env.ts';", up)).toEqual([]);
+		expect(importsUnder(from, "import { x } from 'hono';", up)).toEqual([]);
+	});
+
+	test('shared/ imports nothing above it', async () => {
+		const bad: string[] = [];
+		for (const f of scan('apps/api/src/shared/**/*.ts')) {
+			for (const s of importsUnder(f, await read(f), [
+				'middleware',
+				'bootstrap',
+				'modules',
+				'infra',
+			])) {
+				bad.push(`${f} -> ${s}`);
+			}
 		}
 		expect(bad).toEqual([]);
 	});

@@ -1,25 +1,6 @@
 import type { Logger } from './log.ts';
-
-export type Phase = 'starting' | 'ready' | 'draining' | 'stopped';
-
-/**
- * Where the process is in its life, and the root signal every long-running loop watches. It
- * doesn't own teardown: the container disposes what it built, in reverse. This only says when.
- */
-export interface Lifecycle {
-	readonly signal: AbortSignal;
-	phase(): Phase;
-	isReady(): boolean;
-	isAlive(): boolean;
-	markReady(): void;
-	/** Readiness fails from here; requests in flight carry on. */
-	beginDraining(reason: string): void;
-	/** Tells everything still running to stop. */
-	abort(reason: string): void;
-	markStopped(): void;
-	/** Aborts on shutdown, on timeout, or on any of the given signals. */
-	linkedSignal(timeoutMs: number, ...signals: (AbortSignal | undefined)[]): AbortSignal;
-}
+import type { Phase, Lifecycle, SignalOptions, HealthResult, Resource } from './types.ts';
+export type { Phase, Lifecycle, SignalOptions, HealthResult, Resource } from './types.ts';
 
 export function createLifecycle(logger: Logger): Lifecycle {
 	const log = logger.child({ component: 'lifecycle' });
@@ -79,15 +60,6 @@ export function owned<T extends object>(
 	});
 }
 
-export interface SignalOptions {
-	shutdown: (reason: string) => Promise<void>;
-	/** After this, exit whether or not shutdown finished. */
-	hardExitMs: number;
-	logger: Logger;
-	exit?: (code: number) => void;
-	on?: (signal: string, listener: (...args: unknown[]) => void) => void;
-}
-
 /**
  * The one place process signals are handled. The first SIGTERM or SIGINT shuts down and exits 0;
  * a second, or the hard deadline, exits 1 at once. A crash shuts down and exits 1.
@@ -133,19 +105,6 @@ export function handleSignals(options: SignalOptions): void {
 		log.fatal({ err: error }, 'uncaught exception');
 		stop('uncaughtException', 1);
 	});
-}
-
-export interface HealthResult {
-	ok: boolean;
-	detail?: string;
-}
-
-/** Something the container builds that may need starting, draining, health-checking and release. */
-export interface Resource extends AsyncDisposable {
-	readonly name: string;
-	start?(signal: AbortSignal): Promise<void>;
-	drain?(signal: AbortSignal): Promise<void>;
-	check?(signal: AbortSignal): Promise<HealthResult>;
 }
 
 /**

@@ -4,7 +4,7 @@ import { ProblemView } from '@tsundoku/contracts';
 import { Hono } from 'hono';
 import { createLifecycle } from '@tsundoku/lib/lifecycle';
 import { captureLogger, recordSpans } from '@tsundoku/lib/testing';
-import type { AppEnv } from '#src/shared/http/app-env.ts';
+import type { AppEnv } from '#src/shared/http/types.ts';
 import { problemHandler } from '#src/middleware/error-handler.ts';
 import { currentContext, methodLabel, requestContext } from '#src/middleware/request-context.ts';
 import { recordMetrics } from '../support/metrics.ts';

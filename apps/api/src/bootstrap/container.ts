@@ -62,5 +62,3 @@ export function buildContainer(env: Env) {
 		)
 		.registerFactory('runtimeMetrics', () => new RuntimeMetrics());
 }
-
-export type AppContainer = ReturnType<typeof buildContainer>;

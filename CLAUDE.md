@@ -24,7 +24,7 @@ main.ts          entry only
 bootstrap/       config.ts, container.ts, runtime.ts, app.ts, types.ts (Module, Started, option types)
 middleware/      request-context.ts, error-handler.ts, security.ts, types.ts
 infra/           valkey.ts, runtime-metrics.ts, types.ts
-shared/http/     reply.ts, app-env.ts
+shared/http/     reply.ts, problem.ts, types.ts (AppEnv)
 modules/<m>/     <m>.module.ts, <m>.types.ts, router/<m>.router.ts, use-cases/<verb-noun>.ts,
                  repository/<m>.repository.ts (if it has tables), consumers/<m>.consumer.ts
 ```
@@ -47,14 +47,23 @@ Valkey 4679, OTLP/gRPC 4617, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki
 - **Modules are closed.** A module folder holds only the role files in the layout above; modules
   never import each other (alias or relative); only `src/bootstrap/**` imports from
   `src/modules/**`; a router never imports its repository (it calls use cases); nothing under
-  `modules/` builds a raw response (`c.json(`, `.body(`, `new Response(`): use `reply`/`respond`.
+  `modules/` builds a raw response (`x.json(`, `.text(`, `.html(`, `.body(`, `.newResponse(`, `new Response(`; reading a request, `c.req.json(`, is fine): use `reply`/`respond`.
   Shared code goes in `shared/`, `middleware/` or `infra/`. The structure test enforces all of it.
 - **Exported signatures use named types.** The parameters and return type of an exported function
   or public method are never an object literal (`{ ... }`): name them (`<Thing>Options`,
   `<Thing>Deps`, `<Thing>Result`) in the folder's `types.ts` (`<m>.types.ts` in a module;
   `packages/lib/src/types.ts`, split into `<area>.types.ts` past ~300 lines). Primitives, named,
   generic and utility types, and destructuring (`({ a }: Opts)`) are fine; local helpers may be
-  inline. Wire shapes come from `@tsundoku/contracts`.
+  inline. An object literal nested in a generic (`Record<string, { ... }>`, `Promise<{ ... }>`) is
+  flagged too. Wire shapes come from `@tsundoku/contracts`.
+- **Exported types live in types files.** Every exported `interface` and `type` alias is declared in
+  a `types.ts` (`<m>.types.ts`, `<area>.types.ts`); only `packages/contracts/src/**` (types inferred
+  beside their schemas) and class-companion types (`export type X = InstanceType<typeof X>`,
+  `v.InferOutput<typeof X>`) stay beside their value. A module may re-export a moved type
+  (`export type { X } from './types.ts'`) to keep its public import path. Derived types
+  (`ReturnType<typeof f>`) go in `types.ts` through `import type`.
+- **`shared/` imports nothing above it.** Nothing under `src/shared/` imports `middleware/`,
+  `bootstrap/`, `modules/` or `infra/`; the structure test enforces it.
 - **Object schemas live in contracts and config.** `v.object`, `v.strictObject`, `v.looseObject`
   and `v.objectWithRest` appear only in `packages/contracts/src/**` and `bootstrap/config.ts`; a
   route's query or body schema is a contract export (`*Query`, with a sample in `samples/`). The
