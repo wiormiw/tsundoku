@@ -7,7 +7,7 @@ import { LATENCY_BUCKETS_S } from '@tsundoku/lib/metrics';
 import { recordThrow, recordTimeout } from '@tsundoku/lib/tracing';
 import type { AppEnv, RequestContext } from '#src/shared/http/types.ts';
 import { problemResponse } from '#src/shared/http/problem.ts';
-import type { RequestContextOptions } from '#src/middleware/types.ts';
+import type { RequestContextOptions } from '#src/middleware/request-context.types.ts';
 
 export const REQUEST_ID_HEADER = 'x-request-id';
 
