@@ -1,14 +1,28 @@
+import type { ContextManager } from '@opentelemetry/api';
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import { resourceFromAttributes } from '@opentelemetry/resources';
 import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
-import { NodeSDK } from '@opentelemetry/sdk-node';
+import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
+import { NodeSDK, type NodeSDKConfiguration } from '@opentelemetry/sdk-node';
+import {
+	AlwaysOnSampler,
+	ParentBasedSampler,
+	TraceIdRatioBasedSampler,
+} from '@opentelemetry/sdk-trace';
 import {
 	ATTR_DEPLOYMENT_ENVIRONMENT_NAME,
 	ATTR_SERVICE_NAME,
 	ATTR_SERVICE_VERSION,
 } from '@opentelemetry/semantic-conventions';
 import { owned } from './lifecycle.ts';
+
+export type ObservabilityLevel =
+	| 'off'
+	| 'metrics'
+	| 'metrics+als'
+	| 'traces-sampled'
+	| 'traces-full';
 
 export interface TelemetryOptions {
 	serviceName: string;
@@ -17,6 +31,10 @@ export interface TelemetryOptions {
 	metricIntervalMs: number;
 	/** How long disposal waits for the final flush. Default 3000. */
 	flushTimeoutMs?: number;
+	/** How much to collect. Default 'traces-sampled'. */
+	level?: ObservabilityLevel;
+	/** Share of root traces kept at 'traces-sampled'. Default 0.1. */
+	traceSampleRatio?: number;
 }
 
 /**
@@ -36,21 +54,21 @@ export async function boundedFlush(flush: () => Promise<void>, timeoutMs: number
 }
 
 /**
- * Registers the global tracer and meter providers and starts exporting. The container creates
- * this right after config and disposes it last, so spans recorded during shutdown are flushed.
- *
- * No instrumentations are configured, so nothing is patched and nothing needs a `--preload`:
- * spans come from our own `traced` calls, and the OTel API's proxy tracer picks up the provider
- * whenever this runs.
+ * What each level hands the SDK; `undefined` means no SDK at all. Split from `createTelemetry`
+ * so the choices can be asserted without registering process-global providers.
  */
-export function createTelemetry(options: TelemetryOptions): AsyncDisposable {
-	const sdk = new NodeSDK({
+export function sdkConfiguration(
+	options: TelemetryOptions,
+): Partial<NodeSDKConfiguration> | undefined {
+	const level = options.level ?? 'traces-sampled';
+	if (level === 'off') return undefined;
+
+	const base: Partial<NodeSDKConfiguration> = {
 		resource: resourceFromAttributes({
 			[ATTR_SERVICE_NAME]: options.serviceName,
 			[ATTR_SERVICE_VERSION]: Bun.env['npm_package_version'] ?? '0.0.0',
 			[ATTR_DEPLOYMENT_ENVIRONMENT_NAME]: options.environment,
 		}),
-		traceExporter: new OTLPTraceExporter({ url: `${options.endpoint}/v1/traces` }),
 		// Pushed to the Collector rather than scraped: a short-lived pod still reports.
 		metricReaders: [
 			new PeriodicExportingMetricReader({
@@ -58,8 +76,49 @@ export function createTelemetry(options: TelemetryOptions): AsyncDisposable {
 				exportIntervalMillis: options.metricIntervalMs,
 			}),
 		],
-	});
+	};
 
+	if (level === 'metrics' || level === 'metrics+als') {
+		return {
+			...base,
+			// An empty list, not an omission: with none given the SDK reads OTEL_TRACES_EXPORTER
+			// and would start exporting traces anyway.
+			spanProcessors: [],
+			// The SDK treats null as "install none" (undefined installs its own), but its type omits it.
+			contextManager:
+				level === 'metrics+als'
+					? new AsyncLocalStorageContextManager()
+					: (null as unknown as ContextManager),
+		};
+	}
+	return {
+		...base,
+		traceExporter: new OTLPTraceExporter({ url: `${options.endpoint}/v1/traces` }),
+		contextManager: new AsyncLocalStorageContextManager(),
+		sampler:
+			level === 'traces-full'
+				? new AlwaysOnSampler()
+				: // Honours the caller's decision, so a trace is kept or dropped whole.
+					new ParentBasedSampler({
+						root: new TraceIdRatioBasedSampler(options.traceSampleRatio ?? 0.1),
+					}),
+	};
+}
+
+/**
+ * Registers the global tracer and meter providers (as far as the level asks) and starts
+ * exporting. The container creates this right after config and disposes it last, so spans
+ * recorded during shutdown are flushed.
+ *
+ * No instrumentations are configured, so nothing is patched and nothing needs a `--preload`:
+ * spans come from our own `traced` calls, and the OTel API's proxy tracer picks up the provider
+ * whenever this runs.
+ */
+export function createTelemetry(options: TelemetryOptions): AsyncDisposable {
+	const configuration = sdkConfiguration(options);
+	if (!configuration) return owned({}, () => {});
+
+	const sdk = new NodeSDK(configuration);
 	sdk.start();
 
 	// Never block exit on a telemetry flush.
