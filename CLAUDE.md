@@ -51,22 +51,24 @@ Valkey 4679, OTLP/gRPC 4617, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki
   Shared code goes in `shared/`, `middleware/` or `infra/`. The structure test enforces all of it.
 - **Exported signatures use named types.** The parameters and return type of an exported function
   or public method are never an object literal (`{ ... }`): name them (`<Thing>Options`,
-  `<Thing>Deps`, `<Thing>Result`) in the folder's `types.ts` (`<m>.types.ts` in a module;
-  `packages/lib/src/types.ts`, split into `<area>.types.ts` past ~300 lines). Primitives, named,
-  generic and utility types, and destructuring (`({ a }: Opts)`) are fine; local helpers may be
-  inline. An object literal nested in a generic (`Record<string, { ... }>`, `Promise<{ ... }>`) is
-  flagged too.
+  `<Thing>Deps`, `<Thing>Result`) where they are read (next rule). Primitives, named, generic and
+  utility types, and destructuring (`({ a }: Opts)`) are fine; local helpers may be inline. An
+  object literal nested in a generic (`Record<string, { ... }>`, `Promise<{ ... }>`) is flagged too.
 - **A type lives where it is read.** A type only one file uses is declared in that file, unexported
   (`ValkeyOptions` in `infra/valkey.ts`). A type two or more files use goes in the folder's
   `types.ts`, and a `types.ts` holds one topic: `bootstrap/`, `shared/http/`, a module's
-  `<m>.types.ts` and `packages/db` each keep a single file for their related types, and
-  `packages/lib` is a library with one `types.ts`. Unrelated types never share a file.
-- **Exported types live in types files.** Every *exported* `interface` and `type` alias is declared in
-  a `types.ts` (`<m>.types.ts`, `<area>.types.ts`); an unexported one stays in the file that uses it; only `packages/contracts/src/**` (types inferred
-  beside their schemas) and class-companion types (`export type X = InstanceType<typeof X>`,
-  `v.InferOutput<typeof X>`) stay beside their value. A module may re-export a moved type
-  (`export type { X } from './types.ts'`) to keep its public import path. Derived types
-  (`ReturnType<typeof f>`) go in `types.ts` through `import type`.
+  `<m>.types.ts` and `packages/db` each keep a single file for their related types. Unrelated types
+  never share a file. `packages/lib` and `packages/contracts` are libraries with no `types.ts`:
+  each module declares and exports the types it offers (`RetryOptions` in `retry.ts`, the problem
+  shape inferred beside its schema), and a lib module imports another's type from that module.
+- **Exported types live in types files.** In `apps/api/src` and `packages/db`, every *exported*
+  `interface` and `type` alias is declared in a `types.ts` (`<m>.types.ts`, `<area>.types.ts`); an
+  unexported one stays in the file that uses it. Not covered: `packages/lib/src/**` and
+  `packages/contracts/src/**` (above), and class-companion types
+  (`export type X = InstanceType<typeof X>`, `v.InferOutput<typeof X>`), which stay beside their
+  value. A module may re-export a moved type (`export type { X } from './types.ts'`) to keep its
+  public import path. Derived types (`ReturnType<typeof f>`) go in `types.ts` through
+  `import type`.
 - **Define a thing once; derive the rest.** `duplicates.test.ts` enforces it (text heuristics, see
   its comment for the gaps):
   - A wire shape is a `@tsundoku/contracts` schema and its inferred type (`export type X =

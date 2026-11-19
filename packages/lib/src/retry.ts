@@ -2,8 +2,20 @@
 // delay = random(0, min(cap, base * 2^attempt))   (AWS "Exponential Backoff And Jitter")
 
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { RetryOptions } from './types.ts';
-export type { RetryOptions } from './types.ts';
+
+export interface RetryOptions {
+	/** Total attempts, including the first one. */
+	readonly attempts: number;
+	readonly baseMs: number;
+	readonly capMs: number;
+	/** Return true only for transient failures: timeouts, 429, 502/503/504, deadlocks, ECONNRESET. */
+	readonly isRetryable: (error: unknown) => boolean;
+	/** Server hint (Retry-After) in ms. It has priority over the computed delay. */
+	readonly retryAfterMs?: (error: unknown) => number | undefined;
+	readonly signal?: AbortSignal;
+	readonly random?: () => number;
+	readonly onRetry?: (info: { attempt: number; delayMs: number; error: unknown }) => void;
+}
 
 export function fullJitterDelay(
 	attempt: number,

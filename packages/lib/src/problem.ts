@@ -1,5 +1,15 @@
+import type { ProblemView } from '@tsundoku/contracts';
 import type { AppError, ErrorKind } from './errors.ts';
-import type { ProblemIds, ProblemResult } from './types.ts';
+
+export interface ProblemIds {
+	requestId: string;
+	traceId?: string | undefined;
+}
+
+export interface ProblemResult {
+	body: ProblemView;
+	status: number;
+}
 
 /** The only place an error kind becomes an HTTP status. */
 export const httpStatusByKind: Record<ErrorKind, number> = {

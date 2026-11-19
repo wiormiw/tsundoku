@@ -6,10 +6,19 @@ import {
 	type Logger as OtelLogger,
 } from '@opentelemetry/api';
 import { pino, type Logger, type LoggerOptions as LoggerOptionsPino } from 'pino';
-import type { LoggerOptions } from './types.ts';
-export type { LoggerOptions } from './types.ts';
 
 export type { Logger } from 'pino';
+
+export interface LoggerOptions {
+	level: string;
+	service: string;
+	environment: string;
+	enabled?: boolean;
+	/** When given, every record is also emitted to it (OTLP). Stdout output is unchanged. */
+	otelLogger?: OtelLogger | undefined;
+	/** Where lines are written; stdout by default. Tests pass a sink to stay quiet. */
+	destination?: { write(line: string): unknown };
+}
 
 const SEVERITY: Record<string, SeverityNumber> = {
 	trace: SeverityNumber.TRACE,

@@ -567,11 +567,12 @@ describe('structure', () => {
 		expect(isTypesFile('packages/lib/src/mytypes.ts')).toBe(false);
 	});
 
-	// Types inferred beside their schemas stay in contracts; classes are values and stay put.
+	// lib and contracts are libraries: a module declares the types it offers (contracts infer them
+	// beside their schemas). Classes are values and stay put.
 	test('exported types live in types files', async () => {
 		const bad: string[] = [];
 		for (const f of scan('apps/api/src/**/*.ts', 'packages/*/src/**/*.ts')) {
-			if (isTypesFile(f) || f.startsWith('packages/contracts/src/')) continue;
+			if (isTypesFile(f) || /^packages\/(?:lib|contracts)\/src\//.test(f)) continue;
 			for (const d of exportedTypeDecls(await read(f))) bad.push(`${f}: ${d}`);
 		}
 		expect(bad).toEqual([]);
