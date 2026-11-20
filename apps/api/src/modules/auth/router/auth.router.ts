@@ -22,6 +22,7 @@ import { signOutEverywhere } from '#src/modules/auth/use-cases/sign-out-everywhe
 import { responseProblem } from '#src/modules/auth/use-cases/translate-auth-error.ts';
 import { updateSettings } from '#src/modules/auth/use-cases/update-settings.ts';
 import { problemResponse } from '#src/shared/http/problem.ts';
+import { withClientAddress } from '#src/shared/http/client-address.ts';
 import { noContent, passThrough, respond } from '#src/shared/http/reply.ts';
 import { requireUser } from '#src/shared/http/session.ts';
 import type { AppEnv } from '#src/shared/http/types.ts';
@@ -107,10 +108,12 @@ export function authRouter(deps: AuthModuleDeps) {
 			);
 		})
 		.all('/auth/*', async (c) => {
-			const response = await untilAborted(deps.auth.handler(c.req.raw), c.var.signal);
+			const response = await untilAborted(deps.auth.handler(withClientAddress(c)), c.var.signal);
 			// Redirects and successes go out as they are; only a failure is ours to reword.
 			if (response.status < 400) return passThrough(c, response);
-			const retryAfter = response.headers.get('retry-after');
+			// better-auth's limiter says when to retry in X-Retry-After; clients read Retry-After.
+			const retryAfter =
+				response.headers.get('retry-after') ?? response.headers.get('x-retry-after');
 			if (retryAfter) c.header('retry-after', retryAfter);
 			return problemResponse(c, await responseProblem(response));
 		});

@@ -7,6 +7,8 @@ import { deleteAccount } from '#src/modules/auth/use-cases/delete-account.ts';
 import { appDatabaseUrl, ownerDatabaseUrl } from '../../support/infra.ts';
 import { live } from './support.ts';
 
+import { unlimited } from '../../support/rate-limit.ts';
+
 const maybe = live ? describe : describe.skip;
 
 const owner = new SQL({ url: ownerDatabaseUrl, max: 2 });
@@ -35,6 +37,7 @@ const auth = createAuth({
 		GOOGLE_CLIENT_SECRET: undefined,
 	},
 	mailer: { async send() {} },
+	rateLimit: unlimited,
 	logger: silentLogger(),
 	shutdown: shutdown.signal,
 });
