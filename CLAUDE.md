@@ -95,12 +95,11 @@ Valkey 4679, OTLP/gRPC 4617, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki
 - **Everything with a lifetime is a `Resource`** (`@tsundoku/lib`: `name`, optional `start`,
   `drain`, `check`, and `Symbol.asyncDispose`) added to a `ResourceStack` in startup order. Drain
   and disposal run in reverse and keep going past a failure. Constructors are sync and
-  side-effect free; connecting happens in `start`. Build with `new X(options)` when the constructor
-  can make everything from plain options (`Lifecycle`, `Telemetry`, `ResourceStack`,
-  `CircuitBreaker`); use `static create(options)` only when something must be assembled first that
-  the constructor then receives, such as a third-party client or pool (`BunSqlDatabase.create` builds
-  the `SQL` pool, `Valkey.create` the `RedisClient`). A `create` that only calls `new` is noise.
-  `Telemetry` is the one lifetime outside the `ResourceStack`: the logger needs its log provider
+  side-effect free; connecting happens in `start`. Build every class with `new X(options)`: the
+  constructor makes all of its state from plain options (`new SQL(...)` and `new RedisClient(...)`
+  are lazy, so `BunSqlDatabase` and `Valkey` are still built without connecting). Add a
+  `static create` only when construction needs `await`, or when one class has several named ways
+  to be built; there is none today, and a `create` that only calls `new` is noise. `Telemetry` is the one lifetime outside the `ResourceStack`: the logger needs its log provider
   before the stack exists and it is disposed after the stack, so the container calls its `start()`.
 - **A class holds state across calls; everything else is a function.** `Lifecycle` (phase and the
   root signal), `ResourceStack`, `BunSqlDatabase`, `Valkey`, `Telemetry` (the SDK and its log
