@@ -1,9 +1,11 @@
 # Tsundoku
 
 A goal tracker (the improvement of rnd) in a Bun monorepo: Bun 1.4, Hono, Valibot, Drizzle 1.0 rc,
-Postgres 18, Valkey 8, InferDI, OpenTelemetry. Slice 1 is the backend skeleton: `apps/api`
-(HTTP shell, config, lifecycle, health, telemetry) and `packages/{lib,db,contracts}`; no domain
-features yet. The design lives in `docs/specs/` (local, gitignored; read it if present).
+Postgres 18, Valkey 8, InferDI, OpenTelemetry, better-auth. Done: slice 1, the backend skeleton
+(`apps/api`: HTTP shell, config, lifecycle, health, telemetry; `packages/{lib,db,contracts}`), and
+slice 2, auth and row-level security (better-auth with bearer sessions, native Google sign-in,
+`/me`, `asUser`, migrations). The design lives in `docs/specs/` (local, gitignored; read it if
+present).
 
 Bun is usually off PATH here: `export PATH="$HOME/.bun/bin:$PATH"`.
 
@@ -24,16 +26,20 @@ bun run format         oxfmt apps packages
 ```
 main.ts          entry only
 bootstrap/       config.ts, container.ts, runtime.ts, app.ts, types.ts (Module, Started, option types)
-middleware/      request-context.ts, error-handler.ts, security.ts
-infra/           valkey.ts, runtime-metrics.ts
-shared/http/     reply.ts, problem.ts, types.ts (HttpDeps, RequestContext, AppEnv)
+middleware/      request-context.ts, error-handler.ts, security.ts, session.ts (session, signedIn),
+                 validate.ts (jsonBody, queryParams over a contract)
+infra/           valkey.ts, runtime-metrics.ts, auth.ts (better-auth), auth-codes.ts, rate-limit.ts,
+                 mailer.ts, types.ts
+shared/http/     reply.ts, problem.ts, session.ts (requireUser), client-address.ts,
+                 types.ts (HttpDeps, RequestContext, AppEnv, Authenticate)
 modules/<m>/     <m>.module.ts, <m>.types.ts, router/<m>.router.ts, use-cases/<verb-noun>.ts,
                  repository/<m>.repository.ts (if it has tables), consumers/<m>.consumer.ts
 ```
 
 Tests mirror it under `apps/api/test/` (`bootstrap/`, `middleware/`, `modules/<m>/`, `infra/`);
-shared helpers (`testApp`, `recordMetrics`, the Valkey/Postgres probes) are in `test/support/`.
-`health` is the first module. A module is `createXModule(deps): Module`, and `bootstrap/app.ts`
+shared helpers (`testApp`, `recordMetrics`, the Valkey/Postgres probes, `openDatabase`,
+`testAuth`, `testUsers`, the memory fakes) are in `test/support/`. The modules are `health` and
+`auth`. A module is `createXModule(deps): Module`, and `bootstrap/app.ts`
 mounts every module's `routes`; routers translate a use case's result through `reply`, use cases
 hold the logic.
 
@@ -88,6 +94,17 @@ Valkey 4679, OTLP/gRPC 4617, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki
     (`HttpDeps`, `RequestContext`) and `extend` it, or `extends Pick<Other, 'a' | 'b'>`.
   - `@tsundoku/contracts` is a leaf: it imports only `valibot`, so `lib` (which takes `ProblemView`
     from it) can never form a cycle with it.
+- **Owned rows go through `asUser`.** A table with a `user_id` of its own is created with
+  `pgTable.withRLS(..., [ownerPolicy('<table>')])` and a migration that `FORCE`s row-level security;
+  `packages/db/test/catalog.integration.test.ts` fails until both hold. Use cases reach it only
+  through `asUser(database, { userId, signal, operation }, tx => ...)`; a repository takes that
+  `Tx` (never `Db`, `BunSqlDatabase` or `asUser`) and filters by `userId` too (structure test).
+  The API connects as `tsundoku_api`, which is neither the owner nor BYPASSRLS; migrations run as
+  the owner. better-auth's own tables (`user`, `session`, `account`, `verification`) carry no RLS.
+- **Request input is validated by middleware.** A route takes `jsonBody(Contract)` or
+  `queryParams(Contract)` and reads `c.req.valid(...)`; inputs that carry a secret (a verifier, a
+  code) pass `{ redact: true }`. Put `signedIn` first on routes that need a session, so a
+  signed-out caller hears 401 before anything about its body.
 - **`shared/` imports nothing above it.** Nothing under `src/shared/` imports `middleware/`,
   `bootstrap/`, `modules/` or `infra/`; the structure test enforces it.
 - **Object schemas live in contracts and config.** `v.object`, `v.strictObject`, `v.looseObject`
@@ -131,13 +148,18 @@ Valkey 4679, OTLP/gRPC 4617, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki
 
 `bun run test`. Unit tests use in-memory fakes; each fake that stands for a real adapter should
 run the same contract test as the adapter. Integration tests (`*.integration.test.ts`) run
-against the compose Postgres (`DATABASE_URL`, default `127.0.0.1:4632`) and Valkey (`VALKEY_URL`,
-default `127.0.0.1:4679`) and each skips when nothing answers, so `bun run check` passes without
-compose; with compose up **and `bun run db:migrate`** nothing should be skipped except the Docker-gated tests. Those stop and
-start containers, so they run only with `TSUNDOKU_DOCKER_TESTS=1` (the Valkey one uses the
-container named by `TSUNDOKU_VALKEY_CONTAINER`, default `tsundoku-valkey-1`). A test that writes
-to the database does it inside `withRollback` (`@tsundoku/db/testing`) so nothing persists; race
-tests that need several connections commit uniquely named rows and delete exactly those.
+against the compose Postgres and Valkey and each skips when nothing answers (or the schema is not
+migrated), so `bun run check` passes without compose; with compose up and `bun run db:migrate`
+nothing should be skipped except the Docker-gated tests. Tests connect as the owner
+(`DATABASE_MIGRATION_URL`, default `postgres@127.0.0.1:4632`) to set up and clean up, and as the
+API's role (`DATABASE_URL`, `tsundoku_api`) where row-level security must apply; Valkey is
+`VALKEY_URL` (default `127.0.0.1:4679`). The Docker-gated tests stop and start containers, so they
+run only with `TSUNDOKU_DOCKER_TESTS=1` (the Valkey one uses the container named by
+`TSUNDOKU_VALKEY_CONTAINER`, default `tsundoku-valkey-1`). A test that writes to the database does
+it inside `withRollback` (`@tsundoku/db/testing`) so nothing persists; tests that go through
+better-auth (which writes on its own pool) take addresses from `testUsers` and clean up after
+themselves, including a deleted user's audit rows. Race tests commit uniquely named rows and delete
+exactly those.
 
 ## Traps already hit
 
@@ -261,3 +283,12 @@ tests that need several connections commit uniquely named rows and delete exactl
     creates a user despite `disableImplicitSignUp`. Set `disableSignUp` on the provider as well.
 35. **`databaseHooks.user.create.after` runs after the user row is written.** A throwing hook fails
     the request but leaves the user, so `user_settings` can be missing: reads create it lazily.
+36. **better-auth reads the client address from `x-forwarded-for`**, and with no trusted proxies it
+    takes a single value from any client: a new value per request is a new rate-limit bucket and
+    the address recorded on the session. The auth router sets `x-tsundoku-client-address` from the
+    socket (`withClientAddress`, overwriting any client value) and better-auth reads only that
+    (`advanced.ipAddress.ipAddressHeaders`). Its limiter answers 429 with `X-Retry-After`, which
+    the router turns into `Retry-After`. `sign-in-limit.test.ts` pins both.
+37. **better-auth 1.7 rate-limit storage is one atomic `consume(key, { window, max })`**
+    (`customStorage`); the separate get/set shape is gone. `infra/rate-limit.ts` implements it as a
+    Lua token bucket on Valkey's clock and fails open after 500 ms.
