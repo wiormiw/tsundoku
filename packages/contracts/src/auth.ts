@@ -55,8 +55,14 @@ export const NativeStartQuery = v.object({
 });
 export type NativeStartQuery = v.InferOutput<typeof NativeStartQuery>;
 
-/** `GET /auth/native/google/finish`: the flow that `start` opened. */
-export const NativeFinishQuery = v.object({ flow: v.pipe(v.string(), v.uuid()) });
+/**
+ * `GET /auth/native/google/finish`: the flow that `start` opened, and the error better-auth adds
+ * when the round trip failed (consent denied, state mismatch).
+ */
+export const NativeFinishQuery = v.object({
+	flow: v.pipe(v.string(), v.uuid()),
+	error: v.optional(v.pipe(v.string(), v.maxLength(200))),
+});
 export type NativeFinishQuery = v.InferOutput<typeof NativeFinishQuery>;
 
 /** `POST /auth/native/exchange`: the one-time code and the verifier its challenge came from. */

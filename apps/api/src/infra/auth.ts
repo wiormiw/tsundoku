@@ -130,6 +130,10 @@ export function createAuth(options: AuthOptions) {
 					}
 				: {},
 		plugins: [bearer()],
+		// Ours wrap these: DELETE /me requires the password for a password account (better-auth
+		// alone accepts a fresh session), and DELETE /me/sessions writes the audit row. Their own
+		// routes would bypass both; `auth.api.*` still reaches them from our use cases.
+		disabledPaths: ['/delete-user', '/revoke-sessions'],
 		rateLimit: {
 			enabled: true,
 			customStorage: options.rateLimit,
