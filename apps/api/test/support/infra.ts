@@ -1,3 +1,4 @@
+import { SQL } from 'bun';
 import { BunSqlDatabase } from '@tsundoku/db';
 import { silentLogger } from '@tsundoku/lib/log';
 import { Valkey } from '#src/infra/valkey.ts';
@@ -20,13 +21,16 @@ export async function isValkeyReachable(): Promise<boolean> {
 	}
 }
 
-export const databaseUrl =
-	Bun.env['DATABASE_URL'] ?? 'postgres://postgres:tsundoku@127.0.0.1:4632/tsundoku';
+// `.env` names DATABASE_URL as the non-owner login role, so the owner has its own variable.
+export const ownerDatabaseUrl =
+	Bun.env['DATABASE_MIGRATION_URL'] ?? 'postgres://postgres:tsundoku@127.0.0.1:4632/tsundoku';
+export const appDatabaseUrl =
+	Bun.env['DATABASE_URL'] ?? 'postgres://tsundoku_api:tsundoku_api@127.0.0.1:4632/tsundoku';
 
 /** Whether Postgres answers at the test URL; integration tests skip when it does not. */
 export async function isPostgresReachable(): Promise<boolean> {
 	const probe = new BunSqlDatabase({
-		url: databaseUrl,
+		url: ownerDatabaseUrl,
 		poolMax: 1,
 		idleTimeoutS: 5,
 		connectTimeoutS: 2,
@@ -41,5 +45,18 @@ export async function isPostgresReachable(): Promise<boolean> {
 		return false;
 	} finally {
 		await probe[Symbol.asyncDispose]();
+	}
+}
+
+/** Whether `url`'s database has been migrated; tests that need tables skip when it has not. */
+export async function isMigrated(url: string): Promise<boolean> {
+	const sql = new SQL({ url, max: 1, connectionTimeout: 2 });
+	try {
+		const rows = await sql`select to_regclass('drizzle.__drizzle_migrations') as t`;
+		return rows[0]?.t != null;
+	} catch {
+		return false;
+	} finally {
+		await sql.close();
 	}
 }
