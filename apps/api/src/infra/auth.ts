@@ -15,7 +15,8 @@ import { untilAborted } from '@tsundoku/lib/abort';
 import type { Logger } from '@tsundoku/lib/log';
 import { ok } from '@tsundoku/lib/result';
 import type { Env } from '#src/bootstrap/config.ts';
-import type { Auth, Mailer } from '#src/infra/types.ts';
+import type { Auth, Mailer, RateLimitStore } from '#src/infra/types.ts';
+import { CLIENT_ADDRESS_HEADER } from '#src/shared/http/client-address.ts';
 import type { Authenticate } from '#src/shared/http/types.ts';
 
 interface AuthOptions {
@@ -26,6 +27,8 @@ interface AuthOptions {
 		'AUTH_SECRET' | 'AUTH_BASE_URL' | 'SIGNUP_ENABLED' | 'GOOGLE_CLIENT_ID' | 'GOOGLE_CLIENT_SECRET'
 	>;
 	mailer: Mailer;
+	/** Shared buckets (Valkey), so a limit holds across API instances and restarts. */
+	rateLimit: RateLimitStore;
 	logger: Logger;
 	/** The lifecycle's signal: better-auth hands its hooks none of their own. */
 	shutdown: AbortSignal;
@@ -74,9 +77,17 @@ export function createAuth(options: AuthOptions) {
 			provider: 'pg',
 			schema: { user, session, account, verification },
 		}),
-		// Without this better-auth makes 32-character ids, which a uuid column refuses.
-		advanced: { database: { generateId: () => Bun.randomUUIDv7() } },
+		advanced: {
+			// Without this better-auth makes 32-character ids, which a uuid column refuses.
+			database: { generateId: () => Bun.randomUUIDv7() },
+			// The address the router puts there from the socket; never x-forwarded-for, which any
+			// client can set (to dodge a rate limit or forge a session's recorded address).
+			ipAddress: { ipAddressHeaders: [CLIENT_ADDRESS_HEADER] },
+		},
 		telemetry: { enabled: false },
+		// better-auth's own lines go to our logger (stdout and Loki), not its console printer. Only the
+		// message: the extra arguments can carry an email or a token.
+		logger: { log: (level, message) => log[level]({ source: 'better-auth' }, message) },
 		emailAndPassword: {
 			enabled: true,
 			disableSignUp: !env.SIGNUP_ENABLED,
@@ -113,7 +124,7 @@ export function createAuth(options: AuthOptions) {
 		plugins: [bearer()],
 		rateLimit: {
 			enabled: true,
-			storage: 'memory',
+			customStorage: options.rateLimit,
 			customRules: {
 				'/sign-in/email': { window: 60, max: 5 },
 				'/sign-up/email': { window: 60, max: 5 },

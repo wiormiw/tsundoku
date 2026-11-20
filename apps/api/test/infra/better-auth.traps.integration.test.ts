@@ -51,6 +51,8 @@ const baseOptions = () => ({
 	baseURL: 'http://127.0.0.1:4600',
 	secret: 'x'.repeat(32),
 	telemetry: { enabled: false },
+	// Its warnings (a wrong password, an unknown user) are expected here; keep the run quiet.
+	logger: { disabled: true },
 	rateLimit: { enabled: false },
 	// Without this better-auth makes 32-char ids and Postgres refuses them for a uuid column.
 	advanced: { database: { generateId: () => Bun.randomUUIDv7() } },

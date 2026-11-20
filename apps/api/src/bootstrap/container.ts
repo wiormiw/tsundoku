@@ -8,8 +8,12 @@ import type { Env } from '#src/bootstrap/config.ts';
 import { createAuth } from '#src/infra/auth.ts';
 import { createAuthCodeStore } from '#src/infra/auth-codes.ts';
 import { createLogMailer } from '#src/infra/mailer.ts';
+import { createRateLimitStore } from '#src/infra/rate-limit.ts';
 import { RuntimeMetrics } from '#src/infra/runtime-metrics.ts';
 import { Valkey } from '#src/infra/valkey.ts';
+
+// A rate-limit decision that waits longer than this lets the request through (it fails open).
+const RATE_LIMIT_TIMEOUT_MS = 500;
 
 /**
  * The composition root: the only place that constructs things, and the only file that imports
@@ -73,6 +77,14 @@ export function buildContainer(env: Env) {
 			)
 			// Not a Resource: it borrows Valkey's command connection.
 			.registerFactory('authCodes', (c) => createAuthCodeStore(c.get('valkey')))
+			// Not a Resource either: buckets live in Valkey, shared by every API instance.
+			.registerFactory('rateLimit', (c) =>
+				createRateLimitStore(c.get('valkey'), {
+					prefix: 'ratelimit:auth:',
+					logger: c.get('logger'),
+					timeoutMs: RATE_LIMIT_TIMEOUT_MS,
+				}),
+			)
 			// One transport today, so the setting is validated but not branched on; B9 adds `resend`.
 			.registerFactory('mailer', (c) => createLogMailer(c.get('logger')))
 			// Not a Resource: it holds no connection of its own (it borrows the database's pool).
@@ -81,6 +93,7 @@ export function buildContainer(env: Env) {
 					database: c.get('database'),
 					env,
 					mailer: c.get('mailer'),
+					rateLimit: c.get('rateLimit'),
 					logger: c.get('logger'),
 					shutdown: c.get('lifecycle').signal,
 				}),

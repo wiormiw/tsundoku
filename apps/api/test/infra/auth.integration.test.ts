@@ -13,6 +13,9 @@ import {
 	ownerDatabaseUrl,
 } from '../support/infra.ts';
 
+import { CLIENT_ADDRESS_HEADER } from '#src/shared/http/client-address.ts';
+import { unlimited } from '../support/rate-limit.ts';
+
 const live = (await isPostgresReachable()) && (await isMigrated(ownerDatabaseUrl));
 const maybe = live ? describe : describe.skip;
 
@@ -63,6 +66,7 @@ function build(overrides: Partial<Env> = {}, logger = silentLogger()) {
 				mail.push(message);
 			},
 		},
+		rateLimit: unlimited,
 		logger,
 		shutdown: shutdown.signal,
 	});
@@ -135,7 +139,12 @@ maybe('createAuth', () => {
 		const id = await registered(auth, address);
 		await auth.api.signInEmail({
 			body: { email: address, password },
-			headers: new Headers({ 'user-agent': 'auth-test/1', 'x-forwarded-for': '203.0.113.9' }),
+			// The address the router sets from the socket; a client's x-forwarded-for is ignored.
+			headers: new Headers({
+				'user-agent': 'auth-test/1',
+				[CLIENT_ADDRESS_HEADER]: '203.0.113.9',
+				'x-forwarded-for': '198.51.100.66',
+			}),
 		});
 		const read = (who: string) =>
 			asUser(
@@ -161,7 +170,7 @@ maybe('createAuth', () => {
 		const id = await registered(auth, address);
 		const response = await auth.api.signInEmail({
 			body: { email: address, password },
-			headers: new Headers({ 'user-agent': 'auth-test/1', 'x-forwarded-for': '203.0.113.9' }),
+			headers: new Headers({ 'user-agent': 'auth-test/1', [CLIENT_ADDRESS_HEADER]: '203.0.113.9' }),
 			asResponse: true,
 		});
 		const token = response.headers.get('set-auth-token')!;
@@ -207,6 +216,7 @@ maybe('createAuth', () => {
 			database: db,
 			env: env(),
 			mailer: { async send() {} },
+			rateLimit: unlimited,
 			logger,
 			shutdown: aborted.signal,
 		});

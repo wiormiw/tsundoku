@@ -12,6 +12,26 @@ export interface Mailer {
 
 export type Auth = ReturnType<typeof createAuth>;
 
+/** A limit as better-auth states it: at most `max` requests per `window` seconds. */
+export interface RateLimitRule {
+	window: number;
+	max: number;
+}
+
+/** Whether one request may pass, and if not, how many seconds until one would. */
+export interface RateLimitDecision {
+	allowed: boolean;
+	retryAfter: number | null;
+}
+
+/**
+ * better-auth's `rateLimit.customStorage`: one atomic check-and-take per request, so concurrent
+ * requests cannot all pass a stale read.
+ */
+export interface RateLimitStore {
+	consume(key: string, rule: RateLimitRule): Promise<RateLimitDecision>;
+}
+
 /** What `start` remembers about a native sign-in until the browser comes back from Google. */
 export interface NativeFlow {
 	codeChallenge: string;

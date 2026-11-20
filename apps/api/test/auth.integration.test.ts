@@ -57,12 +57,17 @@ const env = loadEnv(Env, {
 	LOG_LEVEL: 'trace',
 });
 
+import { systemClock } from '@tsundoku/lib/time';
+import { memoryRateLimit } from './support/rate-limit.ts';
+
 const spans = recordSpans();
 const logText: string[] = [];
 const mail: MailMessage[] = [];
 
-// Overrides take values and run before any get(): a capturing mailer and a logger that writes to memory.
+// Overrides take values and run before any get(): a capturing mailer, a logger that writes to
+// memory, and rate-limit buckets of this run's own, so repeated runs never share a limit.
 const container = buildContainer(env)
+	.override('rateLimit', memoryRateLimit(systemClock))
 	.override('mailer', {
 		async send(message) {
 			mail.push(message);
