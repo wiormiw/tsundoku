@@ -71,6 +71,20 @@ export const NativeExchangeBody = v.object({
 });
 export type NativeExchangeBody = v.InferOutput<typeof NativeExchangeBody>;
 
+// better-auth's answers, as the API reads them. Upstream shapes, never sent on our wire: both
+// fields of a failure are optional because better-auth guarantees neither.
+
+/** A failure from better-auth: its handler's error body, or what an `APIError` carries. */
+export const BetterAuthFailure = v.object({
+	code: v.optional(v.string()),
+	message: v.optional(v.string()),
+});
+export type BetterAuthFailure = v.InferOutput<typeof BetterAuthFailure>;
+
+/** better-auth's answer to a social sign-in with `disableRedirect`: where to send the browser. */
+export const BetterAuthSocialRedirect = v.object({ url: v.pipe(v.string(), v.url()) });
+export type BetterAuthSocialRedirect = v.InferOutput<typeof BetterAuthSocialRedirect>;
+
 /** The bearer token a native client sends as `Authorization: Bearer`, and who it is for. */
 export const SessionTokenView = v.object({ token: v.string(), user: UserView });
 export type SessionTokenView = v.InferOutput<typeof SessionTokenView>;

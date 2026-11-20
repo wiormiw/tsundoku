@@ -18,7 +18,7 @@ maybe('getMe', () => {
 	test('a user without a settings row gets the defaults, and the row then exists', async () => {
 		await inRollback(async (deps, tx) => {
 			const id = await insertUser(tx);
-			const result = await getMe(deps, { user: viewOf(id) }, AbortSignal.timeout(5000));
+			const result = await getMe(deps, viewOf(id), AbortSignal.timeout(5000));
 			expect(result).toEqual({
 				ok: true,
 				value: {

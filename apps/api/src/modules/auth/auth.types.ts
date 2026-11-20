@@ -1,12 +1,11 @@
 import type { SqlTarget } from '@tsundoku/db';
-import type {
-	NativeExchangeBody,
-	NativeStartQuery,
-	UpdateSettingsBody,
-	UserView,
-} from '@tsundoku/contracts';
+import type { DeleteAccountBody, UpdateSettingsBody } from '@tsundoku/contracts';
 import type { Logger } from '@tsundoku/lib/log';
 import type { Auth, AuthCodeStore } from '#src/infra/types.ts';
+
+// Wire shapes are contracts (`NativeStartQuery`, `UserView`, ...): use cases take and return them
+// as they are. This file holds only what contracts don't describe: deps and the inputs that add
+// the caller to a contract.
 
 export interface AuthModuleDeps {
 	auth: Pick<Auth, 'handler' | 'api'>;
@@ -14,6 +13,7 @@ export interface AuthModuleDeps {
 	database: SqlTarget;
 	logger: Logger;
 	authCodes: AuthCodeStore;
+	/** `NATIVE_REDIRECT_URIS`: a `redirect_uri` is accepted only if it equals one of these. */
 	redirectUris: readonly string[];
 }
 
@@ -21,8 +21,9 @@ export interface AuthModuleDeps {
 export type AuthUseCaseDeps = Pick<AuthModuleDeps, 'database' | 'logger'>;
 export type AuthApiDeps = Pick<AuthModuleDeps, 'database' | 'logger' | 'auth'>;
 
-export interface GetMeInput {
-	user: UserView;
+/** What the native sign-in routes need: better-auth's API, the one-time store and the allowlist. */
+export interface NativeDeps extends Pick<AuthModuleDeps, 'authCodes' | 'redirectUris'> {
+	auth: Pick<Auth, 'api'>;
 }
 
 export interface UpdateSettingsInput {
@@ -30,41 +31,13 @@ export interface UpdateSettingsInput {
 	patch: UpdateSettingsBody;
 }
 
-/** The caller's request headers prove who they are to better-auth. */
-export interface SignOutEverywhereInput {
+/** Who is calling; their request headers prove it to better-auth. */
+export interface CallerInput {
 	userId: string;
 	headers: Headers;
 }
 
-export interface DeleteAccountInput {
-	userId: string;
-	headers: Headers;
-	password?: string | undefined;
-}
-
-/** What better-auth's error answers carry; neither field is guaranteed. */
-export interface AuthFailureBody {
-	code?: unknown;
-	message?: unknown;
-}
-
-/** What the native sign-in routes need beyond better-auth: the one-time store and the allowlist. */
-export interface NativeDeps {
-	auth: Pick<Auth, 'api'>;
-	authCodes: AuthCodeStore;
-	/** `NATIVE_REDIRECT_URIS`: a `redirect_uri` is accepted only if it equals one of these. */
-	redirectUris: readonly string[];
-}
-
-export interface StartGoogleSignInInput {
-	query: NativeStartQuery;
-}
-
-/** Where to send the browser, and the cookies better-auth set for the round trip to Google. */
-export interface StartGoogleSignInResult {
-	location: string;
-	cookies: string[];
-}
+export interface DeleteAccountInput extends CallerInput, DeleteAccountBody {}
 
 export interface FinishGoogleSignInInput {
 	flow: string;
@@ -72,12 +45,8 @@ export interface FinishGoogleSignInInput {
 	headers: Headers;
 }
 
-export interface FinishGoogleSignInResult {
+/** Where to send the browser, with the cookies to set or drop on the way. */
+export interface BrowserRedirect {
 	location: string;
-	/** Set-Cookie values that drop the browser's session: the native client holds it now. */
 	cookies: string[];
-}
-
-export interface ExchangeNativeCodeInput {
-	body: NativeExchangeBody;
 }
