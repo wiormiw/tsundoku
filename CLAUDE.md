@@ -217,3 +217,35 @@ tests that need several connections commit uniquely named rows and delete exactl
     goes through `propagation.inject`, so an invalid span (telemetry off) yields no header, not an
     all-zero one. `isAbortError` and `isTimeout` (`@tsundoku/lib/abort`) accept a `DOMException` or
     a plain `Error` with that name: libraries throw the plain kind.
+25. **better-auth 1.7.18 (`apps/api/test/infra/better-auth.traps.integration.test.ts` pins all of this).**
+    The adapter is `drizzleAdapter(db, { provider: 'pg', schema: { user, session, account, verification } })`
+    with the four tables by key: no `usePlural` or field mapping is needed for the snake_case
+    columns. Imports are `better-auth/adapters/drizzle` and `better-auth/plugins/bearer`.
+26. **Without `advanced.database.generateId` better-auth makes 32-character ids** and Postgres
+    refuses them for a `uuid` column (`22P02`, surfaced as a 422 `FAILED_TO_CREATE_USER`). Set
+    `generateId: () => Bun.randomUUIDv7()`; it applies to every table.
+27. **`Bun.password` (argon2id) works as the `password.hash`/`verify` override** (stored value starts
+    `$argon2id$`) and runs off the JS thread: a 5 ms interval kept ticking during a hash.
+28. **`api.*` calls throw `APIError`** with `statusCode` (number), `status` (a name such as
+    `'UNAUTHORIZED'`) and `body: { message, code }`. Observed codes: `EMAIL_PASSWORD_SIGN_UP_DISABLED`
+    (400, `disableSignUp`), `EMAIL_NOT_VERIFIED` (403), `INVALID_EMAIL_OR_PASSWORD` (401),
+    `FAILED_TO_CREATE_USER` (422).
+29. **Bearer.** `signInEmail({ asResponse: true })` carries a `set-auth-token` header and a `token`
+    in the JSON body (`{ redirect, token, user }`), plus `set-cookie`; `getSession` accepts
+    `Authorization: Bearer <token>`. `revokeSessions` kills every session of the user, so all their
+    tokens then give `null`.
+30. **Verification mail.** `sendVerificationEmail({ url, token })` is not awaited by sign-up (poll
+    briefly in a test). The url is `<baseURL>/auth/verify-email?token=<jwt>&callbackURL=%2F`;
+    through `auth.handler(new Request(url))` it answers 302 and sets `email_verified`; it does not
+    sign the user in.
+31. **A duplicate sign-up with `requireEmailVerification` answers 200 with a fabricated user**
+    (`token: null`, a new random id, nothing stored): no account enumeration, but the response id is
+    not the stored one.
+32. **`signInSocial` needs no network for the authorization URL.** With `disableRedirect: true` it
+    returns `{ url, redirect: false }` (`accounts.google.com/o/oauth2/v2/auth`, `code_challenge`
+    with `S256`, `state`, `redirect_uri` `<baseURL>/auth/callback/google`) and `set-cookie:
+    better-auth.state=...; Max-Age=300; HttpOnly; SameSite=Lax`. `disableImplicitSignUp` is in the
+    Google provider's types.
+33. **`deleteUser`** (`user.deleteUser.enabled`) needs the session and, without a verification
+    flow, `body.password`; `beforeDelete` runs once and the `ON DELETE CASCADE` removes `session`,
+    `account` and `user_settings`.
