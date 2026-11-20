@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { posix } from 'node:path';
-import { api, read, scan, strip } from './support/source.ts';
+import { Glob } from 'bun';
+import { api, read, repo, scan, strip } from './support/source.ts';
 
 // scripts/ does not exist until a slice adds one; once it does, its glob must match like the rest.
 const everywhere = () =>
@@ -284,6 +285,59 @@ const inlineSignatureTypes = (src: string) => {
 const objectSchema = (src: string) =>
 	/\bv\.(?:object|strictObject|looseObject|objectWithRest)\(/.test(strip(src));
 
+/**
+ * Names a repository file imports that open their own connection or transaction: `Db`,
+ * `BunSqlDatabase`, `asUser`. A repository gets the `Tx` a use case opened with `asUser`, so row-level
+ * security is always in force. A text heuristic over import clauses (with `type` and `as` forms); a
+ * namespace import (`import * as db`) or a re-export through another file is not seen.
+ */
+const connectionImports = (src: string) => {
+	const found: string[] = [];
+	for (const m of strip(src).matchAll(/\bimport\s+(?:type\s+)?\{([^}]*)\}\s*from/g)) {
+		for (const part of m[1]!.split(',')) {
+			const name = part
+				.trim()
+				.replace(/^type\s+/, '')
+				.split(/\s+as\s+/)[0]!;
+			if (['Db', 'BunSqlDatabase', 'asUser'].includes(name)) found.push(name);
+		}
+	}
+	return found;
+};
+
+// No module has a repository yet, and scan() fails on a glob that matches nothing, so this one
+// returns an empty list until the first one lands; the self-tests carry the proof until then.
+const repositoryFiles = () =>
+	[...new Glob('apps/api/src/modules/*/repository/**/*.ts').scanSync({ cwd: repo })].sort();
+
+const OWNED_TABLES = ['userSettings', 'audit'];
+
+/**
+ * Exported repository functions whose body names an owned table but not `userId`. Row-level security
+ * would hide other users' rows anyway; this keeps the query honest about whose rows it means. A text
+ * heuristic: a function is the text from one top-level `export` to the next, a table is a whole-word
+ * match, and `userId` anywhere in that text (a parameter, a column, a comment-free mention) satisfies
+ * it, so it cannot tell a real filter from a stray mention.
+ */
+const unscopedOwnedQueries = (src: string) => {
+	const code = strip(src);
+	const starts = [...code.matchAll(/^export\s/gm)].map((m) => m.index!);
+	const found: string[] = [];
+	starts.forEach((start, i) => {
+		const text = code.slice(start, starts[i + 1] ?? code.length);
+		const name = /^export\s+(?:async\s+)?(?:function\s*\*?\s*|const\s+)([\w$]+)/.exec(text)?.[1];
+		if (
+			!name ||
+			!/^export\s+(?:async\s+)?function\b|=\s*(?:async\s*)?(?:\(|function\b)/.test(text)
+		) {
+			return;
+		}
+		const names = OWNED_TABLES.some((t) => new RegExp(`(?<![\\w$.])${t}(?![\\w$])`).test(text));
+		if (names && !/\buserId\b/.test(text)) found.push(name);
+	});
+	return found;
+};
+
 describe('structure', () => {
 	test('a glob that matches nothing fails the rule instead of passing it', () => {
 		expect(() => scan('apps/api/src/no-such-dir/**/*.ts')).toThrow('matched no files');
@@ -457,6 +511,68 @@ describe('structure', () => {
 		const bad: string[] = [];
 		for (const f of scan('apps/api/src/modules/*/router/**/*.ts')) {
 			for (const s of repositoryImports(f, await read(f))) bad.push(`${f} -> ${s}`);
+		}
+		expect(bad).toEqual([]);
+	});
+
+	test('the connection-import detector flags Db, BunSqlDatabase and asUser in each import form', () => {
+		const from = '@tsundoku/db';
+		expect(connectionImports(`import { Db } from '${from}';`)).toEqual(['Db']);
+		expect(connectionImports(`import type { Db, Tx } from '${from}';`)).toEqual(['Db']);
+		expect(connectionImports(`import { type Db as Pool } from '${from}';`)).toEqual(['Db']);
+		expect(connectionImports(`import { Tx, asUser } from '${from}';`)).toEqual(['asUser']);
+		expect(connectionImports(`import {\n\tBunSqlDatabase,\n\taudit,\n} from '${from}';`)).toEqual([
+			'BunSqlDatabase',
+		]);
+		expect(connectionImports(`import type { Tx } from '${from}';`)).toEqual([]);
+		expect(connectionImports(`import { audit, userSettings } from '${from}';`)).toEqual([]);
+		expect(
+			connectionImports(`// import { Db } from 'x';\nconst s = "import { asUser } from 'x'";`),
+		).toEqual([]);
+	});
+
+	test('repositories take a Tx and never open a connection or transaction', async () => {
+		const bad: string[] = [];
+		for (const f of repositoryFiles()) {
+			for (const name of connectionImports(await read(f))) bad.push(`${f}: ${name}`);
+		}
+		expect(bad).toEqual([]);
+	});
+
+	test('the owned-table detector flags a function that names a table without userId', () => {
+		const hit = (src: string) => unscopedOwnedQueries(src);
+		expect(hit('export async function read(tx: Tx) { return tx.select().from(audit); }')).toEqual([
+			'read',
+		]);
+		expect(hit('export const load = async (tx: Tx) => tx.select().from(userSettings);')).toEqual([
+			'load',
+		]);
+		expect(
+			hit(
+				[
+					'export async function ok(tx: Tx, userId: string) {',
+					'\treturn tx.select().from(audit).where(eq(audit.userId, userId));',
+					'}',
+					'export async function bad(tx: Tx) { return tx.delete(userSettings); }',
+				].join('\n'),
+			),
+		).toEqual(['bad']);
+		expect(
+			hit('export async function ok(tx: Tx, userId: string) { return tx.insert(audit); }'),
+		).toEqual([]);
+		expect(hit('export async function other(tx: Tx) { return tx.select().from(goals); }')).toEqual(
+			[],
+		);
+		expect(hit('export async function w(tx: Tx) { return tx.select().from(auditLog); }')).toEqual(
+			[],
+		);
+		expect(hit('// export function x() { audit }\nexport const A = 1;')).toEqual([]);
+	});
+
+	test('repository functions that name an owned table also name userId', async () => {
+		const bad: string[] = [];
+		for (const f of repositoryFiles()) {
+			for (const name of unscopedOwnedQueries(await read(f))) bad.push(`${f}: ${name}`);
 		}
 		expect(bad).toEqual([]);
 	});

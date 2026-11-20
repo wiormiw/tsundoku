@@ -1,5 +1,6 @@
 import type { Logger } from '@tsundoku/lib/log';
 import type { connect } from './client.ts';
+import type { AUDIT_ACTIONS } from './schema/audit.ts';
 
 export interface DatabaseOptions {
 	url: string;
@@ -57,4 +58,13 @@ export interface SqlTarget {
 	db: Executor;
 	/** A pool other than `db`'s connection, so a cancel is never queued behind the statement. */
 	control: Db;
+}
+
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+export interface AuditEntry {
+	userId: string;
+	action: AuditAction;
+	ip?: string | undefined;
+	userAgent?: string | undefined;
 }
