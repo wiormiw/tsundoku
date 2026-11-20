@@ -20,20 +20,27 @@ export async function migrateDatabase(options: MigrateOptions): Promise<void> {
 	const sql = new SQL({ url: ownerUrl, max: 1, connectionTimeout: 5 });
 	try {
 		signal.throwIfAborted();
+		// Refuse before changing anything: a superuser ignores RLS, and demoting one (the owner, say)
+		// would break the database rather than secure the API.
+		const [existing] = await sql`select rolsuper from pg_roles where rolname = ${role}`;
+		if (existing?.rolsuper) {
+			throw new Error(
+				`the app login role "${role}" is a superuser and would bypass row-level security`,
+			);
+		}
 		const failed = await migrate(drizzle({ client: sql }), { migrationsFolder });
 		if (failed) throw new Error(`migrations refused: ${failed.exitCode}`);
 		logger.info('migrations applied');
 
 		signal.throwIfAborted();
-		const [found] = await sql`select 1 as present from pg_roles where rolname = ${role}`;
 		// Postgres does the quoting: %I for names, %L for the password. `create role` takes no bind
 		// parameters, so `format` builds the statement and it runs as text.
 		const [text] = await sql`
 			select
-				format('create role %I login password %L', ${role}::text, ${password}::text) as create_role,
-				format('alter role %I login password %L', ${role}::text, ${password}::text) as alter_role,
+				format('create role %I login nosuperuser nobypassrls nocreaterole nocreatedb password %L', ${role}::text, ${password}::text) as create_role,
+				format('alter role %I login nosuperuser nobypassrls nocreaterole nocreatedb password %L', ${role}::text, ${password}::text) as alter_role,
 				format('grant %I to %I', ${APP_ROLE}::text, ${role}::text) as grant_group`;
-		await sql.unsafe(found ? text.alter_role : text.create_role);
+		await sql.unsafe(existing ? text.alter_role : text.create_role);
 		// A no-op for a role that is already a member.
 		await sql.unsafe(text.grant_group);
 		logger.info({ role }, 'app login role ready');

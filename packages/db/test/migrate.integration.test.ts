@@ -59,4 +59,36 @@ describe.skipIf(!live)('migrateDatabase', () => {
 			await owner!`drop role if exists tsundoku_quote_probe`;
 		}
 	});
+
+	test('refuses a superuser as the app role and changes nothing', async () => {
+		const probe = new URL(appUrl);
+		probe.username = new URL(ownerUrl).username;
+		probe.password = 'x';
+		await expect(migrateDatabase(options({ appUrl: probe.href }))).rejects.toThrow(/superuser/);
+		const [row] = await owner!`select rolsuper from pg_roles where rolname = ${probe.username}`;
+		expect(row.rolsuper).toBe(true);
+	});
+
+	test('strips BYPASSRLS and the other privileges from an existing role', async () => {
+		await owner!`create role tsundoku_bypass_probe login bypassrls createdb createrole`;
+		try {
+			const probe = new URL(appUrl);
+			probe.username = 'tsundoku_bypass_probe';
+			probe.password = 'p';
+			await migrateDatabase(options({ appUrl: probe.href }));
+			const [row] = await owner!`
+				select rolbypassrls, rolcreatedb, rolcreaterole, rolsuper,
+					pg_has_role('tsundoku_bypass_probe', 'tsundoku_app', 'member') as member
+				from pg_roles where rolname = 'tsundoku_bypass_probe'`;
+			expect(row).toEqual({
+				rolbypassrls: false,
+				rolcreatedb: false,
+				rolcreaterole: false,
+				rolsuper: false,
+				member: true,
+			});
+		} finally {
+			await owner!`drop role if exists tsundoku_bypass_probe`;
+		}
+	});
 });
