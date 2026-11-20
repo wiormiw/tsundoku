@@ -8,6 +8,7 @@ import { createApp } from '#src/bootstrap/app.ts';
 import { signedIn } from '#src/middleware/session.ts';
 import { jsonBody, queryParams } from '#src/middleware/validate.ts';
 import type { AppEnv } from '#src/shared/http/types.ts';
+import { httpLimits } from '../support/app.ts';
 
 const Body = v.object({ name: v.pipe(v.string(), v.minLength(2)) });
 const Optional = v.object({ note: v.optional(v.string()) });
@@ -27,7 +28,7 @@ function app() {
 		lifecycle,
 		modules: [{ name: 'probe', routes }],
 		authenticate: async () => undefined,
-		budgetMs: 5000,
+		...httpLimits,
 		debugRoutes: false,
 	});
 }

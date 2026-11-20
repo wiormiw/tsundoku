@@ -8,12 +8,9 @@ import type { Env } from '#src/bootstrap/config.ts';
 import { createAuth } from '#src/infra/auth.ts';
 import { createAuthCodeStore } from '#src/infra/auth-codes.ts';
 import { createLogMailer } from '#src/infra/mailer.ts';
-import { createRateLimitStore } from '#src/infra/rate-limit.ts';
+import { AUTH_RATE_LIMIT_PREFIX, createRateLimitStore } from '#src/infra/rate-limit.ts';
 import { RuntimeMetrics } from '#src/infra/runtime-metrics.ts';
 import { Valkey } from '#src/infra/valkey.ts';
-
-// A rate-limit decision that waits longer than this lets the request through (it fails open).
-const RATE_LIMIT_TIMEOUT_MS = 500;
 
 /**
  * The composition root: the only place that constructs things, and the only file that imports
@@ -57,6 +54,8 @@ export function buildContainer(env: Env) {
 						idleTimeoutS: env.DB_IDLE_TIMEOUT_S,
 						connectTimeoutS: env.DB_CONNECT_TIMEOUT_S,
 						closeTimeoutS: env.DB_CLOSE_TIMEOUT_S,
+						maxLifetimeS: env.DB_MAX_LIFETIME_S,
+						checkTimeoutMs: env.HEALTH_CHECK_TIMEOUT_MS,
 						slowQueryMs: env.DB_SLOW_QUERY_MS,
 						limits: {
 							statementTimeoutMs: env.DB_STATEMENT_TIMEOUT_MS,
@@ -72,6 +71,7 @@ export function buildContainer(env: Env) {
 					new Valkey({
 						url: env.VALKEY_URL,
 						connectTimeoutMs: env.VALKEY_CONNECT_TIMEOUT_MS,
+						checkTimeoutMs: env.HEALTH_CHECK_TIMEOUT_MS,
 						logger: c.get('logger'),
 					}),
 			)
@@ -80,9 +80,9 @@ export function buildContainer(env: Env) {
 			// Not a Resource either: buckets live in Valkey, shared by every API instance.
 			.registerFactory('rateLimit', (c) =>
 				createRateLimitStore(c.get('valkey'), {
-					prefix: 'ratelimit:auth:',
+					prefix: AUTH_RATE_LIMIT_PREFIX,
 					logger: c.get('logger'),
-					timeoutMs: RATE_LIMIT_TIMEOUT_MS,
+					timeoutMs: env.RATE_LIMIT_TIMEOUT_MS,
 				}),
 			)
 			// One transport today, so the setting is validated but not branched on; B9 adds `resend`.

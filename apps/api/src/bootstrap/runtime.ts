@@ -7,9 +7,6 @@ import { createAuthModule } from '#src/modules/auth/auth.module.ts';
 import { createHealthModule } from '#src/modules/health/health.module.ts';
 import { createAuthenticate } from '#src/infra/auth.ts';
 
-/** Room for each connect timeout to run out and report before the deadline cuts in. */
-const STARTUP_SLACK_MS = 2000;
-
 /**
  * The container keys of the resources the stack holds, in startup order. The stack drains and
  * disposes them in reverse, and `/readyz` reports each by its name.
@@ -36,7 +33,7 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 	const resources = new ResourceStack();
 	// Each resource's own connect timeout bounds it; this is the backstop for all of them.
 	const signal = lifecycle.linkedSignal(
-		env.DB_CONNECT_TIMEOUT_S * 1000 + env.VALKEY_CONNECT_TIMEOUT_MS + STARTUP_SLACK_MS,
+		env.DB_CONNECT_TIMEOUT_S * 1000 + env.VALKEY_CONNECT_TIMEOUT_MS + env.STARTUP_SLACK_MS,
 	);
 
 	try {
@@ -73,10 +70,13 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 					logger,
 					authCodes: container.get('authCodes'),
 					redirectUris: env.NATIVE_REDIRECT_URIS,
+					flowTtlS: env.NATIVE_FLOW_TTL_S,
+					codeTtlS: env.NATIVE_CODE_TTL_S,
 				}),
 			],
 			authenticate,
 			budgetMs: env.REQUEST_TIMEOUT_MS,
+			maxBodyBytes: env.MAX_REQUEST_BODY_BYTES,
 			debugRoutes: env.DEBUG_ROUTES,
 		});
 		return { app, resources, env, logger, lifecycle };

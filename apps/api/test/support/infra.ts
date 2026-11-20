@@ -2,11 +2,17 @@ import { SQL } from 'bun';
 import { BunSqlDatabase } from '@tsundoku/db';
 import { silentLogger } from '@tsundoku/lib/log';
 import { Valkey } from '#src/infra/valkey.ts';
+import { defaults } from './env.ts';
 
 export const valkeyUrl = Bun.env['VALKEY_URL'] ?? 'redis://127.0.0.1:4679';
 
 export const openValkey = (url = valkeyUrl) =>
-	new Valkey({ url, connectTimeoutMs: 1000, logger: silentLogger() });
+	new Valkey({
+		url,
+		connectTimeoutMs: 1000,
+		checkTimeoutMs: defaults.HEALTH_CHECK_TIMEOUT_MS,
+		logger: silentLogger(),
+	});
 
 /** Whether anything answers at the test URL; integration tests skip when nothing does. */
 export async function isValkeyReachable(): Promise<boolean> {
@@ -35,6 +41,8 @@ export const openDatabase = (url = appDatabaseUrl, poolMax = 4) =>
 		idleTimeoutS: 5,
 		connectTimeoutS: 2,
 		closeTimeoutS: 2,
+		maxLifetimeS: defaults.DB_MAX_LIFETIME_S,
+		checkTimeoutMs: defaults.HEALTH_CHECK_TIMEOUT_MS,
 		slowQueryMs: 10_000,
 		logger: silentLogger(),
 	});

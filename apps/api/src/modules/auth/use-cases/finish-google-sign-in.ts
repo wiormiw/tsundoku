@@ -12,7 +12,6 @@ import type {
 	NativeDeps,
 } from '#src/modules/auth/auth.types.ts';
 
-export const CODE_TTL_S = 60;
 const SESSION_COOKIE = 'better-auth.session_token';
 
 /** The session cookie as the browser sent it (`name` may carry the `__Secure-` prefix). */
@@ -53,7 +52,7 @@ export async function finishGoogleSignIn(
 	await deps.authCodes.putCode(
 		code,
 		{ sessionToken: cookie.value, codeChallenge: flow.codeChallenge, userId: session.user.id },
-		CODE_TTL_S,
+		deps.codeTtlS,
 		signal,
 	);
 	const location = new URL(flow.redirectUri);

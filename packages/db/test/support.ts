@@ -16,6 +16,8 @@ export const testOptions = (
 	idleTimeoutS: 5,
 	connectTimeoutS: 2,
 	closeTimeoutS: 2,
+	maxLifetimeS: 1800,
+	checkTimeoutMs: 1000,
 	slowQueryMs: 10_000,
 	logger: silentLogger(),
 	...overrides,

@@ -12,6 +12,7 @@ import { database, insertUser, live } from './support.ts';
 import { schema, type Tx } from '@tsundoku/db';
 import { withRollback } from '@tsundoku/db/testing';
 import { sql } from 'drizzle-orm';
+import { httpLimits } from '../../support/app.ts';
 
 const USER_ID = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
 const session: AuthenticatedSession = {
@@ -52,7 +53,7 @@ function build(fake: FakeAuth = {}, signedIn: AuthenticatedSession | null = sess
 			lifecycle,
 			modules: [createAuthModule(deps)],
 			authenticate: async () => signedIn ?? undefined,
-			budgetMs: 5000,
+			...httpLimits,
 			debugRoutes: false,
 		}),
 	};
@@ -232,7 +233,7 @@ function dbApp(tx: Tx, id: string, fake: FakeAuth) {
 		lifecycle,
 		modules: [createAuthModule(deps)],
 		authenticate: async () => ({ user, sessionId: 's' }),
-		budgetMs: 5000,
+		...httpLimits,
 		debugRoutes: false,
 	});
 }
@@ -261,7 +262,7 @@ maybe('auth router over the database', () => {
 				lifecycle,
 				modules: [createAuthModule(deps)],
 				authenticate: async () => ({ user, sessionId: 's' }),
-				budgetMs: 5000,
+				...httpLimits,
 				debugRoutes: false,
 			});
 			const me = await app.request('/me', { headers: bearer });

@@ -3,6 +3,9 @@ import type { Logger } from '@tsundoku/lib/log';
 import type { RateLimitDecision, RateLimitRule, RateLimitStore } from '#src/infra/types.ts';
 import type { Valkey } from '#src/infra/valkey.ts';
 
+/** The Valkey key namespace of better-auth's sign-in and sign-up buckets. */
+export const AUTH_RATE_LIMIT_PREFIX = 'ratelimit:auth:';
+
 interface RateLimitOptions {
 	/** Prefixes every bucket's key, so tests (or a second app) never share buckets. */
 	prefix: string;

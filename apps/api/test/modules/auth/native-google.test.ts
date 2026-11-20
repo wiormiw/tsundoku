@@ -9,6 +9,8 @@ import { createAuthModule } from '#src/modules/auth/auth.module.ts';
 import type { AuthModuleDeps } from '#src/modules/auth/auth.types.ts';
 import { challengeOf } from '#src/modules/auth/use-cases/exchange-native-code.ts';
 import { memoryAuthCodes } from '../../support/auth-codes.ts';
+import { httpLimits } from '../../support/app.ts';
+import { defaults } from '../../support/env.ts';
 
 const REDIRECT = 'tsundoku://auth/callback';
 const USER = {
@@ -66,13 +68,15 @@ function build(options: { google?: boolean } = {}) {
 		logger,
 		authCodes: memoryAuthCodes(mutableClock('2026-01-01T00:00:00Z')),
 		redirectUris: [REDIRECT],
+		flowTtlS: defaults.NATIVE_FLOW_TTL_S,
+		codeTtlS: defaults.NATIVE_CODE_TTL_S,
 	} as unknown as AuthModuleDeps;
 	const app = createApp({
 		logger,
 		lifecycle,
 		modules: [createAuthModule(deps)],
 		authenticate: async () => undefined,
-		budgetMs: 5000,
+		...httpLimits,
 		debugRoutes: false,
 	});
 	return { app, lines, calls, deps };

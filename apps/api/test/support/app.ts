@@ -1,14 +1,18 @@
 import { Lifecycle } from '@tsundoku/lib/lifecycle';
 import { captureLogger } from '@tsundoku/lib/testing';
 import { createApp } from '#src/bootstrap/app.ts';
-import type { Authenticate } from '#src/shared/http/types.ts';
 import type { AppDeps } from '#src/bootstrap/types.ts';
 import { createHealthModule } from '#src/modules/health/health.module.ts';
 import type { ReadinessChecks } from '#src/modules/health/health.types.ts';
+import { defaults } from './env.ts';
 
-type TestAppDeps = Omit<AppDeps, 'modules' | 'authenticate'> & { authenticate: Authenticate } & {
-	checks: ReadinessChecks;
+/** The HTTP limits `createApp` takes, at their configured defaults. */
+export const httpLimits = {
+	budgetMs: defaults.REQUEST_TIMEOUT_MS,
+	maxBodyBytes: defaults.MAX_REQUEST_BODY_BYTES,
 };
+
+type TestAppDeps = Omit<AppDeps, 'modules'> & { checks: ReadinessChecks };
 
 /** An app over a capturing logger, with healthy dependencies unless a test says otherwise. */
 export function testApp(overrides: Partial<TestAppDeps> = {}) {
@@ -19,7 +23,7 @@ export function testApp(overrides: Partial<TestAppDeps> = {}) {
 		logger,
 		lifecycle,
 		checks: async () => ({ database: { ok: true }, valkey: { ok: true } }),
-		budgetMs: 5000,
+		...httpLimits,
 		debugRoutes: true,
 		authenticate: async () => undefined,
 		...overrides,
@@ -37,6 +41,7 @@ export function testApp(overrides: Partial<TestAppDeps> = {}) {
 		],
 		authenticate: deps.authenticate,
 		budgetMs: deps.budgetMs,
+		maxBodyBytes: deps.maxBodyBytes,
 		debugRoutes: deps.debugRoutes,
 	});
 	// The lifecycle and logger the app actually uses, which a test may have overridden.

@@ -2,6 +2,7 @@ import { SQL } from 'bun';
 import { silentLogger, type Logger } from '@tsundoku/lib/log';
 import { createAuth } from '#src/infra/auth.ts';
 import type { MailMessage, RateLimitStore } from '#src/infra/types.ts';
+import { defaults } from './env.ts';
 import { ownerDatabaseUrl } from './infra.ts';
 import { unlimited } from './rate-limit.ts';
 
@@ -15,6 +16,8 @@ export const authEnv = (overrides: Partial<AuthEnv> = {}): AuthEnv => ({
 	SIGNUP_ENABLED: true,
 	GOOGLE_CLIENT_ID: undefined,
 	GOOGLE_CLIENT_SECRET: undefined,
+	AUTH_RATE_LIMIT_MAX: defaults.AUTH_RATE_LIMIT_MAX,
+	AUTH_RATE_LIMIT_WINDOW_S: defaults.AUTH_RATE_LIMIT_WINDOW_S,
 	...overrides,
 });
 
