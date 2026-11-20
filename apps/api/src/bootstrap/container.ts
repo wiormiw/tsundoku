@@ -40,28 +40,32 @@ export function buildContainer(env: Env) {
 			}),
 		)
 		.registerFactory('lifecycle', (c) => new Lifecycle(c.get('logger')))
-		.registerFactory('database', (c) =>
-			BunSqlDatabase.create({
-				url: env.DATABASE_URL,
-				poolMax: env.DB_POOL_MAX,
-				idleTimeoutS: env.DB_IDLE_TIMEOUT_S,
-				connectTimeoutS: env.DB_CONNECT_TIMEOUT_S,
-				closeTimeoutS: env.DB_CLOSE_TIMEOUT_S,
-				slowQueryMs: env.DB_SLOW_QUERY_MS,
-				limits: {
-					statementTimeoutMs: env.DB_STATEMENT_TIMEOUT_MS,
-					lockTimeoutMs: env.DB_LOCK_TIMEOUT_MS,
-					idleInTransactionTimeoutMs: env.DB_IDLE_IN_TRANSACTION_TIMEOUT_MS,
-				},
-				logger: c.get('logger'),
-			}),
+		.registerFactory(
+			'database',
+			(c) =>
+				new BunSqlDatabase({
+					url: env.DATABASE_URL,
+					poolMax: env.DB_POOL_MAX,
+					idleTimeoutS: env.DB_IDLE_TIMEOUT_S,
+					connectTimeoutS: env.DB_CONNECT_TIMEOUT_S,
+					closeTimeoutS: env.DB_CLOSE_TIMEOUT_S,
+					slowQueryMs: env.DB_SLOW_QUERY_MS,
+					limits: {
+						statementTimeoutMs: env.DB_STATEMENT_TIMEOUT_MS,
+						lockTimeoutMs: env.DB_LOCK_TIMEOUT_MS,
+						idleInTransactionTimeoutMs: env.DB_IDLE_IN_TRANSACTION_TIMEOUT_MS,
+					},
+					logger: c.get('logger'),
+				}),
 		)
-		.registerFactory('valkey', (c) =>
-			Valkey.create({
-				url: env.VALKEY_URL,
-				connectTimeoutMs: env.VALKEY_CONNECT_TIMEOUT_MS,
-				logger: c.get('logger'),
-			}),
+		.registerFactory(
+			'valkey',
+			(c) =>
+				new Valkey({
+					url: env.VALKEY_URL,
+					connectTimeoutMs: env.VALKEY_CONNECT_TIMEOUT_MS,
+					logger: c.get('logger'),
+				}),
 		)
 		.registerFactory('runtimeMetrics', () => new RuntimeMetrics());
 }
