@@ -1,11 +1,23 @@
 import { Hono, type Context } from 'hono';
 import * as v from 'valibot';
-import { DeleteAccountBody, MeView, SettingsView, UpdateSettingsBody } from '@tsundoku/contracts';
+import {
+	DeleteAccountBody,
+	MeView,
+	NativeExchangeBody,
+	NativeFinishQuery,
+	NativeStartQuery,
+	SessionTokenView,
+	SettingsView,
+	UpdateSettingsBody,
+} from '@tsundoku/contracts';
 import { untilAborted } from '@tsundoku/lib/abort';
 import { ValidationFailed } from '@tsundoku/lib/errors';
 import type { AuthFailureBody, AuthModuleDeps } from '#src/modules/auth/auth.types.ts';
 import { deleteAccount } from '#src/modules/auth/use-cases/delete-account.ts';
+import { exchangeNativeCode } from '#src/modules/auth/use-cases/exchange-native-code.ts';
+import { finishGoogleSignIn } from '#src/modules/auth/use-cases/finish-google-sign-in.ts';
 import { getMe } from '#src/modules/auth/use-cases/get-me.ts';
+import { startGoogleSignIn } from '#src/modules/auth/use-cases/start-google-sign-in.ts';
 import { signOutEverywhere } from '#src/modules/auth/use-cases/sign-out-everywhere.ts';
 import { authProblem } from '#src/modules/auth/use-cases/translate-auth-error.ts';
 import { updateSettings } from '#src/modules/auth/use-cases/update-settings.ts';
@@ -41,6 +53,23 @@ async function readBody<S extends v.GenericSchema>(
 	return parsed.output;
 }
 
+/**
+ * Input to a native route, checked without echoing it: a failing field is named, never quoted,
+ * because the values here (challenge, verifier, code) must not come back in an error or a log.
+ */
+function readNative<S extends v.GenericSchema>(schema: S, input: unknown): v.InferOutput<S> {
+	const parsed = v.safeParse(schema, input);
+	if (parsed.success) return parsed.output;
+	throw new ValidationFailed('Invalid request.', {
+		details: {
+			issues: parsed.issues.map((issue) => ({
+				path: v.getDotPath(issue) ?? '',
+				message: 'invalid',
+			})),
+		},
+	});
+}
+
 /** A body that is JSON gives its `{ code, message }`; anything else gives nothing to read. */
 async function readFailure(response: Response): Promise<AuthFailureBody> {
 	if (!response.headers.get('content-type')?.includes('json')) return {};
@@ -60,6 +89,11 @@ async function readFailure(response: Response): Promise<AuthFailureBody> {
 export function authRouter(deps: AuthModuleDeps) {
 	const useCaseDeps = { database: deps.database, logger: deps.logger };
 	const apiDeps = { ...useCaseDeps, auth: deps.auth };
+	const nativeDeps = {
+		auth: deps.auth,
+		authCodes: deps.authCodes,
+		redirectUris: deps.redirectUris,
+	};
 	return new Hono<AppEnv>()
 		.get('/me', async (c) => {
 			const { user } = requireUser(c);
@@ -92,6 +126,45 @@ export function authRouter(deps: AuthModuleDeps) {
 				c.var.signal,
 			);
 			return result.ok ? noContent(c) : problemResponse(c, result.error);
+		})
+		.get('/auth/native/google/start', async (c) => {
+			const query = readNative(NativeStartQuery, c.req.query());
+			const result = await startGoogleSignIn(nativeDeps, { query }, c.var.signal);
+			if (!result.ok) return problemResponse(c, result.error);
+			// The state cookie must reach the browser or better-auth refuses the callback.
+			for (const cookie of result.value.cookies) c.header('set-cookie', cookie, { append: true });
+			c.header('cache-control', 'no-store');
+			return c.redirect(result.value.location, 302);
+		})
+		.get('/auth/native/google/finish', async (c) => {
+			const { flow } = readNative(NativeFinishQuery, c.req.query());
+			const result = await finishGoogleSignIn(
+				nativeDeps,
+				{ flow, headers: c.req.raw.headers },
+				c.var.signal,
+			);
+			if (!result.ok) return problemResponse(c, result.error);
+			for (const cookie of result.value.cookies) c.header('set-cookie', cookie, { append: true });
+			// The code is in the URL: keep it out of caches and Referer headers.
+			c.header('cache-control', 'no-store');
+			c.header('referrer-policy', 'no-referrer');
+			return c.redirect(result.value.location, 302);
+		})
+		.post('/auth/native/exchange', async (c) => {
+			const text = await c.req.text();
+			let json: unknown;
+			try {
+				json = JSON.parse(text);
+			} catch {
+				throw new ValidationFailed('The request body is not valid JSON.');
+			}
+			const body = readNative(NativeExchangeBody, json);
+			c.header('cache-control', 'no-store');
+			return respond(
+				c,
+				await exchangeNativeCode(nativeDeps, { body }, c.var.signal),
+				SessionTokenView,
+			);
 		})
 		.all('/auth/*', async (c) => {
 			const response = await untilAborted(deps.auth.handler(c.req.raw), c.var.signal);

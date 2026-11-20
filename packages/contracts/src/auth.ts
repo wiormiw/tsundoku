@@ -44,3 +44,33 @@ export type UpdateSettingsBody = v.InferOutput<typeof UpdateSettingsBody>;
 /** `DELETE /me`: the password proves it is the owner; absent for an account without one. */
 export const DeleteAccountBody = v.object({ password: v.optional(v.string()) });
 export type DeleteAccountBody = v.InferOutput<typeof DeleteAccountBody>;
+
+/** `GET /auth/native/google/start`: the native client's PKCE challenge and where to send it back. */
+export const NativeStartQuery = v.object({
+	// base64url(sha256(verifier)) is always 43 characters.
+	code_challenge: v.pipe(v.string(), v.regex(/^[A-Za-z0-9_-]{43}$/)),
+	code_challenge_method: v.literal('S256'),
+	redirect_uri: v.string(),
+	state: v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
+});
+export type NativeStartQuery = v.InferOutput<typeof NativeStartQuery>;
+
+/** `GET /auth/native/google/finish`: the flow that `start` opened. */
+export const NativeFinishQuery = v.object({ flow: v.pipe(v.string(), v.uuid()) });
+export type NativeFinishQuery = v.InferOutput<typeof NativeFinishQuery>;
+
+/** `POST /auth/native/exchange`: the one-time code and the verifier its challenge came from. */
+export const NativeExchangeBody = v.object({
+	code: v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
+	code_verifier: v.pipe(
+		v.string(),
+		v.minLength(43),
+		v.maxLength(128),
+		v.regex(/^[A-Za-z0-9\-._~]+$/),
+	),
+});
+export type NativeExchangeBody = v.InferOutput<typeof NativeExchangeBody>;
+
+/** The bearer token a native client sends as `Authorization: Bearer`, and who it is for. */
+export const SessionTokenView = v.object({ token: v.string(), user: UserView });
+export type SessionTokenView = v.InferOutput<typeof SessionTokenView>;
