@@ -11,6 +11,8 @@ const maybe = live ? describe : describe.skip;
 
 const owner = new SQL({ url: ownerDatabaseUrl, max: 2 });
 const emails: string[] = [];
+// Ids too: a deleted user's account_deleted row can no longer be found through its email.
+const ids: string[] = [];
 const password = 'correct horse 1';
 const shutdown = new AbortController();
 
@@ -40,9 +42,9 @@ const deps = { auth, database: db, logger: silentLogger() };
 
 afterEach(async () => {
 	const doomed = emails.splice(0);
+	const gone = ids.splice(0);
 	if (doomed.length === 0) return;
-	await owner`delete from audit where user_id in
-		(select id from "user" where email = any(${owner.array(doomed, 'text')}))`;
+	await owner`delete from audit where user_id = any(${owner.array(gone, 'uuid')})`;
 	await owner`delete from "user" where email = any(${owner.array(doomed, 'text')})`;
 });
 afterAll(async () => {
@@ -57,6 +59,7 @@ async function signedIn() {
 	await auth.api.signUpEmail({ body: { email, password, name: 'T' } });
 	await owner`update "user" set email_verified = true where email = ${email}`;
 	const id = (await owner`select id from "user" where email = ${email}`)[0]!.id as string;
+	ids.push(id);
 	const response = await auth.api.signInEmail({ body: { email, password }, asResponse: true });
 	const headers = new Headers({
 		authorization: `Bearer ${response.headers.get('set-auth-token')}`,

@@ -31,6 +31,14 @@ const maybe = live ? describe : describe.skip;
 const owner = new SQL({ url: ownerDatabaseUrl, max: 2 });
 const password = 'correct horse 1';
 const emails: string[] = [];
+const userIds: string[] = [];
+const secrets: string[] = [];
+// A leak may carry the signed value, its decoded form or only the part before the signature.
+const addSecret = (value: string) => {
+	for (const form of [value, decodeURIComponent(value), value.split('.')[0] ?? '']) {
+		if (form !== '') secrets.push(form);
+	}
+};
 const email = () => {
 	const value = `e2e-${Bun.randomUUIDv7()}@example.test`;
 	emails.push(value);
@@ -107,7 +115,8 @@ afterAll(async () => {
 	const doomed = emails.splice(0);
 	if (doomed.length > 0) {
 		await owner`delete from audit where user_id in
-			(select id from "user" where email = any(${owner.array(doomed, 'text')}))`;
+			(select id from "user" where email = any(${owner.array(doomed, 'text')}))
+			or user_id = any(${owner.array(userIds, 'uuid')})`;
 		await owner`delete from "user" where email = any(${owner.array(doomed, 'text')})`;
 	}
 	await started?.resources[Symbol.asyncDispose]();
@@ -116,8 +125,6 @@ afterAll(async () => {
 });
 
 maybe('auth, end to end through the real app', () => {
-	const secrets: string[] = [];
-
 	test('sign-up to deletion', async () => {
 		const address = email();
 
@@ -132,14 +139,16 @@ maybe('auth, end to end through the real app', () => {
 		const verifyUrl = new URL(link ?? '');
 		const verified = await request(verifyUrl.pathname + verifyUrl.search);
 		expect(verified.status).toBeLessThan(400);
-		secrets.push(verifyUrl.searchParams.get('token') ?? '');
+		addSecret(verifyUrl.searchParams.get('token') ?? '');
 
 		const signedIn = await signIn(address);
 		expect(signedIn.status).toBe(200);
 		const token = signedIn.headers.get('set-auth-token') ?? '';
 		expect(token).not.toBe('');
-		expect(((await signedIn.json()) as { token?: string }).token).toBeString();
-		secrets.push(token);
+		const raw = ((await signedIn.json()) as { token?: string }).token;
+		expect(raw).toBeString();
+		addSecret(raw ?? '');
+		addSecret(token);
 
 		const me = await request('/me', { headers: bearer(token) });
 		expect(me.status).toBe(200);
@@ -147,6 +156,7 @@ maybe('auth, end to end through the real app', () => {
 		expect(view.settings.timezone).toBe('Asia/Jakarta');
 		expect(view.user.email).toBe(address);
 		const id = view.user.id;
+		userIds.push(id);
 
 		const patched = await request('/me/settings', {
 			method: 'PATCH',
@@ -161,7 +171,8 @@ maybe('auth, end to end through the real app', () => {
 		// after it can. The grant goes into the container's real (Valkey) code store.
 		const verifier = `${Bun.randomUUIDv7()}${Bun.randomUUIDv7()}`.replaceAll('-', '');
 		const code = `code-${Bun.randomUUIDv7()}`;
-		secrets.push(verifier, code);
+		addSecret(verifier);
+		addSecret(code);
 		await container
 			.get('authCodes')
 			.putCode(
@@ -176,6 +187,7 @@ maybe('auth, end to end through the real app', () => {
 		expect(exchanged.status).toBe(200);
 		const grant = v.parse(SessionTokenView, await exchanged.json());
 		expect(grant.user.id).toBe(id);
+		addSecret(grant.token);
 		expect((await request('/me', { headers: bearer(grant.token) })).status).toBe(200);
 		// One try only.
 		expect(
@@ -189,7 +201,8 @@ maybe('auth, end to end through the real app', () => {
 		const again = await signIn(address);
 		expect(again.status).toBe(200);
 		const second = again.headers.get('set-auth-token') ?? '';
-		secrets.push(second);
+		addSecret(second);
+		addSecret(((await again.json()) as { token?: string }).token ?? '');
 		const deleted = await request('/me', {
 			method: 'DELETE',
 			headers: { ...bearer(second), 'content-type': 'application/json' },
@@ -212,6 +225,7 @@ maybe('auth, end to end through the real app', () => {
 		for (const address of [a, b]) expect((await signUp(address)).status).toBe(200);
 		const [idA, idB] = [await userId(a), await userId(b)];
 		expect(idA).toBeString();
+		for (const id of [idA, idB]) if (id) userIds.push(id);
 		expect(idB).toBeString();
 
 		const database = container.get('database');
