@@ -107,9 +107,15 @@ const repositoryImports = (file: string, src: string) =>
  * a request (`c.req.json(`, `req.text(`) is not building a response.
  */
 const rawResponse = (src: string) => {
-	const code = strip(src).replaceAll(/\breq\.(?:json|text|body)\(/g, 'req.read(');
-	return /\b\w+\.(?:json|text|html|body|newResponse)\(|new Response\(/.test(code);
+	const code = strip(src).replaceAll(
+		/\b(?:req|request|response|res)\.(?:json|text|body|arrayBuffer)\(/g,
+		'read(',
+	);
+	return /(?:\)|\w)\??\.(?:json|text|html|body|newResponse)\(|new Response\(/.test(code);
 };
+
+/** Code that starts the process (`Bun.serve`, spaced or generic) or installs its signal handlers. */
+const mainOnly = (src: string) => /\bBun\s*\.\s*serve\b|\bhandleSignals\b/.test(strip(src));
 
 /**
  * Declarations that belong in a types file: `export interface`, `export type X =`, `export declare`.
@@ -295,7 +301,7 @@ describe('structure', () => {
 		// lifecycle.ts defines handleSignals; main.ts is the one place that calls it.
 		for (const f of everywhere()) {
 			if (f === 'apps/api/src/main.ts' || f === 'packages/lib/src/lifecycle.ts') continue;
-			if (/Bun\.serve\(|handleSignals\(/.test(strip(await read(f)))) starting.push(f);
+			if (mainOnly(await read(f))) starting.push(f);
 		}
 		expect(starting).toEqual([]);
 	});
@@ -463,12 +469,25 @@ describe('structure', () => {
 		expect(rawResponse('return c.text("x");')).toBe(true);
 		expect(rawResponse('return c.html("x");')).toBe(true);
 		expect(rawResponse('return ctx.newResponse(null, 204);')).toBe(true);
-		expect(rawResponse('return res.json();')).toBe(true);
+		expect(rawResponse('return ctx.json({});')).toBe(true);
+		expect(rawResponse('return c.status(201).json({});')).toBe(true);
+		expect(rawResponse('return foo().json({});')).toBe(true);
+		expect(rawResponse('return c?.json({});')).toBe(true);
+		expect(rawResponse('const b = await request.json();')).toBe(false);
+		expect(rawResponse('const b = await response.json();')).toBe(false);
+		expect(rawResponse('const t = await res.text();')).toBe(false);
 		expect(rawResponse('const b = await c.req.json();')).toBe(false);
 		expect(rawResponse('const b = await req.json();')).toBe(false);
 		expect(rawResponse('const b = await c.req.text();')).toBe(false);
 		expect(rawResponse('return reply(c, HealthView, { status: "ok" });')).toBe(false);
 		expect(rawResponse('// c.json({}) is not allowed\nconst s = "new Response(";')).toBe(false);
+	});
+
+	test('the main-only rule catches spaced and generic Bun.serve calls', () => {
+		expect(mainOnly('Bun . serve({})')).toBe(true);
+		expect(mainOnly('const s = Bun.serve<Ws>({});')).toBe(true);
+		expect(mainOnly('handleSignals(x)')).toBe(true);
+		expect(mainOnly('const x = 1;')).toBe(false);
 	});
 
 	test('no raw responses under modules/', async () => {
