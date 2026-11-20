@@ -255,3 +255,9 @@ tests that need several connections commit uniquely named rows and delete exactl
     whether better-auth removes sessions/accounts itself before the user row is observed-not-pinned
     (only the end state is asserted), so rely on the FK cascade only for `user_settings` and any
     table we add.
+34. **Closed sign-up must be set twice on Google.** better-auth's callback computes
+    `disableSignUp: provider.disableImplicitSignUp && !requestSignUp || provider.options?.disableSignUp`
+    (`dist/api/routes/callback.mjs:142`), so a client sending `requestSignUp: true` to `signInSocial`
+    creates a user despite `disableImplicitSignUp`. Set `disableSignUp` on the provider as well.
+35. **`databaseHooks.user.create.after` runs after the user row is written.** A throwing hook fails
+    the request but leaves the user, so `user_settings` can be missing: reads create it lazily.

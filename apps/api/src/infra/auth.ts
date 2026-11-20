@@ -38,7 +38,8 @@ export function createAuth(options: AuthOptions) {
 	const { database, env, mailer, shutdown } = options;
 	const log = options.logger.child({ component: 'auth' });
 
-	// A hook that fails must fail the operation, or a user could exist without settings. Only the
+	// A failed hook fails the operation, but `user.create.after` runs once the user row is written,
+	// so the user can be left without a settings row: settings reads create it lazily. Only the
 	// user id is logged: never the email or a token.
 	async function asHook(
 		hook: string,
@@ -98,8 +99,10 @@ export function createAuth(options: AuthOptions) {
 						google: {
 							clientId: env.GOOGLE_CLIENT_ID,
 							clientSecret: env.GOOGLE_CLIENT_SECRET,
-							// Closed sign-up must hold for Google too, or it is a way in.
+							// Closed sign-up must hold for Google too, or it is a way in. Both are needed:
+							// a client's `requestSignUp: true` overrides disableImplicitSignUp alone.
 							disableImplicitSignUp: !env.SIGNUP_ENABLED,
+							disableSignUp: !env.SIGNUP_ENABLED,
 						},
 					}
 				: {},
