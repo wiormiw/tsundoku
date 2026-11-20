@@ -1,14 +1,13 @@
-import { SQL } from 'bun';
 import { afterAll, afterEach, describe, expect, test } from 'bun:test';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { bearer } from 'better-auth/plugins/bearer';
-import { BunSqlDatabase, schema } from '@tsundoku/db';
-import { silentLogger } from '@tsundoku/lib/log';
+import { schema, type BunSqlDatabase } from '@tsundoku/db';
+import { testUsers } from '../support/auth.ts';
 import {
-	appDatabaseUrl,
 	isMigrated,
 	isPostgresReachable,
+	openDatabase,
 	ownerDatabaseUrl,
 } from '../support/infra.ts';
 
@@ -16,26 +15,13 @@ import {
 const live = (await isPostgresReachable()) && (await isMigrated(ownerDatabaseUrl));
 const maybe = live ? describe : describe.skip;
 
-const owner = new SQL({ url: ownerDatabaseUrl, max: 2 });
+const users = testUsers('trap');
+const { owner } = users;
 const databases: BunSqlDatabase[] = [];
-const emails: string[] = [];
-
-const email = () => {
-	const value = `trap-${Bun.randomUUIDv7()}@example.test`;
-	emails.push(value);
-	return value;
-};
+const email = () => users.email();
 
 const database = () => {
-	const db = new BunSqlDatabase({
-		url: appDatabaseUrl,
-		poolMax: 4,
-		idleTimeoutS: 5,
-		connectTimeoutS: 2,
-		closeTimeoutS: 2,
-		slowQueryMs: 10_000,
-		logger: silentLogger(),
-	});
+	const db = openDatabase();
 	databases.push(db);
 	return db;
 };
@@ -58,14 +44,10 @@ const baseOptions = () => ({
 	advanced: { database: { generateId: () => Bun.randomUUIDv7() } },
 });
 
-afterEach(async () => {
-	const doomed = emails.splice(0);
-	if (doomed.length === 0) return;
-	await owner`delete from "user" where email = any(${owner.array(doomed, 'text')})`;
-});
+afterEach(() => users.cleanup());
 afterAll(async () => {
 	await Promise.all(databases.map((db) => db[Symbol.asyncDispose]()));
-	await owner.close();
+	await users.close();
 });
 
 const rowFor = async (address: string) => {

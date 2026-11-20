@@ -1,16 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { updateSettings } from '#src/modules/auth/use-cases/update-settings.ts';
 import { getMe } from '#src/modules/auth/use-cases/get-me.ts';
-import { inRollback, insertUser, live } from './support.ts';
+import { inRollback, insertUser, live, viewOf } from './support.ts';
 
 const maybe = live ? describe : describe.skip;
 
-const viewOf = (id: string) => ({
-	id,
-	email: `${id}@example.test`,
-	name: 'T',
-	emailVerified: true,
-});
 const signal = () => AbortSignal.timeout(5000);
 
 maybe('updateSettings', () => {

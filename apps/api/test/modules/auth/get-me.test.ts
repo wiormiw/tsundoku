@@ -3,16 +3,9 @@ import { asUser, userSettings } from '@tsundoku/db';
 import { ok } from '@tsundoku/lib/result';
 import { eq } from 'drizzle-orm';
 import { getMe } from '#src/modules/auth/use-cases/get-me.ts';
-import { inRollback, insertUser, live } from './support.ts';
+import { inRollback, insertUser, live, viewOf } from './support.ts';
 
 const maybe = live ? describe : describe.skip;
-
-const viewOf = (id: string) => ({
-	id,
-	email: `${id}@example.test`,
-	name: 'T',
-	emailVerified: true,
-});
 
 maybe('getMe', () => {
 	test('a user without a settings row gets the defaults, and the row then exists', async () => {

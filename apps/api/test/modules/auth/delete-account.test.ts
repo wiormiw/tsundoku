@@ -1,68 +1,32 @@
-import { SQL } from 'bun';
 import { afterAll, afterEach, describe, expect, test } from 'bun:test';
-import { BunSqlDatabase } from '@tsundoku/db';
 import { silentLogger } from '@tsundoku/lib/log';
-import { createAuth } from '#src/infra/auth.ts';
 import { deleteAccount } from '#src/modules/auth/use-cases/delete-account.ts';
-import { appDatabaseUrl, ownerDatabaseUrl } from '../../support/infra.ts';
+import { testAuth, testUsers } from '../../support/auth.ts';
+import { openDatabase } from '../../support/infra.ts';
 import { live } from './support.ts';
-
-import { unlimited } from '../../support/rate-limit.ts';
 
 const maybe = live ? describe : describe.skip;
 
-const owner = new SQL({ url: ownerDatabaseUrl, max: 2 });
-const emails: string[] = [];
-// Ids too: a deleted user's account_deleted row can no longer be found through its email.
-const ids: string[] = [];
+const users = testUsers('del');
+const { owner } = users;
 const password = 'correct horse 1';
-const shutdown = new AbortController();
-
-const db = new BunSqlDatabase({
-	url: appDatabaseUrl,
-	poolMax: 4,
-	idleTimeoutS: 5,
-	connectTimeoutS: 2,
-	closeTimeoutS: 2,
-	slowQueryMs: 10_000,
-	logger: silentLogger(),
-});
-const auth = createAuth({
-	database: db,
-	env: {
-		AUTH_SECRET: 'x'.repeat(32),
-		AUTH_BASE_URL: 'http://127.0.0.1:4600',
-		SIGNUP_ENABLED: true,
-		GOOGLE_CLIENT_ID: undefined,
-		GOOGLE_CLIENT_SECRET: undefined,
-	},
-	mailer: { async send() {} },
-	rateLimit: unlimited,
-	logger: silentLogger(),
-	shutdown: shutdown.signal,
-});
+const db = openDatabase();
+const { auth } = testAuth({ database: db });
 const deps = { auth, database: db, logger: silentLogger() };
 
-afterEach(async () => {
-	const doomed = emails.splice(0);
-	const gone = ids.splice(0);
-	if (doomed.length === 0) return;
-	await owner`delete from audit where user_id = any(${owner.array(gone, 'uuid')})`;
-	await owner`delete from "user" where email = any(${owner.array(doomed, 'text')})`;
-});
+afterEach(() => users.cleanup());
 afterAll(async () => {
 	await db[Symbol.asyncDispose]();
-	await owner.close();
+	await users.close();
 });
 
 /** A verified password account, signed in: its id and a bearer header. */
 async function signedIn() {
-	const email = `del-${Bun.randomUUIDv7()}@example.test`;
-	emails.push(email);
+	const email = users.email();
 	await auth.api.signUpEmail({ body: { email, password, name: 'T' } });
 	await owner`update "user" set email_verified = true where email = ${email}`;
-	const id = (await owner`select id from "user" where email = ${email}`)[0]!.id as string;
-	ids.push(id);
+	// Looked up (and so tracked) now: once deleted, its audit row can't be found by email.
+	const id = (await users.idOf(email)) as string;
 	const response = await auth.api.signInEmail({ body: { email, password }, asResponse: true });
 	const headers = new Headers({
 		authorization: `Bearer ${response.headers.get('set-auth-token')}`,

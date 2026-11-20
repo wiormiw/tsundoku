@@ -1,93 +1,44 @@
-import { SQL } from 'bun';
 import { afterAll, afterEach, describe, expect, test } from 'bun:test';
-import { asUser, audit, BunSqlDatabase, userSettings } from '@tsundoku/db';
+import { asUser, audit, userSettings, type BunSqlDatabase } from '@tsundoku/db';
 import { silentLogger } from '@tsundoku/lib/log';
 import { ok } from '@tsundoku/lib/result';
 import { captureLogger } from '@tsundoku/lib/testing';
-import { createAuth } from '#src/infra/auth.ts';
-import type { MailMessage } from '#src/infra/types.ts';
+import { CLIENT_ADDRESS_HEADER } from '#src/shared/http/client-address.ts';
+import { authEnv, testAuth, testUsers } from '../support/auth.ts';
 import {
-	appDatabaseUrl,
 	isMigrated,
 	isPostgresReachable,
+	openDatabase,
 	ownerDatabaseUrl,
 } from '../support/infra.ts';
-
-import { CLIENT_ADDRESS_HEADER } from '#src/shared/http/client-address.ts';
-import { unlimited } from '../support/rate-limit.ts';
 
 const live = (await isPostgresReachable()) && (await isMigrated(ownerDatabaseUrl));
 const maybe = live ? describe : describe.skip;
 
-const owner = new SQL({ url: ownerDatabaseUrl, max: 2 });
+const users = testUsers('auth');
+const { owner } = users;
+const email = () => users.email();
+// Asked of users that exist; after a deletion it is undefined, which the test checks.
+const userId = async (address: string) => (await users.idOf(address)) as string;
 const databases: BunSqlDatabase[] = [];
-const emails: string[] = [];
 const shutdown = new AbortController();
 
-const email = () => {
-	const value = `auth-${Bun.randomUUIDv7()}@example.test`;
-	emails.push(value);
-	return value;
-};
-
 const database = () => {
-	const db = new BunSqlDatabase({
-		url: appDatabaseUrl,
-		poolMax: 4,
-		idleTimeoutS: 5,
-		connectTimeoutS: 2,
-		closeTimeoutS: 2,
-		slowQueryMs: 10_000,
-		logger: silentLogger(),
-	});
+	const db = openDatabase();
 	databases.push(db);
 	return db;
 };
 
-type Env = Parameters<typeof createAuth>[0]['env'];
-
-const env = (overrides: Partial<Env> = {}): Env => ({
-	AUTH_SECRET: 'x'.repeat(32),
-	AUTH_BASE_URL: 'http://127.0.0.1:4600',
-	SIGNUP_ENABLED: true,
-	GOOGLE_CLIENT_ID: undefined,
-	GOOGLE_CLIENT_SECRET: undefined,
-	...overrides,
-});
-
-function build(overrides: Partial<Env> = {}, logger = silentLogger()) {
+function build(env: Parameters<typeof authEnv>[0] = {}, logger = silentLogger()) {
 	const db = database();
-	const mail: MailMessage[] = [];
-	const auth = createAuth({
-		database: db,
-		env: env(overrides),
-		mailer: {
-			async send(message) {
-				mail.push(message);
-			},
-		},
-		rateLimit: unlimited,
-		logger,
-		shutdown: shutdown.signal,
-	});
-	return { auth, db, mail };
+	return { db, ...testAuth({ database: db, env, logger, shutdown: shutdown.signal }) };
 }
 
-afterEach(async () => {
-	const doomed = emails.splice(0);
-	if (doomed.length === 0) return;
-	// Audit rows have no FK, so they go by user id before the user row does.
-	await owner`delete from audit where user_id in
-		(select id from "user" where email = any(${owner.array(doomed, 'text')}))`;
-	await owner`delete from "user" where email = any(${owner.array(doomed, 'text')})`;
-});
+afterEach(() => users.cleanup());
 afterAll(async () => {
 	await Promise.all(databases.map((db) => db[Symbol.asyncDispose]()));
-	await owner.close();
+	await users.close();
 });
-
-const userId = async (address: string) =>
-	(await owner`select id from "user" where email = ${address}`)[0]?.id as string;
 
 const password = 'correct horse 1';
 
@@ -211,15 +162,7 @@ maybe('createAuth', () => {
 		const { logger, lines } = captureLogger();
 		const aborted = new AbortController();
 		aborted.abort(new Error('shutting down: test'));
-		const db = database();
-		const auth = createAuth({
-			database: db,
-			env: env(),
-			mailer: { async send() {} },
-			rateLimit: unlimited,
-			logger,
-			shutdown: aborted.signal,
-		});
+		const { auth } = testAuth({ database: database(), logger, shutdown: aborted.signal });
 		const address = email();
 		await expect(
 			auth.api.signUpEmail({ body: { email: address, password, name: 'T' } }),
