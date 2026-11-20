@@ -6,6 +6,7 @@ import { Telemetry } from '@tsundoku/lib/telemetry';
 import { systemClock, type Clock } from '@tsundoku/lib/time';
 import type { Env } from '#src/bootstrap/config.ts';
 import { createAuth } from '#src/infra/auth.ts';
+import { createAuthCodeStore } from '#src/infra/auth-codes.ts';
 import { createLogMailer } from '#src/infra/mailer.ts';
 import { RuntimeMetrics } from '#src/infra/runtime-metrics.ts';
 import { Valkey } from '#src/infra/valkey.ts';
@@ -70,6 +71,8 @@ export function buildContainer(env: Env) {
 						logger: c.get('logger'),
 					}),
 			)
+			// Not a Resource: it borrows Valkey's command connection.
+			.registerFactory('authCodes', (c) => createAuthCodeStore(c.get('valkey')))
 			// One transport today, so the setting is validated but not branched on; B9 adds `resend`.
 			.registerFactory('mailer', (c) => createLogMailer(c.get('logger')))
 			// Not a Resource: it holds no connection of its own (it borrows the database's pool).
