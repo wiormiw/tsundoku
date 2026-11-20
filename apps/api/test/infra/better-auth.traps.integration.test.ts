@@ -116,7 +116,11 @@ maybe('better-auth on Bun', () => {
 		expect(signedIn.user.email).toBe(address);
 		await expect(
 			auth.api.signInEmail({ body: { email: address, password: 'wrong password 1' } }),
-		).rejects.toMatchObject({ status: 'UNAUTHORIZED' });
+		).rejects.toMatchObject({
+			status: 'UNAUTHORIZED',
+			statusCode: 401,
+			body: { code: 'INVALID_EMAIL_OR_PASSWORD' },
+		});
 	});
 
 	test('(c) bearer: set-auth-token header and body token authenticate getSession', async () => {
@@ -136,7 +140,9 @@ maybe('better-auth on Bun', () => {
 		const header = response.headers.get('set-auth-token');
 		const body = (await response.json()) as { token?: string };
 		expect(header).toBeString();
-		expect(body.token).toBeString();
+		// The header carries the signed token (`<token>.<signature>`); the body the raw session token.
+		expect(header).toStartWith(`${body.token}.`);
+		expect(response.headers.get('set-cookie')).toContain('better-auth.session_token=');
 		const found = await auth.api.getSession({
 			headers: new Headers({ authorization: `Bearer ${header}` }),
 		});
@@ -182,7 +188,13 @@ maybe('better-auth on Bun', () => {
 		expect(sent).toHaveLength(1);
 		expect(sent[0]?.url).toContain('/auth/verify-email?token=');
 		const verified = await auth.handler(new Request(sent[0]!.url));
-		expect([200, 302]).toContain(verified.status);
+		expect(verified.status).toBe(302);
+		expect(verified.headers.get('location')).toBe('/');
+		expect(verified.headers.get('set-cookie')).toBeNull();
+		expect(
+			await owner`select 1 from session s join "user" u on u.id = s.user_id
+			where u.email = ${address}`,
+		).toHaveLength(0);
 		expect((await rowFor(address))?.email_verified).toBe(true);
 		const ok = await auth.api.signInEmail({
 			body: { email: address, password: 'correct horse 1' },
@@ -219,8 +231,23 @@ maybe('better-auth on Bun', () => {
 		const url = new URL(body.url);
 		expect(url.host).toBe('accounts.google.com');
 		expect(url.searchParams.get('code_challenge')).toBeString();
+		expect(url.searchParams.get('code_challenge_method')).toBe('S256');
 		expect(url.searchParams.get('state')).toBeString();
-		expect(response.headers.get('set-cookie')).toContain('state');
+		expect(url.searchParams.get('redirect_uri')).toBe('http://127.0.0.1:4600/auth/callback/google');
+		expect(body.redirect).toBe(false);
+		const cookie = response.headers.get('set-cookie') ?? '';
+		expect(cookie).toStartWith('better-auth.state=');
+		for (const part of ['Max-Age=300', 'Path=/', 'HttpOnly', 'SameSite=Lax'])
+			expect(cookie).toContain(part);
+	});
+
+	test('(a2) without generateId a uuid column refuses the id: 422 FAILED_TO_CREATE_USER', async () => {
+		const { advanced: _ignored, ...options } = baseOptions();
+		const auth = betterAuth({ ...options, emailAndPassword: { enabled: true } });
+		const error = await auth.api
+			.signUpEmail({ body: { email: email(), password: 'correct horse 1', name: 'T' } })
+			.catch((e: unknown) => e as { statusCode: number; body: { code: string } });
+		expect(error).toMatchObject({ statusCode: 422, body: { code: 'FAILED_TO_CREATE_USER' } });
 	});
 
 	test('(g) socialProviders.google.disableImplicitSignUp is in the types', () => {
@@ -233,7 +260,29 @@ maybe('better-auth on Bun', () => {
 		expect(betterAuth(options).options.socialProviders?.google?.disableImplicitSignUp).toBe(true);
 	});
 
-	test('(h) deleteUser calls beforeDelete once and cascades session, account, user_settings', async () => {
+	test('(h0) deleting the user row cascades session, account and user_settings by FK', async () => {
+		const auth = betterAuth({ ...baseOptions(), emailAndPassword: { enabled: true } });
+		const address = email();
+		await auth.api.signUpEmail({
+			body: { email: address, password: 'correct horse 1', name: 'T' },
+		});
+		await auth.api.signInEmail({ body: { email: address, password: 'correct horse 1' } });
+		const id = (await rowFor(address))!.id as string;
+		await owner`insert into user_settings (user_id) values (${id})`;
+		const count = async (table: string) =>
+			Number(
+				(await owner`select count(*)::int as n from ${owner(table)} where user_id = ${id}`)[0]?.n,
+			);
+		expect(await count('session')).toBe(2); // sign-up opens one when verification is off
+		expect(await count('account')).toBe(1);
+		expect(await count('user_settings')).toBe(1);
+		await owner`delete from "user" where id = ${id}`;
+		expect(await count('session')).toBe(0);
+		expect(await count('account')).toBe(0);
+		expect(await count('user_settings')).toBe(0);
+	});
+
+	test('(h) deleteUser calls beforeDelete once and leaves no session, account, user_settings rows', async () => {
 		let before = 0;
 		const auth = betterAuth({
 			...baseOptions(),

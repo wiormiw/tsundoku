@@ -217,7 +217,7 @@ tests that need several connections commit uniquely named rows and delete exactl
     goes through `propagation.inject`, so an invalid span (telemetry off) yields no header, not an
     all-zero one. `isAbortError` and `isTimeout` (`@tsundoku/lib/abort`) accept a `DOMException` or
     a plain `Error` with that name: libraries throw the plain kind.
-25. **better-auth 1.7.18 (`apps/api/test/infra/better-auth.traps.integration.test.ts` pins all of this).**
+25. **better-auth 1.7.18 (`apps/api/test/infra/better-auth.traps.integration.test.ts` pins these; the exceptions are labelled "not pinned").**
     The adapter is `drizzleAdapter(db, { provider: 'pg', schema: { user, session, account, verification } })`
     with the four tables by key: no `usePlural` or field mapping is needed for the snake_case
     columns. Imports are `better-auth/adapters/drizzle` and `better-auth/plugins/bearer`.
@@ -231,7 +231,9 @@ tests that need several connections commit uniquely named rows and delete exactl
     (400, `disableSignUp`), `EMAIL_NOT_VERIFIED` (403), `INVALID_EMAIL_OR_PASSWORD` (401),
     `FAILED_TO_CREATE_USER` (422).
 29. **Bearer.** `signInEmail({ asResponse: true })` carries a `set-auth-token` header and a `token`
-    in the JSON body (`{ redirect, token, user }`), plus `set-cookie`; `getSession` accepts
+    in the JSON body (`{ redirect, token, user }`), plus a `better-auth.session_token` `set-cookie`. The
+    header value is the signed token `<token>.<signature>`, the body's is the raw session token (the
+    header is what `Authorization: Bearer` takes); `getSession` accepts
     `Authorization: Bearer <token>`. `revokeSessions` kills every session of the user, so all their
     tokens then give `null`.
 30. **Verification mail.** `sendVerificationEmail({ url, token })` is not awaited by sign-up (poll
@@ -246,6 +248,9 @@ tests that need several connections commit uniquely named rows and delete exactl
     with `S256`, `state`, `redirect_uri` `<baseURL>/auth/callback/google`) and `set-cookie:
     better-auth.state=...; Max-Age=300; HttpOnly; SameSite=Lax`. `disableImplicitSignUp` is in the
     Google provider's types.
-33. **`deleteUser`** (`user.deleteUser.enabled`) needs the session and, without a verification
-    flow, `body.password`; `beforeDelete` runs once and the `ON DELETE CASCADE` removes `session`,
-    `account` and `user_settings`.
+33. **Deleting a user.** Deleting the `user` row directly (as the owner) cascades `session`,
+    `account` and `user_settings` by FK: that is pinned. `api.deleteUser` (`user.deleteUser.enabled`)
+    needs the session and `body.password`, calls `beforeDelete` once, and leaves none of those rows;
+    whether better-auth removes sessions/accounts itself before the user row is observed-not-pinned
+    (only the end state is asserted), so rely on the FK cascade only for `user_settings` and any
+    table we add.
