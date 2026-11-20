@@ -1,11 +1,14 @@
 import { Lifecycle } from '@tsundoku/lib/lifecycle';
 import { captureLogger } from '@tsundoku/lib/testing';
 import { createApp } from '#src/bootstrap/app.ts';
+import type { Authenticate } from '#src/shared/http/types.ts';
 import type { AppDeps } from '#src/bootstrap/types.ts';
 import { createHealthModule } from '#src/modules/health/health.module.ts';
 import type { ReadinessChecks } from '#src/modules/health/health.types.ts';
 
-type TestAppDeps = Omit<AppDeps, 'modules'> & { checks: ReadinessChecks };
+type TestAppDeps = Omit<AppDeps, 'modules' | 'authenticate'> & { authenticate: Authenticate } & {
+	checks: ReadinessChecks;
+};
 
 /** An app over a capturing logger, with healthy dependencies unless a test says otherwise. */
 export function testApp(overrides: Partial<TestAppDeps> = {}) {
@@ -18,6 +21,7 @@ export function testApp(overrides: Partial<TestAppDeps> = {}) {
 		checks: async () => ({ database: { ok: true }, valkey: { ok: true } }),
 		budgetMs: 5000,
 		debugRoutes: true,
+		authenticate: async () => undefined,
 		...overrides,
 	};
 	const app = createApp({
@@ -31,6 +35,7 @@ export function testApp(overrides: Partial<TestAppDeps> = {}) {
 				budgetMs: deps.budgetMs,
 			}),
 		],
+		authenticate: deps.authenticate,
 		budgetMs: deps.budgetMs,
 		debugRoutes: deps.debugRoutes,
 	});
