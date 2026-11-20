@@ -25,10 +25,12 @@ off or out of quota: you write the curriculum yourself. Prompts will not be logg
 
 ## Status
 
-Slice 1, the backend skeleton, is all that exists: the HTTP shell (`/healthz`, `/readyz`),
-config and graceful shutdown, Postgres and Valkey connections, and logs, metrics and traces into
-a local Grafana stack. The features above arrive in later slices; this README grows with them. The
-desktop and Android app sections will be added when those apps exist.
+Two backend slices exist. The skeleton: the HTTP shell (`/healthz`, `/readyz`), config and
+graceful shutdown, Postgres and Valkey connections, and logs, metrics and traces into a local
+Grafana stack. Accounts: email and password or Google sign-in, bearer sessions for the apps,
+`/me` with your settings, sign out everywhere, account deletion, and row-level security on every
+table that holds your data. Goals, the daily plan and the rest arrive in later slices; this README
+grows with them. The desktop and Android app sections will be added when those apps exist.
 
 ## Run the backend locally
 
@@ -36,10 +38,16 @@ You need [Bun](https://bun.sh) 1.4 and Docker.
 
 ```
 docker compose -f deploy/compose.yaml up -d --wait
-cp .env.example .env
+cp .env.example .env          # then set AUTH_SECRET: openssl rand -base64 32
 bun install
+bun run db:migrate
 bun run dev
 ```
+
+`db:migrate` applies the migrations as the database owner (`DATABASE_MIGRATION_URL`) and makes
+sure the API's own login (`DATABASE_URL`, `tsundoku_api`) exists. The API never connects as the
+owner: its role cannot bypass row-level security. It refuses to run if `DATABASE_URL` names a
+superuser.
 
 - API: http://127.0.0.1:4600 (`/healthz` answers when the process is up, `/readyz` when Postgres
   and Valkey answer too).
@@ -48,6 +56,35 @@ bun run dev
 
 Every port is bound to loopback only. Postgres is on 4632, Valkey on 4679, Prometheus on 4690,
 Loki on 4610, Tempo on 4620 and the collector on 4617 (OTLP/gRPC) and 4618 (OTLP/HTTP).
+
+### Accounts
+
+Sign-up is closed by default (`SIGNUP_ENABLED=false`): Tsundoku is a one-person app for now. To
+create your account, set `SIGNUP_ENABLED=true`, sign up, then set it back. Email verification is
+on; until a mail provider arrives (`MAIL_TRANSPORT=log`, refused in production) the verification
+link is written to the API's log.
+
+```
+curl -s localhost:4600/auth/sign-up/email -H 'content-type: application/json' \
+  -d '{"email":"you@example.com","password":"a long passphrase","name":"You"}'
+# open the link from the log, then:
+curl -si localhost:4600/auth/sign-in/email -H 'content-type: application/json' \
+  -d '{"email":"you@example.com","password":"a long passphrase"}' | grep -i set-auth-token
+curl -s localhost:4600/me -H "authorization: Bearer <that token>"
+```
+
+The apps use bearer tokens, never cookies. Google sign-in is optional (`GOOGLE_CLIENT_ID`,
+`GOOGLE_CLIENT_SECRET`, with `<AUTH_BASE_URL>/auth/callback/google` as the redirect URI in the
+Google console). The apps sign in through the system browser, following RFC 8252:
+
+1. The app opens `/auth/native/google/start` with a PKCE challenge, its redirect URI (one of
+   `NATIVE_REDIRECT_URIS`) and a state.
+2. The browser goes to Google and comes back to the API.
+3. The API sends the browser to the app's redirect URI with a one-time code. The code lives
+   60 seconds and works once.
+4. The app posts the code and its PKCE verifier to `/auth/native/exchange` and gets its token.
+
+Sign-in and sign-up are limited to 5 a minute per client address, counted in Valkey.
 
 ### Telemetry protocol
 
