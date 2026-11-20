@@ -233,8 +233,9 @@ tests that need several connections commit uniquely named rows and delete exactl
 29. **Bearer.** `signInEmail({ asResponse: true })` carries a `set-auth-token` header and a `token`
     in the JSON body (`{ redirect, token, user }`), plus a `better-auth.session_token` `set-cookie`. The
     header value is the signed token `<token>.<signature>`, the body's is the raw session token (the
-    header is what `Authorization: Bearer` takes); `getSession` accepts
-    `Authorization: Bearer <token>`. `revokeSessions` kills every session of the user, so all their
+    header is what the server hands out for bearer use). `getSession` accepts BOTH
+    `Authorization: Bearer <signed set-auth-token value>` and `Bearer <raw body token>` (both return
+    the session; pinned). Give native clients the signed header value. `revokeSessions` kills every session of the user, so all their
     tokens then give `null`.
 30. **Verification mail.** `sendVerificationEmail({ url, token })` is not awaited by sign-up (poll
     briefly in a test). The url is `<baseURL>/auth/verify-email?token=<jwt>&callbackURL=%2F`;

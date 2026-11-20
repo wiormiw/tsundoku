@@ -123,7 +123,7 @@ maybe('better-auth on Bun', () => {
 		});
 	});
 
-	test('(c) bearer: set-auth-token header and body token authenticate getSession', async () => {
+	test('(c) bearer: both the signed header value and the raw body token authenticate getSession', async () => {
 		const auth = betterAuth({
 			...baseOptions(),
 			emailAndPassword: { enabled: true },
@@ -147,6 +147,11 @@ maybe('better-auth on Bun', () => {
 			headers: new Headers({ authorization: `Bearer ${header}` }),
 		});
 		expect(found?.user.email).toBe(address);
+		const raw = await auth.api.getSession({
+			headers: new Headers({ authorization: `Bearer ${body.token}` }),
+		});
+		// The raw token is accepted too: the bearer plugin signs an unsigned value itself.
+		expect(raw?.user.email).toBe(address);
 	});
 
 	test('(d) disableSignUp rejects signUpEmail with 400 and a stable code', async () => {
