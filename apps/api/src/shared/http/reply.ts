@@ -43,7 +43,10 @@ export function noContent<E extends AppEnv>(c: Context<E>): Response {
  * one because a Headers object folds repeats into a single value otherwise.
  */
 export function passThrough<E extends AppEnv>(c: Context<E>, response: Response): Response {
-	const out = c.newResponse(response.body, response.status as ContentfulStatusCode);
+	const isBodyLess = response.status === 204 || response.status === 205 || response.status === 304;
+	const out = isBodyLess
+		? c.newResponse(null, response.status)
+		: c.newResponse(response.body, response.status as ContentfulStatusCode);
 	for (const [name, value] of response.headers) {
 		if (name !== 'set-cookie') out.headers.set(name, value);
 	}

@@ -37,4 +37,29 @@ describe('passThrough', () => {
 		expect(res.headers.get('x-request-id')).toBeTruthy();
 		expect(res.headers.get('x-content-type-options')).toBe('nosniff');
 	});
+
+	test.each([204, 205, 304])('a %i goes out without a body', async (status) => {
+		const { app } = testApp();
+		app.get('/empty', (c) => passThrough(c, new Response(null, { status })));
+		const res = await app.request('/empty');
+		expect(res.status).toBe(status);
+		expect(await res.text()).toBe('');
+		expect(res.headers.get('x-request-id')).toBeTruthy();
+	});
+
+	test('a redirect keeps its location and cookies', async () => {
+		const { app } = testApp();
+		const redirect = new Response(null, {
+			status: 302,
+			headers: [
+				['location', '/next'],
+				['set-cookie', 'a=1'],
+			],
+		});
+		app.get('/moved', (c) => passThrough(c, redirect));
+		const res = await app.request('/moved');
+		expect(res.status).toBe(302);
+		expect(res.headers.get('location')).toBe('/next');
+		expect(res.headers.getSetCookie()).toEqual(['a=1']);
+	});
 });

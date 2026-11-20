@@ -9,7 +9,7 @@ export const AUDIT_ACTIONS = [
 ] as const;
 
 // No foreign key to user: the account_deleted row has to outlive the user it records.
-export const audit = pgTable(
+export const audit = pgTable.withRLS(
 	'audit',
 	{
 		id: uuid('id').primaryKey(),
@@ -20,4 +20,4 @@ export const audit = pgTable(
 		userAgent: text('user_agent'),
 	},
 	(t) => [index('audit_user_id_at_idx').on(t.userId, t.at), ownerPolicy('audit')],
-).enableRLS();
+);
