@@ -1,6 +1,6 @@
 import { Container } from '@inferdi/inferdi';
 import { BunSqlDatabase } from '@tsundoku/db';
-import { createLifecycle } from '@tsundoku/lib/lifecycle';
+import { Lifecycle } from '@tsundoku/lib/lifecycle';
 import { createLogger } from '@tsundoku/lib/log';
 import { createTelemetry } from '@tsundoku/lib/telemetry';
 import { systemClock, type Clock } from '@tsundoku/lib/time';
@@ -36,7 +36,7 @@ export function buildContainer(env: Env) {
 				environment: env.NODE_ENV,
 			}),
 		)
-		.registerFactory('lifecycle', (c) => createLifecycle(c.get('logger')))
+		.registerFactory('lifecycle', (c) => new Lifecycle(c.get('logger')))
 		.registerFactory('database', (c) =>
 			BunSqlDatabase.create({
 				url: env.DATABASE_URL,
