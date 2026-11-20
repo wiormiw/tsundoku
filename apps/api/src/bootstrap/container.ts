@@ -2,7 +2,7 @@ import { Container } from '@inferdi/inferdi';
 import { BunSqlDatabase } from '@tsundoku/db';
 import { Lifecycle } from '@tsundoku/lib/lifecycle';
 import { createLogger } from '@tsundoku/lib/log';
-import { createTelemetry } from '@tsundoku/lib/telemetry';
+import { Telemetry } from '@tsundoku/lib/telemetry';
 import { systemClock, type Clock } from '@tsundoku/lib/time';
 import type { Env } from '#src/bootstrap/config.ts';
 import { RuntimeMetrics } from '#src/infra/runtime-metrics.ts';
@@ -17,8 +17,8 @@ export function buildContainer(env: Env) {
 	return new Container()
 		.registerValue('env', env)
 		.registerValue('clock', systemClock as Clock)
-		.registerFactory('telemetry', () =>
-			createTelemetry({
+		.registerFactory('telemetry', () => {
+			const telemetry = new Telemetry({
 				serviceName: env.OTEL_SERVICE_NAME,
 				environment: env.NODE_ENV,
 				endpoint: env.OTEL_EXPORTER_OTLP_ENDPOINT,
@@ -26,8 +26,11 @@ export function buildContainer(env: Env) {
 				metricIntervalMs: env.OTEL_METRIC_INTERVAL_MS,
 				level: env.OBSERVABILITY_LEVEL,
 				traceSampleRatio: env.TRACE_SAMPLE_RATIO,
-			}),
-		)
+			});
+			// Before anything records a span, so none is lost to the no-op tracer.
+			telemetry.start();
+			return telemetry;
+		})
 		.registerFactory('logger', (c) =>
 			createLogger({
 				otelLogger: c.get('telemetry').logger,
