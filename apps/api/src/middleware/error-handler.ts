@@ -3,9 +3,12 @@ import type { ErrorHandler, NotFoundHandler } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import {
 	AppError,
+	Forbidden,
+	PayloadTooLarge,
 	RequestTimeout,
 	RouteNotFound,
 	ServiceUnavailable,
+	Unauthenticated,
 	UnexpectedError,
 	ValidationFailed,
 } from '@tsundoku/lib/errors';
@@ -75,6 +78,9 @@ function classify(
 	if (error instanceof HTTPException) {
 		// Hono's own parsing and body-limit failures: the caller's mistake, not our bug.
 		if (error.status === 400) return new ValidationFailed('Request body could not be parsed.');
+		if (error.status === 401) return new Unauthenticated();
+		if (error.status === 403) return new Forbidden();
+		if (error.status === 413) return new PayloadTooLarge();
 		if (error.status >= 400 && error.status < 500) {
 			return new ValidationFailed('The request could not be processed.');
 		}
