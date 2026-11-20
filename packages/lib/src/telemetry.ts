@@ -30,7 +30,12 @@ import {
 	ATTR_SERVICE_VERSION,
 } from '@opentelemetry/semantic-conventions';
 import { ExportResultCode, type ExportResult } from '@opentelemetry/core';
-import type { ObservabilityLevel, OtlpProtocol } from './observability.ts';
+import {
+	DEFAULT_OBSERVABILITY_LEVEL,
+	DEFAULT_TRACE_SAMPLE_RATIO,
+	type ObservabilityLevel,
+	type OtlpProtocol,
+} from './observability.ts';
 
 export interface OtlpUrls {
 	traces: string;
@@ -53,9 +58,9 @@ export interface TelemetryOptions {
 	metricIntervalMs: number;
 	/** How long disposal waits for the final flush. Default 3000. */
 	flushTimeoutMs?: number;
-	/** How much to collect. Default 'traces-sampled'. */
+	/** How much to collect. Defaults to `DEFAULT_OBSERVABILITY_LEVEL`. */
 	level?: ObservabilityLevel;
-	/** Share of root traces kept at 'traces-sampled'. Default 0.1. */
+	/** Share of root traces kept at 'traces-sampled'. Defaults to `DEFAULT_TRACE_SAMPLE_RATIO`. */
 	traceSampleRatio?: number;
 	/** Replaces the OTLP log exporter (tests); records then export synchronously. */
 	logExporter?: LogRecordExporter;
@@ -187,8 +192,6 @@ export async function shutDownTogether(steps: (() => Promise<void>)[]): Promise<
 	await Promise.allSettled(steps.map((step) => step()));
 }
 
-const DEFAULT_LEVEL: ObservabilityLevel = 'traces-sampled';
-
 /**
  * What each level hands the SDK; `undefined` means no SDK at all. Split from `createTelemetry`
  * so the choices can be asserted without registering process-global providers.
@@ -197,7 +200,7 @@ export function sdkConfiguration(
 	options: TelemetryOptions,
 	given?: OtlpExporters,
 ): Partial<NodeSDKConfiguration> | undefined {
-	const level = options.level ?? DEFAULT_LEVEL;
+	const level = options.level ?? DEFAULT_OBSERVABILITY_LEVEL;
 	if (level === 'off') return undefined;
 
 	const exporters = given ?? createOtlpExporters(options.protocol, options.endpoint);
@@ -238,7 +241,9 @@ export function sdkConfiguration(
 				? new AlwaysOnSampler()
 				: // Honours the caller's decision, so a trace is kept or dropped whole.
 					new ParentBasedSampler({
-						root: new TraceIdRatioBasedSampler(options.traceSampleRatio ?? 0.1),
+						root: new TraceIdRatioBasedSampler(
+							options.traceSampleRatio ?? DEFAULT_TRACE_SAMPLE_RATIO,
+						),
 					}),
 	};
 }
@@ -267,7 +272,7 @@ export class Telemetry implements AsyncDisposable {
 		this.#flushTimeoutMs = options.flushTimeoutMs ?? 3000;
 		// One set of exporters for all three signals, and none at all when the level is off.
 		const exporters =
-			(options.level ?? DEFAULT_LEVEL) === 'off'
+			(options.level ?? DEFAULT_OBSERVABILITY_LEVEL) === 'off'
 				? undefined
 				: createOtlpExporters(options.protocol, options.endpoint);
 		this.#configuration = exporters && sdkConfiguration(options, exporters);
