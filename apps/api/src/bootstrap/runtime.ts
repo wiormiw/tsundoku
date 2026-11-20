@@ -3,6 +3,7 @@ import type { Logger } from '@tsundoku/lib/log';
 import { createApp } from '#src/bootstrap/app.ts';
 import type { AppContainer } from '#src/bootstrap/types.ts';
 import type { ListenOptions, Served, Started, StopOptions } from '#src/bootstrap/types.ts';
+import { createAuthModule } from '#src/modules/auth/auth.module.ts';
 import { createHealthModule } from '#src/modules/health/health.module.ts';
 import { createAuthenticate } from '#src/infra/auth.ts';
 
@@ -53,7 +54,8 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 		// A signal after the last add has begun shutdown, whose `stop` can't see this stack yet.
 		signal.throwIfAborted();
 
-		const authenticate = createAuthenticate(container.get('auth'));
+		const auth = container.get('auth');
+		const authenticate = createAuthenticate(auth);
 
 		const app = createApp({
 			logger,
@@ -65,6 +67,7 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 					checks: (signal) => resources.checkAll(signal),
 					budgetMs: env.REQUEST_TIMEOUT_MS,
 				}),
+				createAuthModule({ auth, database: container.get('database'), logger }),
 			],
 			authenticate,
 			budgetMs: env.REQUEST_TIMEOUT_MS,
