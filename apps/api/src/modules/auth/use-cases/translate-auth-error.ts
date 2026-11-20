@@ -2,6 +2,7 @@ import { APIError } from 'better-auth/api';
 import {
 	Forbidden,
 	RateLimited,
+	RouteNotFound,
 	Unauthenticated,
 	UnexpectedError,
 	ValidationFailed,
@@ -28,6 +29,8 @@ export function authProblem(status: number, body: AuthFailureBody): AppError {
 			return new Forbidden(undefined, options);
 		case 429:
 			return new RateLimited(undefined, options);
+		case 404:
+			return new RouteNotFound(undefined, options);
 		default:
 			return new UnexpectedError(undefined, options);
 	}

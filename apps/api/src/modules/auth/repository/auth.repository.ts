@@ -1,5 +1,5 @@
-import { eq } from 'drizzle-orm';
-import { userSettings, type Tx } from '@tsundoku/db';
+import { and, eq } from 'drizzle-orm';
+import { schema, userSettings, type Tx } from '@tsundoku/db';
 import type { SettingsView, UpdateSettingsBody } from '@tsundoku/contracts';
 
 const columns = {
@@ -34,4 +34,17 @@ export async function updateSettingsRow(
 		.returning(columns);
 	if (!row) throw new Error('settings row missing after ensureSettings');
 	return row;
+}
+
+/**
+ * Whether the user signs in with a password. better-auth keeps it on an `account` row whose
+ * provider is 'credential'; that table has no policy, so the filter by user id is the only scope.
+ */
+export async function hasPasswordLogin(tx: Tx, userId: string): Promise<boolean> {
+	const rows = await tx
+		.select({ id: schema.account.id })
+		.from(schema.account)
+		.where(and(eq(schema.account.userId, userId), eq(schema.account.providerId, 'credential')))
+		.limit(1);
+	return rows.length > 0;
 }
