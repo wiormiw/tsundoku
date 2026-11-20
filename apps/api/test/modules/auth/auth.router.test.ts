@@ -59,6 +59,8 @@ function build(fake: FakeAuth = {}, signedIn: AuthenticatedSession | null = sess
 }
 
 const bearer = { authorization: 'Bearer t', 'content-type': 'application/json' };
+// A request with no body carries no content type: an empty body labelled JSON is malformed JSON.
+const bearerOnly = { authorization: 'Bearer t' };
 const problem = async (res: Response) => v.parse(ProblemView, await res.json());
 
 describe('auth router', () => {
@@ -318,7 +320,7 @@ maybe('auth router over the database', () => {
 					return { success: true };
 				},
 			});
-			const res = await app.request('/me', { method: 'DELETE', headers: bearer });
+			const res = await app.request('/me', { method: 'DELETE', headers: bearerOnly });
 			expect(res.status).toBe(400);
 			const body = await problem(res);
 			expect(body.code).toBe('common.request.validation_failed');
@@ -343,7 +345,7 @@ maybe('auth router over the database', () => {
 					return { success: true };
 				},
 			});
-			const res = await app.request('/me', { method: 'DELETE', headers: bearer });
+			const res = await app.request('/me', { method: 'DELETE', headers: bearerOnly });
 			expect(res.status).toBe(204);
 			expect(called).toBe(1);
 		});

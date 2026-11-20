@@ -1,4 +1,7 @@
 import { APIError } from 'better-auth/api';
+import * as v from 'valibot';
+import { BetterAuthFailure } from '@tsundoku/contracts';
+import { untilAborted } from '@tsundoku/lib/abort';
 import {
 	Forbidden,
 	RateLimited,
@@ -8,17 +11,19 @@ import {
 	ValidationFailed,
 	type AppError,
 } from '@tsundoku/lib/errors';
-import type { AuthFailureBody } from '#src/modules/auth/auth.types.ts';
+import { err, ok, type Result } from '@tsundoku/lib/result';
 
 /**
  * better-auth's failure as ours: its `code` rides along as `details.reason` (a stable, client-safe
- * identifier), its message only where it is the user's to read. Both the catch-all's non-2xx answers
- * and the `APIError`s thrown by `auth.api.*` come through here, so the wire has one error format.
+ * identifier), its message only where it is the user's to read. A body better-auth did not shape
+ * as it says counts as saying nothing. Every way better-auth fails comes through here, so the wire
+ * has one error format.
  */
-export function authProblem(status: number, body: AuthFailureBody): AppError {
-	const { code, message } = body;
-	const text = typeof message === 'string' && message !== '' ? message : undefined;
-	const options = typeof code === 'string' ? { details: { reason: code } } : undefined;
+export function authProblem(status: number, body: unknown): AppError {
+	const parsed = v.safeParse(BetterAuthFailure, body);
+	const { code, message } = parsed.success ? parsed.output : {};
+	const text = message === '' ? undefined : message;
+	const options = code === undefined ? undefined : { details: { reason: code } };
 	switch (status) {
 		case 400:
 		case 422:
@@ -27,17 +32,36 @@ export function authProblem(status: number, body: AuthFailureBody): AppError {
 			return new Unauthenticated(undefined, options);
 		case 403:
 			return new Forbidden(undefined, options);
-		case 429:
-			return new RateLimited(undefined, options);
 		case 404:
 			return new RouteNotFound(undefined, options);
+		case 429:
+			return new RateLimited(undefined, options);
 		default:
 			return new UnexpectedError(undefined, options);
 	}
 }
 
-/** The problem for something `auth.api.*` threw, or undefined when it is not better-auth's. */
-export function apiErrorProblem(error: unknown): AppError | undefined {
-	if (!(error instanceof APIError)) return undefined;
-	return authProblem(error.statusCode, error.body ?? {});
+/** The problem for a non-2xx answer from better-auth's handler. */
+export async function responseProblem(response: Response): Promise<AppError> {
+	let body: unknown;
+	if (response.headers.get('content-type')?.includes('json')) {
+		body = await response.json().catch(() => undefined);
+	}
+	return authProblem(response.status, body);
+}
+
+/**
+ * Awaits a call into `auth.api.*` (which takes no signal) under `signal`. What better-auth throws
+ * as an `APIError` comes back as the problem it means; anything else is a bug and stays thrown.
+ */
+export async function callAuthApi<T>(
+	work: Promise<T>,
+	signal: AbortSignal,
+): Promise<Result<T, AppError>> {
+	try {
+		return ok(await untilAborted(work, signal));
+	} catch (error) {
+		if (error instanceof APIError) return err(authProblem(error.statusCode, error.body));
+		throw error;
+	}
 }

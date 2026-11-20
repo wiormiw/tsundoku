@@ -1,10 +1,10 @@
 import { timingSafeEqual } from 'node:crypto';
 import * as v from 'valibot';
-import { UserView, type SessionTokenView } from '@tsundoku/contracts';
+import { UserView, type NativeExchangeBody, type SessionTokenView } from '@tsundoku/contracts';
 import { untilAborted } from '@tsundoku/lib/abort';
 import { InvalidGrant, type AppError } from '@tsundoku/lib/errors';
 import { err, ok, type Result } from '@tsundoku/lib/result';
-import type { ExchangeNativeCodeInput, NativeDeps } from '#src/modules/auth/auth.types.ts';
+import type { NativeDeps } from '#src/modules/auth/auth.types.ts';
 
 /** RFC 7636 S256: base64url(sha256(verifier)). */
 export function challengeOf(verifier: string): string {
@@ -18,13 +18,13 @@ export function challengeOf(verifier: string): string {
  */
 export async function exchangeNativeCode(
 	deps: NativeDeps,
-	input: ExchangeNativeCodeInput,
+	body: NativeExchangeBody,
 	signal: AbortSignal,
 ): Promise<Result<SessionTokenView, AppError>> {
-	const grant = await deps.authCodes.takeCode(input.body.code, signal);
+	const grant = await deps.authCodes.takeCode(body.code, signal);
 	if (!grant) return err(new InvalidGrant());
 	const expected = Buffer.from(grant.codeChallenge);
-	const actual = Buffer.from(challengeOf(input.body.code_verifier));
+	const actual = Buffer.from(challengeOf(body.code_verifier));
 	if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
 		return err(new InvalidGrant());
 	}

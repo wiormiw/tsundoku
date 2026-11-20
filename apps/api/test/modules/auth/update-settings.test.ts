@@ -26,7 +26,7 @@ maybe('updateSettings', () => {
 				ok: true,
 				value: { timezone: 'Europe/Berlin', emailReminders: true, llmEnabled: true },
 			});
-			const me = await getMe(deps, { user: viewOf(id) }, signal());
+			const me = await getMe(deps, viewOf(id), signal());
 			expect(me.ok && me.value.settings.timezone).toBe('Europe/Berlin');
 		});
 	});
@@ -36,7 +36,7 @@ maybe('updateSettings', () => {
 			const a = await insertUser(tx);
 			const b = await insertUser(tx);
 			await updateSettings(deps, { userId: a, patch: { llmEnabled: false } }, signal());
-			const other = await getMe(deps, { user: viewOf(b) }, signal());
+			const other = await getMe(deps, viewOf(b), signal());
 			expect(other.ok && other.value.settings.llmEnabled).toBe(true);
 		});
 	});

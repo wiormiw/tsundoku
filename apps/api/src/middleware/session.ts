@@ -1,5 +1,15 @@
 import type { MiddlewareHandler } from 'hono';
+import { requireUser } from '#src/shared/http/session.ts';
 import type { AppEnv, Authenticate } from '#src/shared/http/types.ts';
+
+/**
+ * Refuses a request without a session (401) before anything after it runs, so a signed-out
+ * caller learns that first rather than what was wrong with its body.
+ */
+export const signedIn: MiddlewareHandler<AppEnv> = async (c, next) => {
+	requireUser(c);
+	await next();
+};
 
 /**
  * Reads the caller's session into `c.var.session`. It never refuses: `requireUser` does, so

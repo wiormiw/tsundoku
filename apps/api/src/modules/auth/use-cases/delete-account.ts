@@ -1,10 +1,9 @@
 import { asUser } from '@tsundoku/db';
-import { untilAborted } from '@tsundoku/lib/abort';
 import { ValidationFailed, type AppError } from '@tsundoku/lib/errors';
 import { err, ok, type Result } from '@tsundoku/lib/result';
 import type { AuthApiDeps, DeleteAccountInput } from '#src/modules/auth/auth.types.ts';
 import { hasPasswordLogin } from '#src/modules/auth/repository/auth.repository.ts';
-import { apiErrorProblem } from '#src/modules/auth/use-cases/translate-auth-error.ts';
+import { callAuthApi } from '#src/modules/auth/use-cases/translate-auth-error.ts';
 
 /**
  * Deletes the account through better-auth, which checks the password; its `beforeDelete` hook
@@ -32,15 +31,9 @@ export async function deleteAccount(
 			);
 		}
 	}
-	try {
-		await untilAborted(
-			deps.auth.api.deleteUser({ body: password === undefined ? {} : { password }, headers }),
-			signal,
-		);
-	} catch (error) {
-		const problem = apiErrorProblem(error);
-		if (!problem) throw error;
-		return err(problem);
-	}
-	return ok(undefined);
+	const deleted = await callAuthApi(
+		deps.auth.api.deleteUser({ body: password === undefined ? {} : { password }, headers }),
+		signal,
+	);
+	return deleted.ok ? ok(undefined) : deleted;
 }

@@ -7,8 +7,8 @@ import {
 } from '@tsundoku/lib/errors';
 import { err, ok, type Result } from '@tsundoku/lib/result';
 import type {
+	BrowserRedirect,
 	FinishGoogleSignInInput,
-	FinishGoogleSignInResult,
 	NativeDeps,
 } from '#src/modules/auth/auth.types.ts';
 
@@ -40,7 +40,7 @@ export async function finishGoogleSignIn(
 	deps: NativeDeps,
 	input: FinishGoogleSignInInput,
 	signal: AbortSignal,
-): Promise<Result<FinishGoogleSignInResult, AppError>> {
+): Promise<Result<BrowserRedirect, AppError>> {
 	const flow = await deps.authCodes.takeFlow(input.flow, signal);
 	if (!flow) return err(new SignInFlowExpired());
 	// Stored by `start` after the same check; repeated in case the allowlist has since shrunk.
