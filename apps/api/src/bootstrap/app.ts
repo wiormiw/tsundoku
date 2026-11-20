@@ -6,6 +6,7 @@ import { untilAborted } from '@tsundoku/lib/abort';
 import { notFound, problemHandler } from '#src/middleware/error-handler.ts';
 import { requestContext } from '#src/middleware/request-context.ts';
 import { bodyCeiling, securityHeaders } from '#src/middleware/security.ts';
+import { session } from '#src/middleware/session.ts';
 import type { AppEnv } from '#src/shared/http/types.ts';
 import type { AppDeps } from '#src/bootstrap/types.ts';
 
@@ -21,7 +22,8 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 			}),
 		)
 		.use(securityHeaders)
-		.use((c, next) => bodyCeiling(c, next));
+		.use((c, next) => bodyCeiling(c, next))
+		.use(session(deps.authenticate));
 	for (const module of deps.modules) app.route('/', module.routes);
 
 	if (deps.debugRoutes) {

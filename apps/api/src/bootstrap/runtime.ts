@@ -1,9 +1,11 @@
+import { untilAborted } from '@tsundoku/lib/abort';
 import { ResourceStack } from '@tsundoku/lib/lifecycle';
 import type { Logger } from '@tsundoku/lib/log';
 import { createApp } from '#src/bootstrap/app.ts';
 import type { AppContainer } from '#src/bootstrap/types.ts';
 import type { ListenOptions, Served, Started, StopOptions } from '#src/bootstrap/types.ts';
 import { createHealthModule } from '#src/modules/health/health.module.ts';
+import type { Authenticate } from '#src/shared/http/types.ts';
 
 /** Room for each connect timeout to run out and report before the deadline cuts in. */
 const STARTUP_SLACK_MS = 2000;
@@ -52,6 +54,23 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 		// A signal after the last add has begun shutdown, whose `stop` can't see this stack yet.
 		signal.throwIfAborted();
 
+		const auth = container.get('auth');
+		// better-auth takes no signal, so the wait is cut short here; its own work finishes unseen.
+		const authenticate: Authenticate = async (headers, signal) => {
+			const found = await untilAborted(auth.api.getSession({ headers }), signal);
+			if (!found) return undefined;
+			const { user, session } = found;
+			return {
+				user: {
+					id: user.id,
+					email: user.email,
+					name: user.name,
+					emailVerified: user.emailVerified,
+				},
+				sessionId: session.id,
+			};
+		};
+
 		const app = createApp({
 			logger,
 			lifecycle,
@@ -63,6 +82,7 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 					budgetMs: env.REQUEST_TIMEOUT_MS,
 				}),
 			],
+			authenticate,
 			budgetMs: env.REQUEST_TIMEOUT_MS,
 			debugRoutes: env.DEBUG_ROUTES,
 		});
