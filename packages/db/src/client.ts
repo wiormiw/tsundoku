@@ -28,13 +28,16 @@ export class BunSqlDatabase implements Resource {
 
 	/** Opens a pool object. Nothing connects until the first query; `start` fails fast. */
 	constructor(options: DatabaseOptions) {
-		this.#sql = new SQL({
+		// Infrastructure closes idle connections without telling the client; recycle first.
+		const connections = {
 			url: options.url,
-			max: options.poolMax,
-			// Infrastructure closes idle connections without telling the client; recycle first.
 			idleTimeout: options.idleTimeoutS,
 			maxLifetime: 60 * 30,
 			connectionTimeout: options.connectTimeoutS,
+		};
+		this.#sql = new SQL({
+			...connections,
+			max: options.poolMax,
 			...(options.limits && {
 				connection: {
 					statement_timeout: options.limits.statementTimeoutMs,
@@ -46,13 +49,7 @@ export class BunSqlDatabase implements Resource {
 		this.#db = connect(this.#sql);
 		// Cancels travel on their own connection: the work pool may be saturated by the very
 		// statement being cancelled.
-		this.#control = new SQL({
-			url: options.url,
-			max: 1,
-			idleTimeout: options.idleTimeoutS,
-			maxLifetime: 60 * 30,
-			connectionTimeout: options.connectTimeoutS,
-		});
+		this.#control = new SQL({ ...connections, max: 1 });
 		this.#controlDb = connect(this.#control);
 		this.#options = options;
 		this.#log = options.logger.child({ component: 'db' });

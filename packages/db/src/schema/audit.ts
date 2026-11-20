@@ -1,4 +1,5 @@
-import { index, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { index, pgTable, text, uuid } from 'drizzle-orm/pg-core';
+import { at } from './columns.ts';
 import { ownerPolicy } from './rls.ts';
 
 export const AUDIT_ACTIONS = [
@@ -15,7 +16,7 @@ export const audit = pgTable.withRLS(
 		id: uuid('id').primaryKey(),
 		userId: uuid('user_id').notNull(),
 		action: text('action', { enum: AUDIT_ACTIONS }).notNull(),
-		at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+		at: at('at').notNull().defaultNow(),
 		ip: text('ip'),
 		userAgent: text('user_agent'),
 	},
