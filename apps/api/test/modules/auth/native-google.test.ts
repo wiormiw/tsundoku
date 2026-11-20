@@ -34,6 +34,8 @@ function build(options: { google?: boolean } = {}) {
 	const deps = {
 		auth: {
 			handler: async () => new Response('{}'),
+			// What names the session cookie; plain http, so no __Secure- prefix.
+			options: { baseURL: 'http://127.0.0.1:4600' },
 			api: {
 				signInSocial: async (args: unknown) => {
 					calls.push(args);
@@ -211,6 +213,27 @@ describe('GET /auth/native/google/finish', () => {
 		const res = await finish(app, await started(app, calls), false);
 		expect(res.status).toBe(401);
 		expect(res.headers.get('location')).toBeNull();
+	});
+
+	test('a visit without a session (a link prefetch) leaves the flow for the real one', async () => {
+		const { app, calls } = build();
+		const flow = await started(app, calls);
+		expect((await finish(app, flow, false)).status).toBe(401);
+		expect((await finish(app, flow)).status).toBe(302);
+	});
+
+	test("Google's error ends the flow with no code, even for a browser holding a session", async () => {
+		const { app, calls } = build();
+		const flow = await started(app, calls);
+		const denied = await app.request(
+			`/auth/native/google/finish?flow=${flow}&error=access_denied`,
+			{ headers: { cookie: `better-auth.session_token=${encodeURIComponent(SIGNED)}` } },
+		);
+		expect(denied.status).toBe(401);
+		expect(denied.headers.get('location')).toBeNull();
+		const body = v.parse(ProblemView, await denied.json());
+		expect(body.details).toEqual({ reason: 'access_denied' });
+		expect((await finish(app, flow)).status).toBe(400);
 	});
 
 	test('redirects with code and state through the URL API, and expires the browser cookie', async () => {

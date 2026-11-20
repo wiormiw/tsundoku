@@ -28,7 +28,7 @@ interface FakeAuth {
 
 /** The app over the auth module, a fake better-auth, and a database that must not be reached. */
 function build(fake: FakeAuth = {}, signedIn: AuthenticatedSession | null = session) {
-	const { logger } = captureLogger();
+	const { logger, lines } = captureLogger();
 	const lifecycle = new Lifecycle(logger);
 	lifecycle.markReady();
 	const unreachable = new Proxy(
@@ -56,6 +56,7 @@ function build(fake: FakeAuth = {}, signedIn: AuthenticatedSession | null = sess
 			...httpLimits,
 			debugRoutes: false,
 		}),
+		lines,
 	};
 }
 
@@ -129,6 +130,29 @@ describe('auth router', () => {
 		// ValidationFailed is a 400 whichever status better-auth used.
 		expect(res.status).toBe(status === 422 ? 400 : status);
 		expect((await problem(res)).code).toBe(code);
+	});
+
+	test('a better-auth 5xx is logged with its reason code, never its body', async () => {
+		const { app, lines } = build({
+			handler: async () =>
+				Response.json(
+					{ code: 'FAILED_TO_CREATE_SESSION', message: 'secret detail' },
+					{ status: 500 },
+				),
+		});
+		expect((await app.request('/auth/sign-in/email')).status).toBe(500);
+		const logged = lines.filter((line) => line['msg'] === 'better-auth failed');
+		expect(logged).toHaveLength(1);
+		expect(logged[0]).toMatchObject({ status: 500, reason: 'FAILED_TO_CREATE_SESSION' });
+		expect(JSON.stringify(lines)).not.toContain('secret detail');
+	});
+
+	test('a better-auth 4xx is the API working: no error line', async () => {
+		const { app, lines } = build({
+			handler: async () => Response.json({ code: 'X' }, { status: 401 }),
+		});
+		await app.request('/auth/sign-in/email');
+		expect(lines.some((line) => line['msg'] === 'better-auth failed')).toBe(false);
 	});
 
 	test('a 429 keeps better-auth Retry-After', async () => {

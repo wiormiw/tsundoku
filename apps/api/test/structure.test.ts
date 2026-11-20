@@ -352,9 +352,15 @@ describe('structure', () => {
 
 	test('only main.ts calls Bun.serve or handleSignals', async () => {
 		const starting: string[] = [];
-		// lifecycle.ts defines handleSignals; main.ts is the one place that calls it.
+		// lifecycle.ts defines handleSignals; main.ts is the one place that calls it. Tests that need
+		// a real socket go through test/support/serve.ts, the one test-side server.
+		const allowed = new Set([
+			'apps/api/src/main.ts',
+			'packages/lib/src/lifecycle.ts',
+			'apps/api/test/support/serve.ts',
+		]);
 		for (const f of everywhere()) {
-			if (f === 'apps/api/src/main.ts' || f === 'packages/lib/src/lifecycle.ts') continue;
+			if (allowed.has(f)) continue;
 			if (mainOnly(await read(f))) starting.push(f);
 		}
 		expect(starting).toEqual([]);

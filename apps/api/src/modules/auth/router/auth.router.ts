@@ -96,10 +96,9 @@ export function authRouter(deps: AuthModuleDeps) {
 			return result.ok ? toBrowser(c, result.value) : problemResponse(c, result.error);
 		})
 		.get('/auth/native/google/finish', queryParams(NativeFinishQuery, SECRET), async (c) => {
-			const { flow } = c.req.valid('query');
 			const result = await finishGoogleSignIn(
 				nativeDeps,
-				{ flow, headers: c.req.raw.headers },
+				{ ...c.req.valid('query'), headers: c.req.raw.headers },
 				c.var.signal,
 			);
 			return result.ok ? toBrowser(c, result.value) : problemResponse(c, result.error);
@@ -116,10 +115,19 @@ export function authRouter(deps: AuthModuleDeps) {
 			const response = await untilAborted(deps.auth.handler(withClientAddress(c)), c.var.signal);
 			// Redirects and successes go out as they are; only a failure is ours to reword.
 			if (response.status < 400) return passThrough(c, response);
+			const problem = await responseProblem(response);
+			// A 4xx is the API working; a 5xx is better-auth failing (the database, a hook), and nothing
+			// threw for the error handler to log. The reason code only: never the body.
+			if (response.status >= 500) {
+				c.var.logger.error(
+					{ status: response.status, reason: problem.details?.['reason'], path: c.req.path },
+					'better-auth failed',
+				);
+			}
 			// better-auth's limiter says when to retry in X-Retry-After; clients read Retry-After.
 			const retryAfter =
 				response.headers.get('retry-after') ?? response.headers.get('x-retry-after');
 			if (retryAfter) c.header('retry-after', retryAfter);
-			return problemResponse(c, await responseProblem(response));
+			return problemResponse(c, problem);
 		});
 }

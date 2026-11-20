@@ -1,5 +1,5 @@
 import type { SqlTarget } from '@tsundoku/db';
-import type { DeleteAccountBody, UpdateSettingsBody } from '@tsundoku/contracts';
+import type { DeleteAccountBody, NativeFinishQuery, UpdateSettingsBody } from '@tsundoku/contracts';
 import type { Logger } from '@tsundoku/lib/log';
 import type { Auth, AuthCodeStore } from '#src/infra/types.ts';
 
@@ -8,7 +8,7 @@ import type { Auth, AuthCodeStore } from '#src/infra/types.ts';
 // the caller to a contract.
 
 export interface AuthModuleDeps {
-	auth: Pick<Auth, 'handler' | 'api'>;
+	auth: Pick<Auth, 'handler' | 'api' | 'options'>;
 	/** `asUser` runs on it and cancels through it; a `BunSqlDatabase` satisfies it. */
 	database: SqlTarget;
 	logger: Logger;
@@ -30,7 +30,8 @@ export interface NativeDeps extends Pick<
 	AuthModuleDeps,
 	'authCodes' | 'redirectUris' | 'flowTtlS' | 'codeTtlS'
 > {
-	auth: Pick<Auth, 'api'>;
+	/** `options` names the session cookie the finish route reads. */
+	auth: Pick<Auth, 'api' | 'options'>;
 }
 
 export interface UpdateSettingsInput {
@@ -46,8 +47,7 @@ export interface CallerInput {
 
 export interface DeleteAccountInput extends CallerInput, DeleteAccountBody {}
 
-export interface FinishGoogleSignInInput {
-	flow: string;
+export interface FinishGoogleSignInInput extends NativeFinishQuery {
 	/** The browser's request headers: its session cookie is how the session is found. */
 	headers: Headers;
 }
