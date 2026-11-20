@@ -10,6 +10,7 @@ import type { Started } from '#src/bootstrap/types.ts';
 const env = loadEnv(Env, {
 	DATABASE_URL: 'postgres://u:p@127.0.0.1:1/db',
 	VALKEY_URL: 'redis://127.0.0.1:1',
+	AUTH_SECRET: 'x'.repeat(32),
 	OBSERVABILITY_LEVEL: 'off',
 });
 

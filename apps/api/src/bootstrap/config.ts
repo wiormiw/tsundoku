@@ -1,5 +1,15 @@
 import * as v from 'valibot';
-import { assertNestedBudget, baseEnv, bool, int, oneOfEnv, str, url } from '@tsundoku/lib/config';
+import {
+	assertNestedBudget,
+	baseEnv,
+	bool,
+	int,
+	list,
+	oneOfEnv,
+	str,
+	url,
+} from '@tsundoku/lib/config';
+import { MAIL_TRANSPORTS } from '#src/infra/mailer.ts';
 import {
 	DEFAULT_OBSERVABILITY_LEVEL,
 	DEFAULT_TRACE_SAMPLE_RATIO,
@@ -48,6 +58,19 @@ export const Env = v.object({
 	VALKEY_URL: url(),
 	VALKEY_CONNECT_TIMEOUT_MS: int({ min: 100, default: 2000 }),
 
+	// Signs sessions and tokens; no default, since a shared one would be a known key.
+	AUTH_SECRET: str({ minLength: 32 }),
+	// Where clients reach the API: the origin in verification links and OAuth callbacks.
+	AUTH_BASE_URL: url('http://127.0.0.1:4600'),
+	// Closed by default: nobody can register, by password or through Google.
+	SIGNUP_ENABLED: bool(false),
+	// Both or neither, checked in `assertEnvSafe`.
+	GOOGLE_CLIENT_ID: v.optional(v.string()),
+	GOOGLE_CLIENT_SECRET: v.optional(v.string()),
+	// The only places a native sign-in may send the browser back to.
+	NATIVE_REDIRECT_URIS: list('tsundoku://auth/callback'),
+	MAIL_TRANSPORT: oneOfEnv(MAIL_TRANSPORTS, 'log'),
+
 	OTEL_SERVICE_NAME: str({ default: 'tsundoku-api' }),
 	OBSERVABILITY_LEVEL: oneOfEnv(OBSERVABILITY_LEVELS, DEFAULT_OBSERVABILITY_LEVEL),
 	TRACE_SAMPLE_RATIO: ratio(DEFAULT_TRACE_SAMPLE_RATIO),
@@ -88,6 +111,17 @@ export function assertEnvSafe(env: Env): void {
 	if (env.DEBUG_ROUTES && env.NODE_ENV === 'production') {
 		throw new Error(
 			'Invalid environment configuration:\n  DEBUG_ROUTES=true is not allowed when NODE_ENV=production.',
+		);
+	}
+	if (!env.GOOGLE_CLIENT_ID !== !env.GOOGLE_CLIENT_SECRET) {
+		throw new Error(
+			'Invalid environment configuration:\n  GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be set together.',
+		);
+	}
+	// The log mailer writes verification links into the log: fine on a laptop, a leak in production.
+	if (env.MAIL_TRANSPORT === 'log' && env.NODE_ENV === 'production') {
+		throw new Error(
+			'Invalid environment configuration:\n  MAIL_TRANSPORT=log is not allowed when NODE_ENV=production.',
 		);
 	}
 }

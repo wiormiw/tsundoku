@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm';
 import { audit } from './schema/audit.ts';
 import type { AuditEntry, Tx } from './types.ts';
 
@@ -10,4 +11,9 @@ export async function recordAudit(tx: Tx, entry: AuditEntry): Promise<void> {
 		ip: entry.ip ?? null,
 		userAgent: entry.userAgent ?? null,
 	});
+}
+
+/** Deletes every audit row of one user, for account deletion; the caller then records that fact. */
+export async function eraseAudit(tx: Tx, userId: string): Promise<void> {
+	await tx.delete(audit).where(eq(audit.userId, userId));
 }
