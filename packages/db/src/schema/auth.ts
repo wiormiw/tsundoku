@@ -1,10 +1,8 @@
-import { boolean, index, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, index, pgTable, text, uuid } from 'drizzle-orm/pg-core';
+import { at, createdAt, updatedAt } from './columns.ts';
 
 // better-auth's core tables, written by hand because the adapter is given these objects. They
 // carry no policy: better-auth reads them outside `asUser` and filters by user itself.
-const at = (name: string) => timestamp(name, { withTimezone: true });
-const createdAt = () => at('created_at').notNull().defaultNow();
-const updatedAt = () => at('updated_at').notNull().defaultNow();
 
 export const user = pgTable('user', {
 	id: uuid('id').primaryKey(),
@@ -16,6 +14,9 @@ export const user = pgTable('user', {
 	updatedAt: updatedAt(),
 });
 
+/** `user_id`, gone with its user (the cascade empties owned tables on account deletion). */
+export const userRef = () => uuid('user_id').references(() => user.id, { onDelete: 'cascade' });
+
 export const session = pgTable(
 	'session',
 	{
@@ -26,9 +27,7 @@ export const session = pgTable(
 		updatedAt: updatedAt(),
 		ipAddress: text('ip_address'),
 		userAgent: text('user_agent'),
-		userId: uuid('user_id')
-			.notNull()
-			.references(() => user.id, { onDelete: 'cascade' }),
+		userId: userRef().notNull(),
 	},
 	(t) => [index('session_user_id_idx').on(t.userId)],
 );
@@ -39,9 +38,7 @@ export const account = pgTable(
 		id: uuid('id').primaryKey(),
 		accountId: text('account_id').notNull(),
 		providerId: text('provider_id').notNull(),
-		userId: uuid('user_id')
-			.notNull()
-			.references(() => user.id, { onDelete: 'cascade' }),
+		userId: userRef().notNull(),
 		accessToken: text('access_token'),
 		refreshToken: text('refresh_token'),
 		idToken: text('id_token'),

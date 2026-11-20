@@ -1,17 +1,16 @@
-import { boolean, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
-import { user } from './auth.ts';
+import { boolean, pgTable, text } from 'drizzle-orm/pg-core';
+import { userRef } from './auth.ts';
+import { updatedAt } from './columns.ts';
 import { ownerPolicy } from './rls.ts';
 
 export const userSettings = pgTable.withRLS(
 	'user_settings',
 	{
-		userId: uuid('user_id')
-			.primaryKey()
-			.references(() => user.id, { onDelete: 'cascade' }),
+		userId: userRef().primaryKey(),
 		timezone: text('timezone').notNull().default('Asia/Jakarta'),
 		emailReminders: boolean('email_reminders').notNull().default(true),
 		llmEnabled: boolean('llm_enabled').notNull().default(true),
-		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+		updatedAt: updatedAt(),
 	},
 	() => [ownerPolicy('user_settings')],
 );

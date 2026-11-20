@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import {
 	DeleteAccountBody,
 	MeView,
@@ -12,7 +12,7 @@ import {
 import { untilAborted } from '@tsundoku/lib/abort';
 import { signedIn } from '#src/middleware/session.ts';
 import { jsonBody, queryParams } from '#src/middleware/validate.ts';
-import type { AuthModuleDeps } from '#src/modules/auth/auth.types.ts';
+import type { AuthModuleDeps, BrowserRedirect } from '#src/modules/auth/auth.types.ts';
 import { deleteAccount } from '#src/modules/auth/use-cases/delete-account.ts';
 import { exchangeNativeCode } from '#src/modules/auth/use-cases/exchange-native-code.ts';
 import { finishGoogleSignIn } from '#src/modules/auth/use-cases/finish-google-sign-in.ts';
@@ -30,6 +30,17 @@ import type { AppEnv } from '#src/shared/http/types.ts';
 // The native routes carry a PKCE challenge or verifier, a one-time code or a flow id: a failing
 // field is named, never quoted.
 const SECRET = { redact: true };
+
+/**
+ * Sends the browser on with its cookies. Never cached, and no Referer: the location of a finish
+ * carries the one-time code.
+ */
+function toBrowser(c: Context<AppEnv>, redirect: BrowserRedirect): Response {
+	for (const cookie of redirect.cookies) c.header('set-cookie', cookie, { append: true });
+	c.header('cache-control', 'no-store');
+	c.header('referrer-policy', 'no-referrer');
+	return c.redirect(redirect.location, 302);
+}
 
 /**
  * `/me` is ours; better-auth's routes sit behind `/auth/*` with its error answers rewritten as
@@ -79,11 +90,8 @@ export function authRouter(deps: AuthModuleDeps) {
 		})
 		.get('/auth/native/google/start', queryParams(NativeStartQuery, SECRET), async (c) => {
 			const result = await startGoogleSignIn(nativeDeps, c.req.valid('query'), c.var.signal);
-			if (!result.ok) return problemResponse(c, result.error);
 			// The state cookie must reach the browser or better-auth refuses the callback.
-			for (const cookie of result.value.cookies) c.header('set-cookie', cookie, { append: true });
-			c.header('cache-control', 'no-store');
-			return c.redirect(result.value.location, 302);
+			return result.ok ? toBrowser(c, result.value) : problemResponse(c, result.error);
 		})
 		.get('/auth/native/google/finish', queryParams(NativeFinishQuery, SECRET), async (c) => {
 			const { flow } = c.req.valid('query');
@@ -92,12 +100,7 @@ export function authRouter(deps: AuthModuleDeps) {
 				{ flow, headers: c.req.raw.headers },
 				c.var.signal,
 			);
-			if (!result.ok) return problemResponse(c, result.error);
-			for (const cookie of result.value.cookies) c.header('set-cookie', cookie, { append: true });
-			// The code is in the URL: keep it out of caches and Referer headers.
-			c.header('cache-control', 'no-store');
-			c.header('referrer-policy', 'no-referrer');
-			return c.redirect(result.value.location, 302);
+			return result.ok ? toBrowser(c, result.value) : problemResponse(c, result.error);
 		})
 		.post('/auth/native/exchange', jsonBody(NativeExchangeBody, SECRET), async (c) => {
 			c.header('cache-control', 'no-store');
