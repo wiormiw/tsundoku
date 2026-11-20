@@ -182,8 +182,16 @@ maybe('createAuth', () => {
 			GOOGLE_CLIENT_ID: 'id',
 			GOOGLE_CLIENT_SECRET: 'secret',
 		});
+		// disableImplicitSignUp alone is overridden by a client's requestSignUp: true.
 		expect(auth.options.socialProviders?.google?.disableImplicitSignUp).toBe(true);
+		expect(auth.options.socialProviders?.google?.disableSignUp).toBe(true);
 		expect(auth.options.emailAndPassword?.disableSignUp).toBe(true);
+	});
+
+	test('with sign-up open, Google may create users', () => {
+		const { auth } = build({ GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret' });
+		expect(auth.options.socialProviders?.google?.disableImplicitSignUp).toBe(false);
+		expect(auth.options.socialProviders?.google?.disableSignUp).toBe(false);
 	});
 
 	test('Google is absent when it is not configured', () => {
@@ -210,5 +218,10 @@ maybe('createAuth', () => {
 		expect(failure).toMatchObject({ hook: 'user.create.after' });
 		expect(failure?.['userId']).toBeString();
 		expect(JSON.stringify(lines)).not.toContain(address);
+		// The hook runs after the insert, so the user stays, without a settings row (Task 8 creates
+		// it lazily).
+		const id = await userId(address);
+		expect(id).toBeString();
+		expect(await owner`select 1 from user_settings where user_id = ${id}`).toHaveLength(0);
 	});
 });
