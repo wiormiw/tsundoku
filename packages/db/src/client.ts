@@ -1,25 +1,15 @@
 import { SQL } from 'bun';
-import { metrics } from '@opentelemetry/api';
 import { drizzle } from 'drizzle-orm/bun-sql';
 import { isAbortOf } from '@tsundoku/lib/abort';
 import type { HealthResult, Resource } from '@tsundoku/lib/lifecycle';
 import type { Logger } from '@tsundoku/lib/log';
-import { LATENCY_BUCKETS_S } from '@tsundoku/lib/metrics';
 import { tracedChild, traced } from '@tsundoku/lib/tracing';
+import { operationDuration } from './metrics.ts';
 import { relations } from './relations.ts';
 import type { DatabaseOptions, Db } from './types.ts';
 export type { DatabaseOptions, Db, Tx, Executor } from './types.ts';
 
 export const connect = (sql: SQL) => drizzle({ client: sql, relations });
-
-const duration = () =>
-	metrics.getMeter('tsundoku').createHistogram('db.client.operation.duration', {
-		unit: 's',
-		description: 'Duration of database client operations.',
-		// Seconds-scale buckets: the SDK default boundaries are milliseconds, so every sample would land
-		// in the first bucket and the quantiles would be meaningless.
-		advice: { explicitBucketBoundaries: LATENCY_BUCKETS_S },
-	});
 
 /** A health check that waits longer than this is already a failed one. */
 const CHECK_TIMEOUT_MS = 1000;
@@ -31,7 +21,7 @@ export class BunSqlDatabase implements Resource {
 	#options: DatabaseOptions;
 	#log: Logger;
 	#host: string;
-	#duration = duration();
+	#duration = operationDuration();
 	#disposal: Promise<void> | undefined;
 
 	/** Opens a pool object. Nothing connects until the first query; `start` fails fast. */

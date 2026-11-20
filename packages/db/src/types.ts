@@ -39,3 +39,16 @@ export interface MigrateOptions {
 	logger: Logger;
 	signal: AbortSignal;
 }
+
+export interface AsUserOptions {
+	/** Becomes `app.user_id` for the transaction. */
+	userId: string;
+	/** An abort cancels the running statement server-side and rejects with the signal's reason. */
+	signal: AbortSignal;
+	/** Names the operation for spans and metrics. */
+	operation: string;
+	/** The pool that sends the cancel; defaults to `db`. A test inside `withRollback` passes the pool. */
+	cancelVia?: Db;
+	/** Where a failed cancel request is logged, at debug. */
+	logger?: Logger;
+}
