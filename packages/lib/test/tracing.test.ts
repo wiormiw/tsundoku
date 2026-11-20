@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
-import { SpanStatusCode } from '@opentelemetry/api';
+import {
+	INVALID_SPAN_CONTEXT,
+	ROOT_CONTEXT,
+	SpanKind,
+	SpanStatusCode,
+	context,
+	trace,
+} from '@opentelemetry/api';
 import { Forbidden, ErrorCode, RouteNotFound, RequestTimeout } from '@tsundoku/lib/errors';
 import { err, ok, type Result } from '@tsundoku/lib/result';
 import {
@@ -44,6 +51,11 @@ describe('traced', () => {
 		expect(span?.name).toBe('authz.check');
 		expect(span?.attributes['tsundoku.test.id']).toBe('r1');
 		expect(span?.status.code).not.toBe(SpanStatusCode.ERROR);
+	});
+
+	test('a successful span leaves its status unset: OK is for operators, not libraries', async () => {
+		await traced('x', {}, async () => 1);
+		expect(recorder.spans()[0]?.status.code).toBe(SpanStatusCode.UNSET);
 	});
 
 	test('a returned err marks the span with its code, without throwing', async () => {
@@ -172,6 +184,26 @@ describe('traced', () => {
 		expect(span?.events).toEqual([]);
 	});
 
+	test('a plain Error named AbortError, once the signal aborted, is cancelled too', async () => {
+		// Libraries and polyfills throw their own AbortError rather than the signal's reason.
+		const controller = new AbortController();
+		controller.abort(new Error('shutting down: SIGTERM'));
+		const theirs = Object.assign(new Error('The operation was aborted'), { name: 'AbortError' });
+		await expect(
+			traced(
+				'x',
+				{},
+				async () => {
+					throw theirs;
+				},
+				{ signal: controller.signal },
+			),
+		).rejects.toBe(theirs);
+		const [span] = recorder.spans();
+		expect(span?.attributes['tsundoku.cancelled']).toBe(true);
+		expect(span?.status.code).not.toBe(SpanStatusCode.ERROR);
+	});
+
 	test("an unexpected error's message is not recorded, only its name and code", async () => {
 		const pgError = Object.assign(
 			new Error(
@@ -286,6 +318,28 @@ describe('withConsumerSpan', () => {
 		expect(span?.status.code).not.toBe(SpanStatusCode.ERROR);
 	});
 
+	test('a successful handler leaves the status unset, as traced does', async () => {
+		await withConsumerSpan('consume x', undefined, async () => 1);
+		expect(recorder.spans()[0]?.status.code).toBe(SpanStatusCode.UNSET);
+	});
+
+	test('a returned err marks the span failed, as traced does', async () => {
+		const result = await withConsumerSpan('consume x', undefined, async () =>
+			err(new Forbidden('Denied.')),
+		);
+		expect(result.ok).toBe(false);
+		const [span] = recorder.spans();
+		expect(span?.status.code).toBe(SpanStatusCode.ERROR);
+		expect(span?.attributes['tsundoku.error.code']).toBe('common.auth.forbidden');
+	});
+
+	test('the span is a consumer span carrying the given attributes', async () => {
+		await withConsumerSpan('consume x', undefined, async () => 1, { 'messaging.system': 'test' });
+		const [span] = recorder.spans();
+		expect(span?.kind).toBe(SpanKind.CONSUMER);
+		expect(span?.attributes['messaging.system']).toBe('test');
+	});
+
 	test("a handler's error records its code, not its message", async () => {
 		const failure = Object.assign(new Error('secret@example.test'), { code: 'ECONNRESET' });
 		await expect(
@@ -296,6 +350,25 @@ describe('withConsumerSpan', () => {
 		const [span] = recorder.spans();
 		expect(exported(span)).not.toContain('secret@example.test');
 		expect(span?.attributes['error.type']).toBe('ECONNRESET');
+	});
+});
+
+describe('currentTraceparent', () => {
+	test('is undefined with no active span', () => {
+		expect(currentTraceparent()).toBeUndefined();
+	});
+
+	test('is the active span as a W3C traceparent', async () => {
+		const header = await traced('publish', {}, async () => currentTraceparent());
+		const [span] = recorder.spans();
+		const { traceId, spanId } = span!.spanContext();
+		expect(header).toBe(`00-${traceId}-${spanId}-01`);
+	});
+
+	test('is undefined for a span with no valid context, rather than an all-zero header', () => {
+		// What the no-op tracer hands out when telemetry is off.
+		const none = trace.setSpan(ROOT_CONTEXT, trace.wrapSpanContext(INVALID_SPAN_CONTEXT));
+		expect(context.with(none, () => currentTraceparent())).toBeUndefined();
 	});
 });
 
