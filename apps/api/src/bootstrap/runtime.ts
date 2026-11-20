@@ -77,6 +77,7 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 			authenticate,
 			budgetMs: env.REQUEST_TIMEOUT_MS,
 			maxBodyBytes: env.MAX_REQUEST_BODY_BYTES,
+			shutdownRetryAfterS: env.SHUTDOWN_RETRY_AFTER_S,
 			debugRoutes: env.DEBUG_ROUTES,
 		});
 		return { app, resources, env, logger, lifecycle };

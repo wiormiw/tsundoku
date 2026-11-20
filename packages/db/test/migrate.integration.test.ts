@@ -11,6 +11,7 @@ const options = (overrides: Partial<MigrateOptions> = {}): MigrateOptions => ({
 	ownerUrl,
 	appUrl,
 	migrationsFolder,
+	connectTimeoutS: 2,
 	logger: silentLogger(),
 	signal: AbortSignal.timeout(20_000),
 	...overrides,

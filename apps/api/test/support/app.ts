@@ -10,6 +10,7 @@ import { defaults } from './env.ts';
 export const httpLimits = {
 	budgetMs: defaults.REQUEST_TIMEOUT_MS,
 	maxBodyBytes: defaults.MAX_REQUEST_BODY_BYTES,
+	shutdownRetryAfterS: defaults.SHUTDOWN_RETRY_AFTER_S,
 };
 
 type TestAppDeps = Omit<AppDeps, 'modules'> & { checks: ReadinessChecks };
@@ -42,6 +43,7 @@ export function testApp(overrides: Partial<TestAppDeps> = {}) {
 		authenticate: deps.authenticate,
 		budgetMs: deps.budgetMs,
 		maxBodyBytes: deps.maxBodyBytes,
+		shutdownRetryAfterS: deps.shutdownRetryAfterS,
 		debugRoutes: deps.debugRoutes,
 	});
 	// The lifecycle and logger the app actually uses, which a test may have overridden.

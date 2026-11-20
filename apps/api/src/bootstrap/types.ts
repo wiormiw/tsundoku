@@ -42,6 +42,8 @@ export interface AppDeps extends HttpDeps {
 	modules: Module[];
 	/** `MAX_REQUEST_BODY_BYTES`: a larger body is refused with a 413 as it streams in. */
 	maxBodyBytes: number;
+	/** `SHUTDOWN_RETRY_AFTER_S`: the Retry-After on a request cut off by shutdown. */
+	shutdownRetryAfterS: number;
 	/** Resolves a request's headers to a session; see the session middleware. */
 	authenticate: Authenticate;
 	/** Mounts routes that provoke failures; off outside tests and local runs. */
