@@ -1,4 +1,5 @@
-import { BunSqlDatabase, schema, type Tx } from '@tsundoku/db';
+import type { UserView } from '@tsundoku/contracts';
+import { schema, type Tx } from '@tsundoku/db';
 import { withRollback } from '@tsundoku/db/testing';
 import { silentLogger } from '@tsundoku/lib/log';
 import type { AuthModuleDeps } from '#src/modules/auth/auth.types.ts';
@@ -6,21 +7,14 @@ import {
 	appDatabaseUrl,
 	isMigrated,
 	isPostgresReachable,
+	openDatabase,
 	ownerDatabaseUrl,
 } from '../../support/infra.ts';
 
 export const live = (await isPostgresReachable()) && (await isMigrated(ownerDatabaseUrl));
 
 /** The API's own role, so row-level security applies as in production. */
-export const database = new BunSqlDatabase({
-	url: appDatabaseUrl,
-	poolMax: 2,
-	idleTimeoutS: 5,
-	connectTimeoutS: 2,
-	closeTimeoutS: 2,
-	slowQueryMs: 10_000,
-	logger: silentLogger(),
-});
+export const database = openDatabase(appDatabaseUrl, 2);
 
 /** A user row, which better-auth owns and the app role may write; no settings row. */
 export async function insertUser(tx: Tx): Promise<string> {
@@ -37,3 +31,11 @@ export function inRollback(
 		work({ database: { db: tx, control: database.control }, logger: silentLogger() }, tx),
 	);
 }
+
+/** The session user a router or use case sees for `id`, as `insertUser` made it. */
+export const viewOf = (id: string): UserView => ({
+	id,
+	email: `${id}@example.test`,
+	name: 'T',
+	emailVerified: true,
+});

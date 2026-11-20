@@ -27,17 +27,21 @@ export const ownerDatabaseUrl =
 export const appDatabaseUrl =
 	Bun.env['DATABASE_URL'] ?? 'postgres://tsundoku_api:tsundoku_api@127.0.0.1:4632/tsundoku';
 
-/** Whether Postgres answers at the test URL; integration tests skip when it does not. */
-export async function isPostgresReachable(): Promise<boolean> {
-	const probe = new BunSqlDatabase({
-		url: ownerDatabaseUrl,
-		poolMax: 1,
+/** A pool on `url` sized for tests; the caller disposes it. Defaults to the API's own role. */
+export const openDatabase = (url = appDatabaseUrl, poolMax = 4) =>
+	new BunSqlDatabase({
+		url,
+		poolMax,
 		idleTimeoutS: 5,
 		connectTimeoutS: 2,
 		closeTimeoutS: 2,
 		slowQueryMs: 10_000,
 		logger: silentLogger(),
 	});
+
+/** Whether Postgres answers at the test URL; integration tests skip when it does not. */
+export async function isPostgresReachable(): Promise<boolean> {
+	const probe = openDatabase(ownerDatabaseUrl, 1);
 	try {
 		await probe.start(AbortSignal.timeout(3000));
 		return true;

@@ -5,10 +5,10 @@ import { Lifecycle } from '@tsundoku/lib/lifecycle';
 import { silentLogger } from '@tsundoku/lib/log';
 import { systemClock } from '@tsundoku/lib/time';
 import { createApp } from '#src/bootstrap/app.ts';
-import { createAuth } from '#src/infra/auth.ts';
 import { createAuthModule } from '#src/modules/auth/auth.module.ts';
 import { CLIENT_ADDRESS_HEADER } from '#src/shared/http/client-address.ts';
 import { memoryAuthCodes } from '../../support/auth-codes.ts';
+import { testAuth } from '../../support/auth.ts';
 import { memoryRateLimit } from '../../support/rate-limit.ts';
 import { database, live } from './support.ts';
 
@@ -19,18 +19,10 @@ function app() {
 	const logger = silentLogger();
 	const lifecycle = new Lifecycle(logger);
 	lifecycle.markReady();
-	const auth = createAuth({
+	const { auth } = testAuth({
 		database,
-		env: {
-			AUTH_SECRET: 'x'.repeat(32),
-			AUTH_BASE_URL: 'http://127.0.0.1:4600',
-			SIGNUP_ENABLED: false,
-			GOOGLE_CLIENT_ID: undefined,
-			GOOGLE_CLIENT_SECRET: undefined,
-		},
-		mailer: { async send() {} },
+		env: { SIGNUP_ENABLED: false },
 		rateLimit: memoryRateLimit(systemClock),
-		logger,
 		shutdown: lifecycle.signal,
 	});
 	return createApp({

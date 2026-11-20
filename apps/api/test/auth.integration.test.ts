@@ -1,4 +1,3 @@
-import { SQL } from 'bun';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import * as v from 'valibot';
 import { MeView, SessionTokenView } from '@tsundoku/contracts';
@@ -8,11 +7,14 @@ import { loadEnv } from '@tsundoku/lib/config';
 import { createLogger } from '@tsundoku/lib/log';
 import { ok } from '@tsundoku/lib/result';
 import { recordSpans } from '@tsundoku/lib/testing';
+import { systemClock } from '@tsundoku/lib/time';
 import { Env } from '#src/bootstrap/config.ts';
 import { buildContainer } from '#src/bootstrap/container.ts';
 import { start } from '#src/bootstrap/runtime.ts';
 import type { MailMessage } from '#src/infra/types.ts';
 import { challengeOf } from '#src/modules/auth/use-cases/exchange-native-code.ts';
+import { testUsers } from './support/auth.ts';
+import { memoryRateLimit } from './support/rate-limit.ts';
 import {
 	appDatabaseUrl,
 	isMigrated,
@@ -28,10 +30,9 @@ const live =
 	(await isValkeyReachable());
 const maybe = live ? describe : describe.skip;
 
-const owner = new SQL({ url: ownerDatabaseUrl, max: 2 });
+const users = testUsers('e2e');
+const { owner } = users;
 const password = 'correct horse 1';
-const emails: string[] = [];
-const userIds: string[] = [];
 const secrets: string[] = [];
 // A leak may carry the signed value, its decoded form or only the part before the signature.
 const addSecret = (value: string) => {
@@ -39,11 +40,7 @@ const addSecret = (value: string) => {
 		if (form !== '') secrets.push(form);
 	}
 };
-const email = () => {
-	const value = `e2e-${Bun.randomUUIDv7()}@example.test`;
-	emails.push(value);
-	return value;
-};
+const email = () => users.email();
 
 // Telemetry stays 'off': Telemetry.start() would register a second global provider (trap 4), so
 // the spans come from recordSpans(), which the container's tracer calls reach through the global API.
@@ -56,9 +53,6 @@ const env = loadEnv(Env, {
 	OBSERVABILITY_LEVEL: 'off',
 	LOG_LEVEL: 'trace',
 });
-
-import { systemClock } from '@tsundoku/lib/time';
-import { memoryRateLimit } from './support/rate-limit.ts';
 
 const spans = recordSpans();
 const logText: string[] = [];
@@ -100,8 +94,7 @@ const signUp = (address: string) =>
 	request('/auth/sign-up/email', json({ email: address, password, name: 'E2E' }));
 const signIn = (address: string) =>
 	request('/auth/sign-in/email', json({ email: address, password }));
-const userId = async (address: string) =>
-	(await owner`select id from "user" where email = ${address}`)[0]?.id as string | undefined;
+const userId = (address: string) => users.idOf(address);
 
 async function mailFor(address: string): Promise<MailMessage> {
 	for (let i = 0; i < 40; i++) {
@@ -117,16 +110,10 @@ beforeAll(() => {
 });
 
 afterAll(async () => {
-	const doomed = emails.splice(0);
-	if (doomed.length > 0) {
-		await owner`delete from audit where user_id in
-			(select id from "user" where email = any(${owner.array(doomed, 'text')}))
-			or user_id = any(${owner.array(userIds, 'uuid')})`;
-		await owner`delete from "user" where email = any(${owner.array(doomed, 'text')})`;
-	}
+	await users.cleanup();
 	await started?.resources[Symbol.asyncDispose]();
 	await container.dispose();
-	await owner.close();
+	await users.close();
 });
 
 maybe('auth, end to end through the real app', () => {
@@ -161,7 +148,7 @@ maybe('auth, end to end through the real app', () => {
 		expect(view.settings.timezone).toBe('Asia/Jakarta');
 		expect(view.user.email).toBe(address);
 		const id = view.user.id;
-		userIds.push(id);
+		users.track(id);
 
 		const patched = await request('/me/settings', {
 			method: 'PATCH',
@@ -230,7 +217,6 @@ maybe('auth, end to end through the real app', () => {
 		for (const address of [a, b]) expect((await signUp(address)).status).toBe(200);
 		const [idA, idB] = [await userId(a), await userId(b)];
 		expect(idA).toBeString();
-		for (const id of [idA, idB]) if (id) userIds.push(id);
 		expect(idB).toBeString();
 
 		const database = container.get('database');
