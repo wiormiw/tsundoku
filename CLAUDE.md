@@ -77,7 +77,11 @@ Valkey 4679, OTLP/gRPC 4617, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki
     what contracts don't describe: deps, use-case inputs and results, internal state.
   - A set of values (a union, an `as const` tuple, a `picklist`) is written once. Write the tuple
     (a small import-free module such as `lib/observability.ts`, so config can read it without the
-    SDK) and derive the type: `(typeof OTLP_PROTOCOLS)[number]`; `oneOfEnv(OTLP_PROTOCOLS, …)`.
+    SDK) and derive the type: `(typeof OTLP_PROTOCOLS)[number]`; `oneOfEnv(OTLP_PROTOCOLS, …)`. A
+    map over the set is `Record<ThatType, …>` (`SEVERITY` over `LogLevel`), so the compiler keeps it
+    whole; the text rule reads unions, tuples and picklists, not object keys. A setting's default
+    lives beside its tuple (`DEFAULT_OBSERVABILITY_LEVEL`), and a lib `baseEnv` key an app
+    overrides is deleted from `baseEnv`: the app owns it.
   - Two declarations never share three identical members. Put the shared ones in a base interface
     (`HttpDeps`, `RequestContext`) and `extend` it, or `extends Pick<Other, 'a' | 'b'>`.
   - `@tsundoku/contracts` is a leaf: it imports only `valibot`, so `lib` (which takes `ProblemView`
