@@ -1,0 +1,37 @@
+import { eq } from 'drizzle-orm';
+import { userSettings, type Tx } from '@tsundoku/db';
+import type { SettingsView, UpdateSettingsBody } from '@tsundoku/contracts';
+
+const columns = {
+	timezone: userSettings.timezone,
+	emailReminders: userSettings.emailReminders,
+	llmEnabled: userSettings.llmEnabled,
+};
+
+/**
+ * Makes sure the user has a settings row. `user.create.after` can fail once the user exists, so
+ * the row cannot be assumed; the defaults are the column defaults.
+ */
+export async function ensureSettings(tx: Tx, userId: string): Promise<void> {
+	await tx.insert(userSettings).values({ userId }).onConflictDoNothing();
+}
+
+export async function readSettings(tx: Tx, userId: string): Promise<SettingsView> {
+	const [row] = await tx.select(columns).from(userSettings).where(eq(userSettings.userId, userId));
+	if (!row) throw new Error('settings row missing after ensureSettings');
+	return row;
+}
+
+export async function updateSettingsRow(
+	tx: Tx,
+	userId: string,
+	patch: UpdateSettingsBody,
+): Promise<SettingsView> {
+	const [row] = await tx
+		.update(userSettings)
+		.set({ ...patch, updatedAt: new Date() })
+		.where(eq(userSettings.userId, userId))
+		.returning(columns);
+	if (!row) throw new Error('settings row missing after ensureSettings');
+	return row;
+}
