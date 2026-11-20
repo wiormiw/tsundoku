@@ -4,6 +4,7 @@ import {
 	ROOT_CONTEXT,
 	SpanKind,
 	SpanStatusCode,
+	TraceFlags,
 	context,
 	trace,
 } from '@opentelemetry/api';
@@ -25,6 +26,14 @@ const exported = (span: ReturnType<typeof recorder.spans>[number] | undefined) =
 	JSON.stringify({ attributes: span?.attributes, events: span?.events, status: span?.status });
 beforeEach(() => recorder.reset());
 
+// A request the head sampler dropped: a valid trace id, flagged not sampled, with no recording span.
+const SAMPLED_OUT = {
+	traceId: '0af7651916cd43dd8448eb211c80319c',
+	spanId: 'b7ad6b7169203331',
+	traceFlags: TraceFlags.NONE,
+};
+const underSampledOutParent = trace.setSpan(ROOT_CONTEXT, trace.wrapSpanContext(SAMPLED_OUT));
+
 describe('tracedChild', () => {
 	test('records no span when there is no active parent', async () => {
 		expect(await tracedChild('probe', {}, async () => 1)).toBe(1);
@@ -41,6 +50,18 @@ describe('tracedChild', () => {
 		expect(probe?.parentSpanContext?.spanId).toBe(
 			spans.find((s) => s.name === 'parent')?.spanContext().spanId,
 		);
+	});
+});
+
+describe('tracedChild under a sampled-out parent', () => {
+	test('records nothing, hands fn an invalid span, and leaves the parent active', async () => {
+		await context.with(underSampledOutParent, () =>
+			tracedChild('probe', {}, async (span) => {
+				expect(trace.isSpanContextValid(span.spanContext())).toBe(false);
+				expect(trace.getActiveSpan()?.spanContext().traceId).toBe(SAMPLED_OUT.traceId);
+			}),
+		);
+		expect(recorder.spans()).toEqual([]);
 	});
 });
 
@@ -365,6 +386,11 @@ describe('currentTraceparent', () => {
 		expect(header).toBe(`00-${traceId}-${spanId}-01`);
 	});
 
+	test('a sampled-out parent still propagates, flagged 00, so the decision follows the trace', () => {
+		const header = context.with(underSampledOutParent, () => currentTraceparent());
+		expect(header).toBe(`00-${SAMPLED_OUT.traceId}-${SAMPLED_OUT.spanId}-00`);
+	});
+
 	test('is undefined for a span with no valid context, rather than an all-zero header', () => {
 		// What the no-op tracer hands out when telemetry is off.
 		const none = trace.setSpan(ROOT_CONTEXT, trace.wrapSpanContext(INVALID_SPAN_CONTEXT));
@@ -373,6 +399,12 @@ describe('currentTraceparent', () => {
 });
 
 describe('propagation', () => {
+	test('a consumer of a sampled-out trace is sampled out too, not sampled on its own', async () => {
+		const header = `00-${SAMPLED_OUT.traceId}-${SAMPLED_OUT.spanId}-00`;
+		expect(await withConsumerSpan('consume x', header, async () => 1)).toBe(1);
+		expect(recorder.spans()).toEqual([]);
+	});
+
 	test("a consumer span continues the producer's trace", async () => {
 		const parent = await traced('publish', {}, async () => currentTraceparent());
 		await withConsumerSpan('consume realm.member_changed', parent, async () => undefined);
