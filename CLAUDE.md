@@ -134,8 +134,16 @@ Valkey 4679, OTLP/gRPC 4617, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki
 - **One error funnel.** Deliberate failures are classes from `@tsundoku/lib/errors`; services return
   `Result`s, and `middleware/error-handler.ts` renders them as problem+json. `throw` is for bugs and
   infrastructure failing.
-- **Timeouts are config, and ordered.** Startup asserts `PRE_STOP_DELAY_MS + DRAIN_TIMEOUT_MS +
-  DB_CLOSE_TIMEOUT_S * 1000 < SHUTDOWN_TIMEOUT_MS`. Every await on I/O takes an `AbortSignal`.
+- **Tunables are config, never a constant in code.** A timeout, TTL, limit, size or rate someone
+  might tune per deployment is an `Env` key with its default in `bootstrap/config.ts` (and a line
+  in `.env.example`), passed in through options or deps: no `const X_TIMEOUT_MS = 500` in a
+  container, a use case or a lib. Constants are for what is not a choice: protocol values (499),
+  unit conversions, key namespaces, regexes. Tests read defaults from `test/support/env.ts`
+  (`defaults`), not by repeating the number.
+- **Timeouts are ordered.** Startup asserts `PRE_STOP_DELAY_MS + DRAIN_TIMEOUT_MS +
+  DB_CLOSE_TIMEOUT_S * 1000 < SHUTDOWN_TIMEOUT_MS`, and that a request's own waits
+  (`HEALTH_CHECK_TIMEOUT_MS`, `RATE_LIMIT_TIMEOUT_MS`) fit inside `REQUEST_TIMEOUT_MS`. Every await
+  on I/O takes an `AbortSignal`.
 - **Comments say why, briefly.**
 - **One code style:** tabs, single quotes, 100 columns (`.oxfmtrc.json`).
 - **`docs/`, `.superpowers/`, `*.plan.md` and `.env` stay out of git** (they are in `.gitignore`).

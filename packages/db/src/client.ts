@@ -11,9 +11,6 @@ export type { DatabaseOptions, Db, Tx, Executor } from './types.ts';
 
 export const connect = (sql: SQL) => drizzle({ client: sql, relations });
 
-/** A health check that waits longer than this is already a failed one. */
-const CHECK_TIMEOUT_MS = 1000;
-
 export class BunSqlDatabase implements Resource {
 	readonly name = 'database';
 	#sql: SQL;
@@ -32,7 +29,7 @@ export class BunSqlDatabase implements Resource {
 		const connections = {
 			url: options.url,
 			idleTimeout: options.idleTimeoutS,
-			maxLifetime: 60 * 30,
+			maxLifetime: options.maxLifetimeS,
 			connectionTimeout: options.connectTimeoutS,
 		};
 		this.#sql = new SQL({
@@ -83,7 +80,7 @@ export class BunSqlDatabase implements Resource {
 	async check(signal: AbortSignal): Promise<HealthResult> {
 		if (this.#disposal) return { ok: false, detail: 'database closed' };
 		// A saturated pool queues the query behind busy connections, so the check bounds its own wait.
-		const limit = AbortSignal.any([signal, AbortSignal.timeout(CHECK_TIMEOUT_MS)]);
+		const limit = AbortSignal.any([signal, AbortSignal.timeout(this.#options.checkTimeoutMs)]);
 		try {
 			await this.#execute(this.#sql`SELECT 1`, limit, 'select', tracedChild);
 			return { ok: true };

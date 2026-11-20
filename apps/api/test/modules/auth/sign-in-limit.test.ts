@@ -11,6 +11,8 @@ import { memoryAuthCodes } from '../../support/auth-codes.ts';
 import { testAuth } from '../../support/auth.ts';
 import { memoryRateLimit } from '../../support/rate-limit.ts';
 import { database, live } from './support.ts';
+import { httpLimits } from '../../support/app.ts';
+import { defaults } from '../../support/env.ts';
 
 const maybe = live ? describe : describe.skip;
 
@@ -35,10 +37,12 @@ function app() {
 				logger,
 				authCodes: memoryAuthCodes(systemClock),
 				redirectUris: [],
+				flowTtlS: defaults.NATIVE_FLOW_TTL_S,
+				codeTtlS: defaults.NATIVE_CODE_TTL_S,
 			}),
 		],
 		authenticate: async () => undefined,
-		budgetMs: 10_000,
+		...httpLimits,
 		debugRoutes: false,
 	});
 }

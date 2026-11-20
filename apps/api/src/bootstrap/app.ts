@@ -21,7 +21,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 			}),
 		)
 		.use(securityHeaders)
-		.use((c, next) => bodyCeiling(c, next))
+		.use(bodyCeiling(deps.maxBodyBytes))
 		.use(session(deps.authenticate));
 	for (const module of deps.modules) app.route('/', module.routes);
 

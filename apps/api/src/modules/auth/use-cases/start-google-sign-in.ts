@@ -11,9 +11,6 @@ import { err, ok, type Result } from '@tsundoku/lib/result';
 import type { BrowserRedirect, NativeDeps } from '#src/modules/auth/auth.types.ts';
 import { callAuthApi, responseProblem } from '#src/modules/auth/use-cases/translate-auth-error.ts';
 
-/** How long the browser has to finish at Google; better-auth's own state cookie lasts 5 minutes. */
-export const FLOW_TTL_S = 600;
-
 /**
  * Opens a native sign-in: the redirect must be on the allowlist (checked before anything is
  * stored or sent), the flow is parked in Valkey under a fresh id, and better-auth supplies the
@@ -56,7 +53,7 @@ export async function startGoogleSignIn(
 			redirectUri: query.redirect_uri,
 			clientState: query.state,
 		},
-		FLOW_TTL_S,
+		deps.flowTtlS,
 		signal,
 	);
 	return ok({ location: url, cookies: response.headers.getSetCookie() });

@@ -7,6 +7,7 @@ import { captureLogger } from '@tsundoku/lib/testing';
 import { createApp } from '#src/bootstrap/app.ts';
 import { requireUser } from '#src/shared/http/session.ts';
 import type { AppEnv, AuthenticatedSession, Authenticate } from '#src/shared/http/types.ts';
+import { httpLimits } from '../support/app.ts';
 
 const USER_ID = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
 const found: AuthenticatedSession = {
@@ -24,7 +25,7 @@ function appWith(authenticate: Authenticate) {
 		lifecycle,
 		modules: [{ name: 'probe', routes }],
 		authenticate,
-		budgetMs: 5000,
+		...httpLimits,
 		debugRoutes: false,
 	});
 	return { app, lines };

@@ -15,6 +15,10 @@ export interface AuthModuleDeps {
 	authCodes: AuthCodeStore;
 	/** `NATIVE_REDIRECT_URIS`: a `redirect_uri` is accepted only if it equals one of these. */
 	redirectUris: readonly string[];
+	/** `NATIVE_FLOW_TTL_S`: how long a started sign-in waits for the browser to come back. */
+	flowTtlS: number;
+	/** `NATIVE_CODE_TTL_S`: how long the one-time code waits for the app's exchange. */
+	codeTtlS: number;
 }
 
 /** What a use case takes from the module; better-auth is only for those that call it. */
@@ -22,7 +26,10 @@ export type AuthUseCaseDeps = Pick<AuthModuleDeps, 'database' | 'logger'>;
 export type AuthApiDeps = Pick<AuthModuleDeps, 'database' | 'logger' | 'auth'>;
 
 /** What the native sign-in routes need: better-auth's API, the one-time store and the allowlist. */
-export interface NativeDeps extends Pick<AuthModuleDeps, 'authCodes' | 'redirectUris'> {
+export interface NativeDeps extends Pick<
+	AuthModuleDeps,
+	'authCodes' | 'redirectUris' | 'flowTtlS' | 'codeTtlS'
+> {
 	auth: Pick<Auth, 'api'>;
 }
 

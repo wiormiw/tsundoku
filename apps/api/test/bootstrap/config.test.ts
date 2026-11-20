@@ -89,6 +89,16 @@ describe('Env', () => {
 		expect(() => assertEnvBudgets({ ...env, SHUTDOWN_TIMEOUT_MS: 18_001 })).not.toThrow();
 	});
 
+	test.each(['HEALTH_CHECK_TIMEOUT_MS', 'RATE_LIMIT_TIMEOUT_MS'] as const)(
+		'%s must fit inside the request deadline',
+		(key) => {
+			const env = loadEnv(Env, required);
+			const deadline = env.REQUEST_TIMEOUT_MS;
+			expect(() => assertEnvBudgets({ ...env, [key]: deadline })).toThrow(key);
+			expect(() => assertEnvBudgets({ ...env, [key]: deadline - 1 })).not.toThrow();
+		},
+	);
+
 	test('debug routes are refused in production', () => {
 		const prod = loadEnv(Env, { ...required, NODE_ENV: 'production', DEBUG_ROUTES: 'true' });
 		expect(() => assertEnvSafe(prod)).toThrow('DEBUG_ROUTES');

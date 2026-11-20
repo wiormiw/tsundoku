@@ -1,14 +1,17 @@
+import type { ConnectionOptions } from '@tsundoku/lib/lifecycle';
 import type { Logger } from '@tsundoku/lib/log';
 import type { connect } from './client.ts';
 import type { AUDIT_ACTIONS } from './schema/audit.ts';
 
-export interface DatabaseOptions {
-	url: string;
+/** `checkTimeoutMs` also bounds a readiness check queued behind a saturated pool. */
+export interface DatabaseOptions extends ConnectionOptions {
 	poolMax: number;
 	idleTimeoutS: number;
 	connectTimeoutS: number;
 	/** How long disposal waits for in-flight queries before closing connections. */
 	closeTimeoutS: number;
+	/** A connection older than this is recycled, before infrastructure drops it silently. */
+	maxLifetimeS: number;
 	/** Queries slower than this are logged at warn, with operation and duration only. */
 	slowQueryMs: number;
 	/**
@@ -20,7 +23,6 @@ export interface DatabaseOptions {
 		lockTimeoutMs: number;
 		idleInTransactionTimeoutMs: number;
 	};
-	logger: Logger;
 }
 
 export type Db = ReturnType<typeof connect>;

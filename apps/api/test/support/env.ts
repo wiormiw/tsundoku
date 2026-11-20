@@ -10,3 +10,6 @@ export const unreachableEnv = (overrides: Record<string, string> = {}) =>
 		OBSERVABILITY_LEVEL: 'off',
 		...overrides,
 	});
+
+/** Every setting at its default: what tests take instead of repeating a value from config.ts. */
+export const defaults = unreachableEnv();

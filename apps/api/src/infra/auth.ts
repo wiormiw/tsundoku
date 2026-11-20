@@ -24,7 +24,13 @@ interface AuthOptions {
 	database: Pick<BunSqlDatabase, 'db' | 'control'>;
 	env: Pick<
 		Env,
-		'AUTH_SECRET' | 'AUTH_BASE_URL' | 'SIGNUP_ENABLED' | 'GOOGLE_CLIENT_ID' | 'GOOGLE_CLIENT_SECRET'
+		| 'AUTH_SECRET'
+		| 'AUTH_BASE_URL'
+		| 'SIGNUP_ENABLED'
+		| 'GOOGLE_CLIENT_ID'
+		| 'GOOGLE_CLIENT_SECRET'
+		| 'AUTH_RATE_LIMIT_MAX'
+		| 'AUTH_RATE_LIMIT_WINDOW_S'
 	>;
 	mailer: Mailer;
 	/** Shared buckets (Valkey), so a limit holds across API instances and restarts. */
@@ -44,6 +50,8 @@ const { user, session, account, verification, userSettings } = schema;
 export function createAuth(options: AuthOptions) {
 	const { database, env, mailer, shutdown } = options;
 	const log = options.logger.child({ component: 'auth' });
+	// Guessing a password and registering in bulk are throttled alike, per client address.
+	const credentialAttempts = { window: env.AUTH_RATE_LIMIT_WINDOW_S, max: env.AUTH_RATE_LIMIT_MAX };
 
 	// A failed hook fails the operation, but `user.create.after` runs once the user row is written,
 	// so the user can be left without a settings row: settings reads create it lazily. Only the
@@ -126,8 +134,8 @@ export function createAuth(options: AuthOptions) {
 			enabled: true,
 			customStorage: options.rateLimit,
 			customRules: {
-				'/sign-in/email': { window: 60, max: 5 },
-				'/sign-up/email': { window: 60, max: 5 },
+				'/sign-in/email': credentialAttempts,
+				'/sign-up/email': credentialAttempts,
 			},
 		},
 		user: {

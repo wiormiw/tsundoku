@@ -54,6 +54,8 @@ export function authRouter(deps: AuthModuleDeps) {
 		auth: deps.auth,
 		authCodes: deps.authCodes,
 		redirectUris: deps.redirectUris,
+		flowTtlS: deps.flowTtlS,
+		codeTtlS: deps.codeTtlS,
 	};
 	return new Hono<AppEnv>()
 		.get('/me', async (c) => {
