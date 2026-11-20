@@ -47,8 +47,14 @@ export interface AsUserOptions {
 	signal: AbortSignal;
 	/** Names the operation for spans and metrics. */
 	operation: string;
-	/** The pool that sends the cancel; defaults to `db`. A test inside `withRollback` passes the pool. */
-	cancelVia?: Db;
 	/** Where a failed cancel request is logged, at debug. */
 	logger?: Logger;
+}
+
+/** Where `asUser` runs and where it sends a cancel from. */
+export interface SqlTarget {
+	/** The pool, or a transaction (a test's `withRollback`), the work runs on. */
+	db: Executor;
+	/** A pool other than `db`'s connection, so a cancel is never queued behind the statement. */
+	control: Db;
 }

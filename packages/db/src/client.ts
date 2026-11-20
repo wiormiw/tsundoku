@@ -18,6 +18,8 @@ export class BunSqlDatabase implements Resource {
 	readonly name = 'database';
 	#sql: SQL;
 	#db: Db;
+	#control: SQL;
+	#controlDb: Db;
 	#options: DatabaseOptions;
 	#log: Logger;
 	#host: string;
@@ -42,6 +44,16 @@ export class BunSqlDatabase implements Resource {
 			}),
 		});
 		this.#db = connect(this.#sql);
+		// Cancels travel on their own connection: the work pool may be saturated by the very
+		// statement being cancelled.
+		this.#control = new SQL({
+			url: options.url,
+			max: 1,
+			idleTimeout: options.idleTimeoutS,
+			maxLifetime: 60 * 30,
+			connectionTimeout: options.connectTimeoutS,
+		});
+		this.#controlDb = connect(this.#control);
 		this.#options = options;
 		this.#log = options.logger.child({ component: 'db' });
 		this.#host = URL.canParse(options.url) ? new URL(options.url).hostname : 'unknown';
@@ -49,6 +61,11 @@ export class BunSqlDatabase implements Resource {
 
 	get db(): Db {
 		return this.#db;
+	}
+
+	/** A separate one-connection pool for cancel requests; see `asUser`. */
+	get control(): Db {
+		return this.#controlDb;
 	}
 
 	get sql(): SQL {
@@ -131,7 +148,10 @@ export class BunSqlDatabase implements Resource {
 
 	[Symbol.asyncDispose](): Promise<void> {
 		this.#disposal ??= (async () => {
-			await this.#sql.close({ timeout: this.#options.closeTimeoutS });
+			await Promise.all([
+				this.#sql.close({ timeout: this.#options.closeTimeoutS }),
+				this.#control.close({ timeout: this.#options.closeTimeoutS }),
+			]);
 			this.#log.info('connection pool closed');
 		})();
 		return this.#disposal;

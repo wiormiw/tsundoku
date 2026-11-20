@@ -41,17 +41,17 @@ afterAll(async () => {
 
 describe.skipIf(!live)('asUser', () => {
 	test('returns only the caller rows', async () => {
-		await asUser(app.db, { userId: alice, signal: never, operation: 'insert' }, async (tx) => {
+		await asUser(app, { userId: alice, signal: never, operation: 'insert' }, async (tx) => {
 			await insert(tx, alice);
 			return ok(null);
 		});
-		await asUser(app.db, { userId: bob, signal: never, operation: 'insert' }, async (tx) => {
+		await asUser(app, { userId: bob, signal: never, operation: 'insert' }, async (tx) => {
 			await insert(tx, bob);
 			await insert(tx, bob);
 			return ok(null);
 		});
 		const seen = (userId: string) =>
-			asUser(app.db, { userId, signal: never, operation: 'select' }, async (tx) => {
+			asUser(app, { userId, signal: never, operation: 'select' }, async (tx) => {
 				const rows = await tx.execute<{ user_id: string }>(sql.raw(`SELECT user_id FROM ${table}`));
 				return ok(rows.map((r) => r.user_id));
 			});
@@ -64,7 +64,7 @@ describe.skipIf(!live)('asUser', () => {
 	test('an err result rolls back the insert', async () => {
 		const before = await count(owner);
 		const result = await asUser(
-			app.db,
+			app,
 			{ userId: alice, signal: never, operation: 'insert' },
 			async (tx) => {
 				await insert(tx, alice);
@@ -80,8 +80,8 @@ describe.skipIf(!live)('asUser', () => {
 		const reason = new Error('caller gave up');
 		const began = performance.now();
 		const running = asUser(
-			single.db,
-			{ userId: alice, signal: controller.signal, operation: 'sleep', cancelVia: app.db },
+			single,
+			{ userId: alice, signal: controller.signal, operation: 'sleep' },
 			async (tx) => {
 				await tx.execute(sql`SELECT pg_sleep(5)`);
 				return ok(null);
@@ -105,7 +105,7 @@ describe.skipIf(!live)('asUser', () => {
 	test('a signal aborted beforehand rejects without a query', async () => {
 		const reason = new Error('already gone');
 		const result = await asUser(
-			single.db,
+			single,
 			{ userId: alice, signal: AbortSignal.abort(reason), operation: 'select' },
 			async () => ok(null),
 		).then(
@@ -114,5 +114,28 @@ describe.skipIf(!live)('asUser', () => {
 		);
 		expect(result).toBe(reason);
 		expect(await count(single)).toBeGreaterThanOrEqual(0);
+	});
+
+	test('an abort between statements rolls back and rejects with the reason', async () => {
+		const controller = new AbortController();
+		const reason = new Error('late abort');
+		const id = Bun.randomUUIDv7();
+		const outcome = await asUser(
+			app,
+			{ userId: alice, signal: controller.signal, operation: 'insert' },
+			async (tx) => {
+				await tx.execute(
+					sql.raw(`INSERT INTO ${table} (id, user_id) VALUES ('${id}', '${alice}')`),
+				);
+				controller.abort(reason);
+				return ok(null);
+			},
+		).then(
+			() => 'resolved' as const,
+			(error: unknown) => error,
+		);
+		expect(outcome).toBe(reason);
+		const rows = await owner.sql.unsafe(`SELECT id FROM ${table} WHERE id = '${id}'`);
+		expect(rows).toHaveLength(0);
 	});
 });
