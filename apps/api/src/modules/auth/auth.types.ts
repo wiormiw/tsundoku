@@ -30,6 +30,7 @@ export interface SignOutEverywhereInput {
 }
 
 export interface DeleteAccountInput {
+	userId: string;
 	headers: Headers;
 	password?: string | undefined;
 }

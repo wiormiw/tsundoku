@@ -9,6 +9,7 @@ import { createAuthModule } from '#src/modules/auth/auth.module.ts';
 import type { AuthModuleDeps } from '#src/modules/auth/auth.types.ts';
 import type { AuthenticatedSession } from '#src/shared/http/types.ts';
 import { database, insertUser, live } from './support.ts';
+import { schema, type Tx } from '@tsundoku/db';
 import { withRollback } from '@tsundoku/db/testing';
 import { sql } from 'drizzle-orm';
 
@@ -116,14 +117,14 @@ describe('auth router', () => {
 		[422, 'common.request.validation_failed'],
 		[429, 'common.request.rate_limited'],
 		[500, 'common.server.unexpected'],
-		[404, 'common.server.unexpected'],
+		[404, 'common.route.not_found'],
 	])('the catch-all maps better-auth %i to %s', async (status, code) => {
 		const { app } = build({
 			handler: async () => Response.json({ code: 'X', message: 'm' }, { status }),
 		});
 		const res = await app.request('/auth/anything');
-		// ValidationFailed is a 400 whichever status better-auth used; an unmapped 404 is a 500.
-		expect(res.status).toBe(status === 404 ? 500 : status === 422 ? 400 : status);
+		// ValidationFailed is a 400 whichever status better-auth used.
+		expect(res.status).toBe(status === 422 ? 400 : status);
 		expect((await problem(res)).code).toBe(code);
 	});
 
@@ -157,21 +158,6 @@ describe('auth router', () => {
 		const res = await app.request('/auth/verify-email?token=t');
 		expect(res.status).toBe(302);
 		expect(res.headers.get('location')).toBe('/x');
-	});
-
-	test('DELETE /me/sessions revokes before it audits', async () => {
-		let revoked = 0;
-		const { app } = build({
-			revokeSessions: async () => {
-				revoked++;
-				return { status: true };
-			},
-		});
-		// The database here throws on touch: the revoke has happened by then, and the audit is covered
-		// by the database-backed test below.
-		const res = await app.request('/me/sessions', { method: 'DELETE', headers: bearer });
-		expect(revoked).toBe(1);
-		expect(res.status).toBe(500);
 	});
 
 	test('DELETE /me with a wrong password is a 400 problem, not a bare error', async () => {
@@ -225,6 +211,30 @@ describe('auth router', () => {
 	});
 });
 
+/** The app over a fake better-auth and a transaction the test owns, signed in as `id`. */
+function dbApp(tx: Tx, id: string, fake: FakeAuth) {
+	const { logger } = captureLogger();
+	const lifecycle = new Lifecycle(logger);
+	lifecycle.markReady();
+	const deps = {
+		auth: {
+			handler: async () => new Response('{}'),
+			api: { revokeSessions: fake.revokeSessions, deleteUser: fake.deleteUser },
+		},
+		database: { db: tx, control: database.control },
+		logger: silentLogger(),
+	} as unknown as AuthModuleDeps;
+	const user = { id, email: `${id}@example.test`, name: 'T', emailVerified: true };
+	return createApp({
+		logger,
+		lifecycle,
+		modules: [createAuthModule(deps)],
+		authenticate: async () => ({ user, sessionId: 's' }),
+		budgetMs: 5000,
+		debugRoutes: false,
+	});
+}
+
 const maybe = live ? describe : describe.skip;
 
 maybe('auth router over the database', () => {
@@ -271,6 +281,71 @@ maybe('auth router over the database', () => {
 				sql`select action from audit where user_id = ${id}`,
 			);
 			expect(rows.map((r) => r.action)).toEqual(['sign_out_everywhere']);
+		});
+	});
+
+	test('DELETE /me/sessions revokes once, before the audit row is written, and answers 204', async () => {
+		await withRollback(database.db, async (tx) => {
+			const id = await insertUser(tx);
+			const auditedAtRevoke: number[] = [];
+			const app = dbApp(tx, id, {
+				revokeSessions: async () => {
+					const rows = await tx.execute(sql`select 1 from audit where user_id = ${id}`);
+					auditedAtRevoke.push(rows.length);
+					return { status: true };
+				},
+			});
+			const res = await app.request('/me/sessions', { method: 'DELETE', headers: bearer });
+			expect(res.status).toBe(204);
+			expect(auditedAtRevoke).toEqual([0]);
+		});
+	});
+
+	test('DELETE /me without a password is refused for a password account and never reaches better-auth', async () => {
+		await withRollback(database.db, async (tx) => {
+			const id = await insertUser(tx);
+			await tx.insert(schema.account).values({
+				id: Bun.randomUUIDv7(),
+				accountId: id,
+				providerId: 'credential',
+				userId: id,
+				password: 'x',
+			});
+			let called = 0;
+			const app = dbApp(tx, id, {
+				deleteUser: async () => {
+					called++;
+					return { success: true };
+				},
+			});
+			const res = await app.request('/me', { method: 'DELETE', headers: bearer });
+			expect(res.status).toBe(400);
+			const body = await problem(res);
+			expect(body.code).toBe('common.request.validation_failed');
+			expect(body.details).toEqual({ reason: 'PASSWORD_REQUIRED' });
+			expect(called).toBe(0);
+		});
+	});
+
+	test('DELETE /me without a password reaches better-auth for a user with no password login', async () => {
+		await withRollback(database.db, async (tx) => {
+			const id = await insertUser(tx);
+			await tx.insert(schema.account).values({
+				id: Bun.randomUUIDv7(),
+				accountId: 'g',
+				providerId: 'google',
+				userId: id,
+			});
+			let called = 0;
+			const app = dbApp(tx, id, {
+				deleteUser: async () => {
+					called++;
+					return { success: true };
+				},
+			});
+			const res = await app.request('/me', { method: 'DELETE', headers: bearer });
+			expect(res.status).toBe(204);
+			expect(called).toBe(1);
 		});
 	});
 });

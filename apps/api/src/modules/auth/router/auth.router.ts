@@ -84,11 +84,11 @@ export function authRouter(deps: AuthModuleDeps) {
 			return result.ok ? noContent(c) : problemResponse(c, result.error);
 		})
 		.delete('/me', async (c) => {
-			requireUser(c);
+			const { user } = requireUser(c);
 			const { password } = await readBody(c, DeleteAccountBody, true);
 			const result = await deleteAccount(
 				apiDeps,
-				{ headers: c.req.raw.headers, password },
+				{ userId: user.id, headers: c.req.raw.headers, password },
 				c.var.signal,
 			);
 			return result.ok ? noContent(c) : problemResponse(c, result.error);
