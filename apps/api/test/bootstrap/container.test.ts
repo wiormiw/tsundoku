@@ -9,6 +9,7 @@ import { RuntimeMetrics } from '#src/infra/runtime-metrics.ts';
 const env = loadEnv(Env, {
 	DATABASE_URL: 'postgres://u:p@127.0.0.1:1/db',
 	VALKEY_URL: 'redis://127.0.0.1:1',
+	AUTH_SECRET: 'x'.repeat(32),
 	OBSERVABILITY_LEVEL: 'off',
 	LOG_LEVEL: 'fatal',
 });
@@ -22,6 +23,8 @@ describe('buildContainer', () => {
 			expect(container.get('lifecycle').phase()).toBe('starting');
 			expect(container.get('database')).toBeInstanceOf(BunSqlDatabase);
 			expect(container.get('valkey')).toBeInstanceOf(Valkey);
+			expect(container.get('mailer').send).toBeFunction();
+			expect(container.get('auth').handler).toBeFunction();
 			expect(container.get('runtimeMetrics')).toBeInstanceOf(RuntimeMetrics);
 			expect(container.get('telemetry')[Symbol.asyncDispose]).toBeFunction();
 			expect(container.get('logger')).toBeDefined();

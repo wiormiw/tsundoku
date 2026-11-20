@@ -38,6 +38,7 @@ function spawnApi(overrides: Record<string, string> = {}): Child {
 			HOME: Bun.env['HOME'] ?? '',
 			DATABASE_URL: ownerDatabaseUrl,
 			VALKEY_URL: valkeyUrl,
+			AUTH_SECRET: 'x'.repeat(32),
 			OBSERVABILITY_LEVEL: 'off',
 			LOG_LEVEL: 'debug',
 			DEBUG_ROUTES: 'true',
