@@ -92,6 +92,10 @@ Valkey 4679, OTLP/gRPC 4617, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki
   `drain`, `check`, and `Symbol.asyncDispose`) added to a `ResourceStack` in startup order. Drain
   and disposal run in reverse and keep going past a failure. Constructors are sync and
   side-effect free; connecting happens in `start`, reached through a static async factory.
+- **A class holds state across calls; everything else is a function.** `Lifecycle` (phase and the
+  root signal), `ResourceStack`, `BunSqlDatabase` and `Valkey` are classes with `#private` fields; use
+  cases, mappers and route handlers are plain functions. A test fakes a class with
+  `Pick<Class, 'method'>`, since `#` fields make the full type nominal.
 - **Standard JS only** (the code must run unchanged under type stripping): `#private` fields and
   methods, no TS `private`, no `enum`, no `namespace`, no parameter properties. Use `as const`
   objects or unions. `tsconfig.base.json` sets `erasableSyntaxOnly`.
@@ -192,3 +196,9 @@ tests that need several connections commit uniquely named rows and delete exactl
     reports a failed export only through its diag logger (off by default), so `createOtlpExporters`
     warns once a minute itself. `createTelemetry` registers global providers, so a test of it runs
     in a child process (`packages/lib/test/support/dead-endpoint.ts`), never in the shared one.
+24. **Spans never set `SpanStatusCode.OK`.** On success the status stays UNSET (OK is for an
+    operator overriding an error, per the OTel spec). `traced` owns the span lifecycle, including a
+    returned `err`, a throw and cancellation; `withConsumerSpan` delegates to it. `currentTraceparent`
+    goes through `propagation.inject`, so an invalid span (telemetry off) yields no header, not an
+    all-zero one. `isAbortError` and `isTimeout` (`@tsundoku/lib/abort`) accept a `DOMException` or
+    a plain `Error` with that name: libraries throw the plain kind.
