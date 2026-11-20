@@ -9,10 +9,14 @@ import {
 	type BunSqlDatabase,
 	type Tx,
 } from '@tsundoku/db';
+import * as v from 'valibot';
+import { UserView } from '@tsundoku/contracts';
+import { untilAborted } from '@tsundoku/lib/abort';
 import type { Logger } from '@tsundoku/lib/log';
 import { ok } from '@tsundoku/lib/result';
 import type { Env } from '#src/bootstrap/config.ts';
-import type { Mailer } from '#src/infra/types.ts';
+import type { Auth, Mailer } from '#src/infra/types.ts';
+import type { Authenticate } from '#src/shared/http/types.ts';
 
 interface AuthOptions {
 	/** The adapter reads `db`; the hooks run `asUser`, which cancels through `control`. */
@@ -153,4 +157,25 @@ export function createAuth(options: AuthOptions) {
 			},
 		},
 	});
+}
+
+/**
+ * Resolves headers to a session through better-auth. It takes no signal, so the wait is cut short
+ * here. The user is parsed against the contract: a violation is our bug and throws (a 500).
+ */
+export function createAuthenticate(auth: Pick<Auth, 'api'>): Authenticate {
+	return async (headers, signal) => {
+		const found = await untilAborted(auth.api.getSession({ headers }), signal);
+		if (!found) return undefined;
+		const { user, session } = found;
+		return {
+			user: v.parse(UserView, {
+				id: user.id,
+				email: user.email,
+				name: user.name,
+				emailVerified: user.emailVerified,
+			}),
+			sessionId: session.id,
+		};
+	};
 }
