@@ -17,6 +17,7 @@
 		"@tsundoku/contracts": "workspace:*",
 		"@tsundoku/db": "workspace:*",
 		"@tsundoku/lib": "workspace:*",
+		"better-auth": "1.7.18",
 		"hono": "4.13.14",
 		"valibot": "1.5.0"
 	},
