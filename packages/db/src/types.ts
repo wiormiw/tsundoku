@@ -39,6 +39,7 @@ export interface MigrateOptions {
 	/** The API's login: user and password become a role in `tsundoku_app`. */
 	appUrl: string;
 	migrationsFolder: string;
+	connectTimeoutS: number;
 	logger: Logger;
 	signal: AbortSignal;
 }

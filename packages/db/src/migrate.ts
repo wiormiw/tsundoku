@@ -10,14 +10,14 @@ export type { MigrateOptions } from './types.ts';
  * belongs to `tsundoku_app` and has the URL's password. Safe to run any number of times.
  */
 export async function migrateDatabase(options: MigrateOptions): Promise<void> {
-	const { ownerUrl, appUrl, migrationsFolder, logger, signal } = options;
+	const { ownerUrl, appUrl, migrationsFolder, connectTimeoutS, logger, signal } = options;
 	const login = new URL(appUrl);
 	const role = decodeURIComponent(login.username);
 	const password = decodeURIComponent(login.password);
 	if (!role || !password) throw new Error('the app database URL needs a user and a password');
 
 	// One connection: DDL, and no pool to wind down.
-	const sql = new SQL({ url: ownerUrl, max: 1, connectionTimeout: 5 });
+	const sql = new SQL({ url: ownerUrl, max: 1, connectionTimeout: connectTimeoutS });
 	try {
 		signal.throwIfAborted();
 		// Refuse before changing anything: a superuser ignores RLS, and demoting one (the owner, say)

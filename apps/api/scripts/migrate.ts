@@ -21,8 +21,9 @@ try {
 		ownerUrl,
 		appUrl: env.DATABASE_URL,
 		migrationsFolder: `${import.meta.dir}/../../../packages/db/migrations`,
+		connectTimeoutS: env.DB_CONNECT_TIMEOUT_S,
 		logger,
-		signal: AbortSignal.timeout(60_000),
+		signal: AbortSignal.timeout(env.MIGRATION_TIMEOUT_MS),
 	});
 	logger.info('db:migrate done');
 } catch (error) {

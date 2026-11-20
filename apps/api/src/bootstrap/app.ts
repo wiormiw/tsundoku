@@ -34,7 +34,13 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 		});
 	}
 
-	app.onError(problemHandler(deps.logger, deps.lifecycle.signal));
+	app.onError(
+		problemHandler({
+			logger: deps.logger,
+			shutdown: deps.lifecycle.signal,
+			retryAfterS: deps.shutdownRetryAfterS,
+		}),
+	);
 	app.notFound(notFound);
 	return app;
 }

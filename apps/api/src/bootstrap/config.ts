@@ -35,6 +35,8 @@ export const Env = v.object({
 	OTEL_EXPORTER_OTLP_PROTOCOL: oneOfEnv(OTLP_PROTOCOLS, 'grpc'),
 	OTEL_EXPORTER_OTLP_ENDPOINT: url('http://localhost:4617'),
 	SHUTDOWN_TIMEOUT_MS: int({ min: 0, default: 20_000 }),
+	// Retry-After on a request cut off by shutdown: by then another instance takes it.
+	SHUTDOWN_RETRY_AFTER_S: int({ min: 1, default: 5 }),
 	PRE_STOP_DELAY_MS: int({ min: 0, default: 3000 }),
 
 	PORT: int({ min: 1, max: 65_535, default: 4600 }),
@@ -50,6 +52,8 @@ export const Env = v.object({
 	DATABASE_URL: url(),
 	// The owner connection, read only by `db:migrate`; the API never opens it.
 	DATABASE_MIGRATION_URL: v.optional(url()),
+	// How long `db:migrate` may run as a whole.
+	MIGRATION_TIMEOUT_MS: int({ min: 1000, default: 60_000 }),
 	DB_POOL_MAX: int({ min: 1, max: 200, default: 10 }),
 	DB_IDLE_TIMEOUT_S: int({ min: 1, default: 30 }),
 	DB_CONNECT_TIMEOUT_S: int({ min: 1, default: 5 }),
