@@ -107,7 +107,9 @@ export function traced<T>(
 
 /**
  * `traced`, but only under a recording parent: a span with no parent would be a root trace of its
- * own, and a probe every few seconds would fill the backend with them.
+ * own, and a probe every few seconds would fill the backend with them. Without one, `fn` gets an
+ * invalid span while the active span stays whatever it was (a sampled-out parent, say), so
+ * `currentTraceparent` inside `fn` still carries the trace on, and the sampling decision with it.
  */
 export function tracedChild<T>(
 	name: string,
@@ -122,6 +124,8 @@ export function tracedChild<T>(
 
 export { SpanKind } from '@opentelemetry/api';
 
+// The carrier is ours, `{ traceparent }`, whose key is the lowercase W3C name the propagator asks
+// for. Fed raw HTTP headers instead, normalise their keys to lowercase first.
 const recordGetter: TextMapGetter<Record<string, string>> = {
 	get: (carrier, key) => carrier[key],
 	keys: (carrier) => Object.keys(carrier),
