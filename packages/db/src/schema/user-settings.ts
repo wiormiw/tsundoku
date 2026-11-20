@@ -2,7 +2,7 @@ import { boolean, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth.ts';
 import { ownerPolicy } from './rls.ts';
 
-export const userSettings = pgTable(
+export const userSettings = pgTable.withRLS(
 	'user_settings',
 	{
 		userId: uuid('user_id')
@@ -14,4 +14,4 @@ export const userSettings = pgTable(
 		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 	},
 	() => [ownerPolicy('user_settings')],
-).enableRLS();
+);
