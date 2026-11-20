@@ -1,13 +1,17 @@
 import { silentLogger, type Logger } from '@tsundoku/lib/log';
 import { BunSqlDatabase, type DatabaseOptions } from '@tsundoku/db';
 
-export const url =
-	Bun.env['DATABASE_URL'] ?? 'postgres://postgres:tsundoku@127.0.0.1:4632/tsundoku';
+// The tests create and drop tables, so they run as the owner. `.env` names DATABASE_URL as the
+// non-owner login role, which is why the owner URL is not read from it.
+export const ownerUrl =
+	Bun.env['DATABASE_MIGRATION_URL'] ?? 'postgres://postgres:tsundoku@127.0.0.1:4632/tsundoku';
+export const appUrl =
+	Bun.env['DATABASE_URL'] ?? 'postgres://tsundoku_api:tsundoku_api@127.0.0.1:4632/tsundoku';
 
 export const testOptions = (
 	overrides: Partial<DatabaseOptions> & { logger?: Logger } = {},
 ): DatabaseOptions => ({
-	url,
+	url: ownerUrl,
 	poolMax: 2,
 	idleTimeoutS: 5,
 	connectTimeoutS: 2,

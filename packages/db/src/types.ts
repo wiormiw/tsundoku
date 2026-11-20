@@ -29,3 +29,13 @@ export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
 /** The pool or an open transaction. */
 export type Executor = Db | Tx;
+
+export interface MigrateOptions {
+	/** Connects as the database owner; the only connection allowed to run DDL. */
+	ownerUrl: string;
+	/** The API's login: user and password become a role in `tsundoku_app`. */
+	appUrl: string;
+	migrationsFolder: string;
+	logger: Logger;
+	signal: AbortSignal;
+}

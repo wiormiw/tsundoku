@@ -12,6 +12,8 @@ Bun is usually off PATH here: `export PATH="$HOME/.bun/bin:$PATH"`.
 ```
 docker compose -f deploy/compose.yaml up -d --wait   Postgres, Valkey and the Grafana stack (project tsundoku)
 docker compose -f deploy/compose.yaml down           stop it (add -v to drop the volumes)
+bun run db:migrate     apply migrations as the owner (DATABASE_MIGRATION_URL), ensure the tsundoku_api login
+bun run db:generate    drizzle-kit generate (db:generate:custom for an empty SQL migration)
 bun run dev            API with reload; reads ./.env (cp .env.example .env), port 4600
 bun run check          format:check, lint, typecheck, test: what CI runs
 bun run format         oxfmt apps packages
@@ -131,7 +133,7 @@ Valkey 4679, OTLP/gRPC 4617, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki
 run the same contract test as the adapter. Integration tests (`*.integration.test.ts`) run
 against the compose Postgres (`DATABASE_URL`, default `127.0.0.1:4632`) and Valkey (`VALKEY_URL`,
 default `127.0.0.1:4679`) and each skips when nothing answers, so `bun run check` passes without
-compose; with compose up nothing should be skipped except the Docker-gated tests. Those stop and
+compose; with compose up **and `bun run db:migrate`** nothing should be skipped except the Docker-gated tests. Those stop and
 start containers, so they run only with `TSUNDOKU_DOCKER_TESTS=1` (the Valkey one uses the
 container named by `TSUNDOKU_VALKEY_CONTAINER`, default `tsundoku-valkey-1`). A test that writes
 to the database does it inside `withRollback` (`@tsundoku/db/testing`) so nothing persists; race

@@ -32,6 +32,8 @@ export const Env = v.object({
 	REQUEST_TIMEOUT_MS: int({ min: 100, default: 10_000 }),
 
 	DATABASE_URL: url(),
+	// The owner connection, read only by `db:migrate`; the API never opens it.
+	DATABASE_MIGRATION_URL: v.optional(url()),
 	DB_POOL_MAX: int({ min: 1, max: 200, default: 10 }),
 	DB_IDLE_TIMEOUT_S: int({ min: 1, default: 30 }),
 	DB_CONNECT_TIMEOUT_S: int({ min: 1, default: 5 }),
