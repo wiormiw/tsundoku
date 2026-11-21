@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test';
+import { sql } from 'drizzle-orm';
 import type { Curriculum } from '@tsundoku/contracts';
 import {
 	BunSqlDatabase,
@@ -11,6 +12,8 @@ import {
 	setGoalStatus,
 	touchDevice,
 	upsertDevice,
+	area,
+	plan,
 	user,
 	type NewGoal,
 	type Tx,
@@ -27,6 +30,12 @@ const live = await isReachable();
 const migrated =
 	live &&
 	((await app.sql.unsafe(`SELECT to_regclass('public.goal') AS t`))[0]?.t as unknown) != null;
+
+// Drizzle wraps the driver error; the SQLSTATE is on the cause.
+const stateOf = (e: unknown): string | undefined => {
+	const own = e as { errno?: string; cause?: unknown } | undefined;
+	return own?.errno ?? (own?.cause === undefined ? undefined : stateOf(own.cause));
+};
 
 const signal = new AbortController().signal;
 
@@ -192,5 +201,69 @@ describe.skipIf(!migrated)('goals, areas, plans and devices', () => {
 			await expect(
 				as(bob, (tx) => Promise.resolve(insertGoal(tx, goalOf(alice, 0)))),
 			).rejects.toThrow();
+		}));
+
+	test('another user cannot hang an area or plan on a goal they do not own (SQLSTATE 23503)', () =>
+		world(async (as, mk) => {
+			const alice = await mk();
+			const bob = await mk();
+			const g = goalOf(alice, 1);
+			await as(alice, (tx) => insertGoal(tx, g));
+			const sqlstate = async (run: Promise<unknown>): Promise<unknown> => {
+				try {
+					await run;
+				} catch (e) {
+					return stateOf(e);
+				}
+				return undefined;
+			};
+			// Each attempt runs in its own savepoint so a failure does not abort the outer transaction.
+			const attempt = (work: (tx: Tx) => Promise<unknown>) =>
+				sqlstate(as(bob, (tx) => tx.transaction((sp) => work(sp as unknown as Tx))));
+			const bobArea = (tx: Tx) =>
+				tx
+					.insert(area)
+					.values({ id: Bun.randomUUIDv7(), goalId: g.id, userId: bob, name: 'x', position: 0 });
+			const bobPlan = (tx: Tx) =>
+				tx.insert(plan).values({
+					goalId: g.id,
+					version: 1,
+					userId: bob,
+					curriculum: curriculum(),
+					approvedAt: new Date(),
+				});
+			expect(await attempt(bobArea)).toBe('23503');
+			expect(await attempt(bobPlan)).toBe('23503');
+			await as(alice, async (tx) => {
+				await tx
+					.insert(area)
+					.values({ id: Bun.randomUUIDv7(), goalId: g.id, userId: alice, name: 'y', position: 1 });
+			});
+		}));
+
+	test('the database refuses a status or platform outside the tuples', () =>
+		world(async (as, mk) => {
+			const userId = await mk();
+			await as(userId, async (tx) => {
+				const bad = async (q: string) => {
+					try {
+						await tx.transaction((sp) => sp.execute(sql.raw(q)));
+					} catch (e) {
+						return stateOf(e);
+					}
+					return undefined;
+				};
+				const id = Bun.randomUUIDv7();
+				expect(
+					await bad(
+						`insert into goal (id, user_id, title, status, range_active_days, start_date, timezone) values ('${id}', '${userId}', 't', 'bogus', 1, '2026-03-01', 'UTC')`,
+					),
+				).toBe('23514');
+				expect(
+					await bad(
+						`insert into device (id, user_id, platform, name) values ('${id}', '${userId}', 'bogus', 'n')`,
+					),
+				).toBe('23514');
+			});
 		}));
 });
