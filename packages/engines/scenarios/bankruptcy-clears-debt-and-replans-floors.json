@@ -162,12 +162,12 @@
 				"debtExactly": [
 					{
 						"activityId": "00000000-0000-4000-8000-0000000000b1",
-						"amount": 42,
+						"amount": 39,
 						"overdue": false
 					},
 					{
 						"activityId": "00000000-0000-4000-8000-0000000000b1",
-						"amount": 45,
+						"amount": 42,
 						"overdue": false
 					}
 				],
@@ -180,7 +180,7 @@
 				"areas": [
 					{
 						"areaId": "00000000-0000-4000-8000-0000000000a1",
-						"multiplier": 1.45,
+						"multiplier": 1.35,
 						"base": 1.25,
 						"replanScale": 0.8
 					}

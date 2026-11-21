@@ -323,6 +323,8 @@ function applyBankruptcies(state: FoldState, day: ClosedDay): void {
 		if (owed <= rules.bankruptcyFloorRatio * floors + 1e-9) continue;
 		carry.debt = carry.debt.filter((d) => d.areaId !== area.areaId);
 		area.multiplier = area.base;
+		// A bankruptcy also ends the escalation run: the next short day starts again from base.
+		area.newDebtYesterday = false;
 		area.replanScale = Math.round(area.replanScale * rules.bankruptcyReplanScale * 1e6) / 1e6;
 		state.bankruptcies.push({ areaId: area.areaId, date: day.date });
 	}
