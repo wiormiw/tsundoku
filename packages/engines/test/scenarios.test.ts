@@ -74,6 +74,13 @@ function mismatches(expectation: Expectation, view: GoalStateView): string[] {
 			);
 		}
 	}
+	if (expectation.markedOffline !== undefined) {
+		if (expectation.markedOffline.join(',') !== view.markedOffline.join(',')) {
+			diffs.push(
+				`markedOffline: want [${expectation.markedOffline.join(',')}], got [${view.markedOffline.join(',')}]`,
+			);
+		}
+	}
 	for (const date of expectation.absentDays ?? []) {
 		if (view.days.some((d) => d.date === date)) diffs.push(`days[${date}]: should be absent`);
 	}

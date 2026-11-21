@@ -78,6 +78,7 @@ const emptyState = (lastSeq: string): GoalStateView => ({
 	activeDaysTotal: 30,
 	days: [],
 	required: [],
+	markedOffline: [],
 	debt: [],
 	areas: [],
 	allowance: [],
