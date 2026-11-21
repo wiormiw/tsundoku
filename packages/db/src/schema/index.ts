@@ -3,3 +3,4 @@ export * from './auth.ts';
 export * from './user-settings.ts';
 export * from './audit.ts';
 export * from './facts.ts';
+export * from './goals.ts';
