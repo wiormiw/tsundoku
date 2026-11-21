@@ -28,6 +28,8 @@ export const TodayGoal = v.object({
 	goalId: Uuid,
 	title: v.string(),
 	date: IsoDate,
+	/** The day is marked offline: nothing is asked of it. */
+	offlineToday: v.boolean(),
 	activities: v.array(TodayActivity),
 });
 export type TodayGoal = v.InferOutput<typeof TodayGoal>;

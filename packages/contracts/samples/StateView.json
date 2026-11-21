@@ -11,6 +11,7 @@
 	"required": [
 		{ "activityId": "00000000-0000-4000-8000-000000000001", "floor": 10, "debtDue": 0, "total": 10 }
 	],
+	"offlineToday": false,
 	"markedOffline": ["2026-01-04"],
 	"debt": [],
 	"areas": [

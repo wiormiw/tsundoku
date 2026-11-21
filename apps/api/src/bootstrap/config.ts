@@ -28,6 +28,16 @@ const ratio = (fallback: number) =>
 		v.maxValue(1, 'must be at most 1'),
 	);
 
+// A share in [0, 1).
+const ratioBelowOne = (fallback: number) =>
+	v.pipe(
+		v.optional(v.string(), String(fallback)),
+		v.transform(Number),
+		v.number('must be a number'),
+		v.minValue(0, 'must be at least 0'),
+		v.maxValue(0.999999, 'must be below 1'),
+	);
+
 // A non-negative decimal, for the engine's rule numbers (`int` can't express 1.25).
 const decimal = (fallback: number) =>
 	v.pipe(
@@ -136,6 +146,8 @@ export const Env = v.object({
 	RATE_LIMIT_TIMEOUT_MS: int({ min: 10, default: 500 }),
 	// A goal's computed state is cached under its last fact seq; the jitter keeps entries written
 	// together from expiring together. A cache call slower than the timeout is skipped (fails open).
+	// The spread of a cache entry's lifetime: 0.15 is +-15 %. Below 1, so a ttl never reaches 0.
+	CACHE_TTL_JITTER_RATIO: ratioBelowOne(0.15),
 	STATE_CACHE_TTL_S: int({ min: 1, default: 3600 }),
 	STATE_CACHE_TIMEOUT_MS: int({ min: 10, default: 500 }),
 	MAIL_TRANSPORT: oneOfEnv(MAIL_TRANSPORTS, 'log'),

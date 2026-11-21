@@ -7,13 +7,11 @@ import type { Valkey } from '#src/infra/valkey.ts';
 /** The key namespace of cached goal states. */
 export const STATE_CACHE_PREFIX = 'state:';
 
-// The design fixes the spread: entries written together (a morning's first views) must not all
-// expire together and fold together.
-const TTL_JITTER = 0.15;
-
 interface StateCacheOptions extends FailOpenOptions {
 	/** `STATE_CACHE_TTL_S`; each entry lives this long, give or take the jitter. */
 	ttlS: number;
+	/** `CACHE_TTL_JITTER_RATIO`: entries written together must not expire together. */
+	jitterRatio: number;
 	/** A draw in [0, 1): the jitter's source, a test's seam. */
 	random?: () => number;
 }
@@ -27,9 +25,9 @@ export function stateCacheKey({ userId, goalId, lastSeq, today }: StateKeyParts)
 	return `${STATE_CACHE_PREFIX}${userId}:${goalId}:${lastSeq}:${today}`;
 }
 
-/** `ttlS` seconds in milliseconds, spread by +-15 % from `random()`. */
-export function jitteredTtlMs(ttlS: number, random: () => number): number {
-	return Math.round(ttlS * 1000 * (1 + (random() * 2 - 1) * TTL_JITTER));
+/** `ttlS` seconds in milliseconds, spread by +-`ratio` from `random()`; at least 1 ms. */
+export function jitteredTtlMs(ttlS: number, ratio: number, random: () => number): number {
+	return Math.max(1, Math.round(ttlS * 1000 * (1 + (random() * 2 - 1) * ratio)));
 }
 
 /**
@@ -73,7 +71,7 @@ export function createStateCache(
 						`${options.prefix}${key}`,
 						JSON.stringify(view),
 						'PX',
-						String(jitteredTtlMs(options.ttlS, random)),
+						String(jitteredTtlMs(options.ttlS, options.jitterRatio, random)),
 					]),
 					limited(signal),
 				);

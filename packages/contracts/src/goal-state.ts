@@ -133,6 +133,8 @@ export const GoalStateView = v.object({
 	/** One entry per closed day. */
 	days: v.array(GoalDay),
 	required: v.array(RequiredActivity),
+	/** Today is net-marked offline with allowance room, so nothing is required of it. */
+	offlineToday: v.boolean(),
 	/** Dates, today or later, whose net offline mark is set (sorted); the open day's pending marks. */
 	markedOffline: v.array(IsoDate),
 	debt: v.array(DebtSummary),

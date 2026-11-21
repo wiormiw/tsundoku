@@ -90,6 +90,18 @@ describe('Env', () => {
 		expect(() => assertEnvBudgets({ ...env, SHUTDOWN_TIMEOUT_MS: 18_001 })).not.toThrow();
 	});
 
+	test('CACHE_TTL_JITTER_RATIO defaults to 0.15 and must be in [0, 1)', () => {
+		expect(loadEnv(Env, required).CACHE_TTL_JITTER_RATIO).toBe(0.15);
+		expect(loadEnv(Env, { ...required, CACHE_TTL_JITTER_RATIO: '0' }).CACHE_TTL_JITTER_RATIO).toBe(
+			0,
+		);
+		for (const bad of ['1', '-0.1', 'abc', '1.5']) {
+			expect(() => loadEnv(Env, { ...required, CACHE_TTL_JITTER_RATIO: bad })).toThrow(
+				'CACHE_TTL_JITTER_RATIO',
+			);
+		}
+	});
+
 	test.each([
 		'HEALTH_CHECK_TIMEOUT_MS',
 		'RATE_LIMIT_TIMEOUT_MS',

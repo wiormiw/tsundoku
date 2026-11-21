@@ -11,6 +11,7 @@ import { httpLimits } from '../../support/app.ts';
 import {
 	createRunningGoal,
 	live,
+	appendOne,
 	logAt,
 	makeUser,
 	progressDeps,
@@ -74,6 +75,7 @@ maybe('GET /today and GET /goals/:id/state', () => {
 			goalId,
 			title,
 			date: '2026-11-21',
+			offlineToday: false,
 		});
 		// The plan was approved today, on the start day: the open day sees it (Ruling W).
 		expect(fresh.goals[0]!.activities).toEqual([
@@ -112,6 +114,21 @@ maybe('GET /today and GET /goals/:id/state', () => {
 		const { deps } = progressDeps(pool, {}, '2026-11-21T11:00:00Z');
 		const today = v.parse(TodayView, await (await get(appFor(userId, deps), '/today')).json());
 		expect(today.goals[0]).toMatchObject({ goalId, date: '2026-11-22' });
+	});
+
+	test('a day marked offline asks nothing, and Today says why', async () => {
+		const userId = await makeUser();
+		const { goalId } = await createRunningGoal(userId, NOW);
+		// Made on the 20th (Jakarta), before the 21st's midnight: it counts.
+		await appendOne(userId, {
+			goalId,
+			type: 'day.marked_offline',
+			occurredAt: '2026-11-20T10:00:00Z',
+			data: { date: '2026-11-21' },
+		});
+		const { deps } = progressDeps(pool, {}, NOW);
+		const today = v.parse(TodayView, await (await get(appFor(userId, deps), '/today')).json());
+		expect(today.goals[0]).toMatchObject({ goalId, offlineToday: true, activities: [] });
 	});
 
 	test('a user with no running goal gets an empty list; a drafting goal is not listed', async () => {

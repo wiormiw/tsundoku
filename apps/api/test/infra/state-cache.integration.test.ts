@@ -13,7 +13,13 @@ afterAll(() => valkey[Symbol.asyncDispose]());
 
 const prefix = `test:state:${Bun.randomUUIDv7()}:`;
 const cache = (ttlS: number) =>
-	createStateCache(valkey, { prefix, ttlS, timeoutMs: 1000, logger: captureLogger().logger });
+	createStateCache(valkey, {
+		prefix,
+		ttlS,
+		jitterRatio: 0.15,
+		timeoutMs: 1000,
+		logger: captureLogger().logger,
+	});
 const view = async () =>
 	v.parse(
 		StateView,
@@ -48,7 +54,13 @@ describe('valkey state cache, Valkey unreachable', () => {
 	test('it fails open: a miss on get, nothing on set, a warning each', async () => {
 		const { logger, lines } = captureLogger();
 		const dead = openValkey('redis://127.0.0.1:1');
-		const down = createStateCache(dead, { prefix, ttlS: 60, timeoutMs: 50, logger });
+		const down = createStateCache(dead, {
+			prefix,
+			ttlS: 60,
+			jitterRatio: 0.15,
+			timeoutMs: 50,
+			logger,
+		});
 		expect(await down.get('k', new AbortController().signal)).toBeUndefined();
 		await down.set('k', await view(), new AbortController().signal);
 		expect(lines.filter((l) => l['msg'] === 'state cache unavailable').length).toBe(2);
@@ -60,6 +72,7 @@ describe('valkey state cache, Valkey unreachable', () => {
 		const down = createStateCache(dead, {
 			prefix,
 			ttlS: 60,
+			jitterRatio: 0.15,
 			timeoutMs: 5000,
 			logger: captureLogger().logger,
 		});
