@@ -75,6 +75,7 @@ export const poolOptions = (
 	size: 2,
 	queueMax: 50,
 	foldTimeoutMs: 3000,
+	killGraceMs: 500,
 	startTimeoutMs: 5000,
 	snapshotSteps: defaults.FOLD_SNAPSHOT_STEPS,
 	database: {

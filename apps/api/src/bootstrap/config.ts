@@ -88,8 +88,9 @@ export const Env = v.object({
 	WORKER_DB_POOL_MAX: int({ min: 1, max: 20, default: 2 }),
 	// Folds waiting for a worker; past it a request is refused with a 503.
 	WORKER_QUEUE_MAX: int({ min: 0, default: 1000 }),
-	// A fold running longer is cancelled; one that ignores the cancel for as long again is killed.
+	// A fold running longer is cancelled; a worker silent WORKER_KILL_GRACE_MS after that is killed.
 	FOLD_TIMEOUT_MS: int({ min: 100, default: 5000 }),
+	WORKER_KILL_GRACE_MS: int({ min: 10, default: 2000 }),
 	WORKER_START_TIMEOUT_MS: int({ min: 100, default: 5000 }),
 	// A late fact makes a snapshot stale; the fold steps back this many snapshots, then from scratch.
 	FOLD_SNAPSHOT_STEPS: int({ min: 1, default: 8 }),
@@ -170,7 +171,11 @@ export function assertEnvBudgets(env: Env): void {
 		env.REQUEST_TIMEOUT_MS,
 	);
 	assertNestedBudget('RATE_LIMIT_TIMEOUT_MS', env.RATE_LIMIT_TIMEOUT_MS, env.REQUEST_TIMEOUT_MS);
-	assertNestedBudget('FOLD_TIMEOUT_MS', env.FOLD_TIMEOUT_MS, env.REQUEST_TIMEOUT_MS);
+	assertNestedBudget(
+		'FOLD_TIMEOUT_MS + WORKER_KILL_GRACE_MS',
+		env.FOLD_TIMEOUT_MS + env.WORKER_KILL_GRACE_MS,
+		env.REQUEST_TIMEOUT_MS,
+	);
 	// Worst case: every pool full, plus a control connection (it carries cancels) for the API and
 	// for each worker.
 	const connections = env.WORKER_POOL_SIZE * (env.WORKER_DB_POOL_MAX + 1) + env.DB_POOL_MAX + 2;

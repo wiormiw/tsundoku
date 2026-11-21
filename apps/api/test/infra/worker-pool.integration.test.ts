@@ -232,6 +232,7 @@ describe.skipIf(!live)('WorkerPool', () => {
 		const pool = await startPool({
 			size: 1,
 			foldTimeoutMs: 400,
+			killGraceMs: 300,
 			workerUrl: new URL('../support/workers/deaf-fold.ts', import.meta.url),
 		});
 		const t0 = performance.now();
@@ -239,7 +240,7 @@ describe.skipIf(!live)('WorkerPool', () => {
 		const timeoutMs = performance.now() - t0;
 		expect(!result.ok && result.error).toBeInstanceOf(RequestTimeout);
 		expect(timeoutMs).toBeLessThan(900);
-		// Cancel at 400 ms (ignored), kill at 800 ms: the 60 s query is cancelled, not left running.
+		// Cancel at 400 ms (ignored), kill at 700 ms: the 60 s query is cancelled, not left running.
 		const freed = await until(
 			async () => (await backends('tsundoku-deaf-fold')).every((b) => b.state !== 'active'),
 			3000,
@@ -298,7 +299,11 @@ describe.skipIf(!live)('WorkerPool', () => {
 		const snapshotsOf = async (goalId: string) =>
 			(await owner.sql`select count(*)::int as n from goal_snapshot where goal_id = ${goalId}`)[0]
 				.n as number;
+		// B's goal has snapshots of its own, so a read that bypassed RLS would find them.
+		const bs = await pool.run(taskFor(goals[8]!), never);
+		expect(bs.ok).toBe(true);
 		const before = await snapshotsOf(goals[8]!.goalId);
+		expect(before).toBeGreaterThan(0);
 		const result = await pool.run(
 			{ userId: goals[7]!.userId, goalId: goals[8]!.goalId, today: TODAY },
 			never,
@@ -313,4 +318,80 @@ describe.skipIf(!live)('WorkerPool', () => {
 		const reason = new Error('gone');
 		await expect(pool.run(taskFor(goals[9]!), AbortSignal.abort(reason))).rejects.toBe(reason);
 	});
+
+	test('a queued task aborted by its caller leaves the queue and rejects with the reason', async () => {
+		const pool = await startPool({ size: 1, queueMax: 1 });
+		await pool.run(taskFor(goals[10]!), never); // warm
+		const lock = await lockFacts();
+		try {
+			const first = pool.run(taskFor(goals[10]!, '2026-03-10'), never);
+			await Bun.sleep(100);
+			const controller = new AbortController();
+			const queued = pool.run(taskFor(goals[10]!, '2026-03-11'), controller.signal);
+			const settled = queued.then(
+				() => 'resolved',
+				(error: unknown) => error,
+			);
+			const reason = new Error('left the queue');
+			controller.abort(reason);
+			expect(await settled).toBe(reason);
+			// Its place is free again: another task fits the queue of one.
+			const again = pool.run(taskFor(goals[10]!, '2026-03-12'), never);
+			await lock.release();
+			expect((await first).ok).toBe(true);
+			expect((await again).ok).toBe(true);
+		} finally {
+			await lock.release().catch(() => undefined);
+		}
+	}, 20_000);
+
+	test('start fails when a worker never reports ready, within the start timeout', async () => {
+		const pool = new WorkerPool(
+			poolOptions(app.control, {
+				size: 2,
+				startTimeoutMs: 300,
+				workerUrl: new URL('../support/workers/silent.ts', import.meta.url),
+			}),
+		);
+		const t0 = performance.now();
+		await expect(pool.start(AbortSignal.timeout(5000))).rejects.toBeDefined();
+		expect(performance.now() - t0).toBeLessThan(1500);
+		// Nothing is left: no worker alive, and no task is accepted.
+		expect(await pool.check()).toMatchObject({ ok: false, detail: '0/2 workers alive' });
+		const refused = await pool.run(taskFor(goals[11]!), never);
+		expect(!refused.ok && refused.error).toBeInstanceOf(ServiceUnavailable);
+	}, 10_000);
+
+	test('dispose with a running and a queued task answers both ServiceUnavailable', async () => {
+		const pool = await startPool({ size: 1 });
+		await pool.run(taskFor(goals[12]!), never); // warm
+		const lock = await lockFacts();
+		try {
+			const running = pool.run(taskFor(goals[12]!, '2026-03-10'), never);
+			await Bun.sleep(150);
+			const queued = pool.run(taskFor(goals[12]!, '2026-03-11'), never);
+			await pool[Symbol.asyncDispose]();
+			for (const result of await Promise.all([running, queued])) {
+				expect(!result.ok && result.error).toBeInstanceOf(ServiceUnavailable);
+			}
+		} finally {
+			await lock.release().catch(() => undefined);
+		}
+	}, 20_000);
+
+	test('a crash with a query in flight has its backend cancelled', async () => {
+		const pool = await startPool({
+			size: 1,
+			workerUrl: new URL('../support/workers/crash-in-query.ts', import.meta.url),
+		});
+		const result = await pool.run(taskFor(goals[13]!), never);
+		expect(!result.ok && result.error).toBeInstanceOf(WorkerFailed);
+		const freed = await until(
+			async () => (await backends('tsundoku-crash-query')).every((b) => b.state !== 'active'),
+			3000,
+		);
+		console.log('crash in query: backend not active after (ms)', freed);
+		expect(freed).toBeDefined();
+		await owner.sql`select pg_terminate_backend(pid) from pg_stat_activity where application_name = 'tsundoku-crash-query'`;
+	}, 20_000);
 });

@@ -42,7 +42,7 @@ const toAppError = ({ kind, code, message }: ErrorMessage): AppError =>
  * throughput with a 2 ms p99 loop delay). One task per worker at a time; others queue, up to
  * `queueMax`. Cancellation is a message the worker turns into a server-side query cancel, because
  * `terminate()` leaves a running query running (trap 38); only a worker that stays silent for
- * `foldTimeoutMs` after a cancel is killed, its backend cancelled from here first.
+ * `killGraceMs` after a cancel is killed, its backend cancelled from here first.
  */
 export class WorkerPool implements Resource {
 	readonly name = 'worker-pool';
@@ -113,20 +113,18 @@ export class WorkerPool implements Resource {
 			if (idle) return this.#dispatch(idle, entry);
 			if (this.#queue.length >= this.#options.queueMax) return resolve(err(new PoolSaturated()));
 			this.#queue.push(entry);
-			signal.addEventListener(
-				'abort',
-				() => {
-					const at = this.#queue.indexOf(entry);
-					if (at < 0) return;
-					this.#queue.splice(at, 1);
-					reject(signal.reason);
-				},
-				{ once: true },
-			);
+			entry.onQueuedAbort = () => {
+				const at = this.#queue.indexOf(entry);
+				if (at < 0) return;
+				this.#queue.splice(at, 1);
+				reject(signal.reason);
+			};
+			signal.addEventListener('abort', entry.onQueuedAbort, { once: true });
 		});
 	}
 
 	#dispatch(slot: PoolSlot, entry: PoolEntry): void {
+		if (entry.onQueuedAbort) entry.signal.removeEventListener('abort', entry.onQueuedAbort);
 		if (entry.signal.aborted) {
 			entry.reject(entry.signal.reason);
 			const next = this.#queue.shift();
@@ -172,7 +170,7 @@ export class WorkerPool implements Resource {
 		if (running.cancelled) return;
 		running.cancelled = true;
 		this.#send(slot, { type: 'cancel', taskId: running.taskId });
-		running.kill = setTimeout(() => void this.#kill(slot, running), this.#options.foldTimeoutMs);
+		running.kill = setTimeout(() => void this.#kill(slot, running), this.#options.killGraceMs);
 	}
 
 	/** Drops what a task armed: its deadline, its kill timer and its watch on the caller's signal. */
@@ -222,15 +220,13 @@ export class WorkerPool implements Resource {
 	#crashed(slot: PoolSlot, handle: WorkerHandle, error: unknown): void {
 		if (slot.handle !== handle || this.#disposed) return;
 		this.#log.error({ err: error, worker: slot.index }, 'worker crashed');
-		this.#replace(slot, new WorkerFailed('The worker stopped.', { cause: error }));
+		void this.#replace(slot, new WorkerFailed('The worker stopped.', { cause: error }));
 	}
 
 	async #kill(slot: PoolSlot, running: PoolRunning): Promise<void> {
 		if (slot.running !== running || this.#disposed) return;
 		this.#log.warn({ worker: slot.index }, 'worker ignored a cancel; killing it');
-		// terminate() would leave the query running (trap 38): cancel its backend first.
-		await this.#cancelBackend(running.pid);
-		if (slot.running === running) this.#replace(slot, new WorkerFailed('The worker was killed.'));
+		await this.#replace(slot, new WorkerFailed('The worker was killed.'));
 	}
 
 	async #cancelBackend(pid: number | undefined): Promise<void> {
@@ -246,7 +242,7 @@ export class WorkerPool implements Resource {
 		}
 	}
 
-	#replace(slot: PoolSlot, failure: AppError): void {
+	async #replace(slot: PoolSlot, failure: AppError): Promise<void> {
 		const { running, handle } = slot;
 		if (running) {
 			this.#settle(running, err(failure));
@@ -255,6 +251,8 @@ export class WorkerPool implements Resource {
 		slot.running = undefined;
 		slot.state = 'dead';
 		slot.handle = undefined;
+		// terminate() would leave its query running (trap 38): cancel the backend first.
+		await this.#cancelBackend(running?.pid);
 		handle?.terminate();
 		this.#notifyIdle();
 		countRestart();

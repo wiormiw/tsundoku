@@ -106,6 +106,7 @@ export function buildContainer(env: Env) {
 						size: env.WORKER_POOL_SIZE,
 						queueMax: env.WORKER_QUEUE_MAX,
 						foldTimeoutMs: env.FOLD_TIMEOUT_MS,
+						killGraceMs: env.WORKER_KILL_GRACE_MS,
 						startTimeoutMs: env.WORKER_START_TIMEOUT_MS,
 						snapshotSteps: env.FOLD_SNAPSHOT_STEPS,
 						// A worker reads nothing from the parent's environment: everything is passed.
