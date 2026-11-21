@@ -1,5 +1,10 @@
 import type { SqlTarget } from '@tsundoku/db';
-import type { PushFactsBody, RegisterDeviceBody, RejectionReason } from '@tsundoku/contracts';
+import type {
+	GoalStatus,
+	PushFactsBody,
+	RegisterDeviceBody,
+	RejectionReason,
+} from '@tsundoku/contracts';
 import type { Logger } from '@tsundoku/lib/log';
 
 export interface JournalModuleDeps {
@@ -22,7 +27,7 @@ export interface PushFactsInput {
 
 /** What the rules need to know about one goal of the user. */
 export interface GoalFacts {
-	status: string;
+	status: GoalStatus;
 	timezone: string;
 	/** Activities of the current plan; empty before one is approved. */
 	activityIds: ReadonlySet<string>;

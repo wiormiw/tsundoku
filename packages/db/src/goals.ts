@@ -55,9 +55,12 @@ export async function activeAreaCount(tx: Tx, userId: string): Promise<number> {
 	return one(rows, 'area count').n;
 }
 
-/** Registers a device, or renames it and marks it seen when the id is known. */
-export async function upsertDevice(tx: Tx, input: NewDevice): Promise<DeviceRow> {
-	return one(
+/**
+ * Registers a device, or renames it and marks it seen when the id is known; undefined when the id
+ * belongs to another user (row-level security hides that row from the conflict path).
+ */
+export async function upsertDevice(tx: Tx, input: NewDevice): Promise<DeviceRow | undefined> {
+	return first(
 		await tx
 			.insert(device)
 			.values(input)
@@ -67,7 +70,6 @@ export async function upsertDevice(tx: Tx, input: NewDevice): Promise<DeviceRow>
 				setWhere: eq(device.userId, input.userId),
 			})
 			.returning(),
-		'device',
 	);
 }
 

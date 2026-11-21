@@ -74,6 +74,15 @@ export async function appendFacts(
 	return ok({ appended, duplicates });
 }
 
+/** Which of `ids` the user already has as facts; another user's are hidden by row-level security. */
+export async function knownFactIds(tx: Tx, ids: readonly string[]): Promise<Set<string>> {
+	if (ids.length === 0) return new Set();
+	const rows = await tx.execute<{ id: string }>(
+		sql`select id from fact where id = any(${pgArray(ids)}::uuid[])`,
+	);
+	return new Set(rows.map((r) => r.id));
+}
+
 /** The user's highest seq as decimal text; "0" before their first fact. */
 export async function lastSeqOf(tx: Tx, userId: string): Promise<string> {
 	const [row] = await tx

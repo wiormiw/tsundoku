@@ -1,7 +1,7 @@
 import { asUser, upsertDevice } from '@tsundoku/db';
 import type { DeviceView } from '@tsundoku/contracts';
-import { ok, type Result } from '@tsundoku/lib/result';
-import type { AppError } from '@tsundoku/lib/errors';
+import { err, ok, type Result } from '@tsundoku/lib/result';
+import { DeviceIdTaken, type AppError } from '@tsundoku/lib/errors';
 import type { JournalModuleDeps, RegisterDeviceInput } from '#src/modules/journal/journal.types.ts';
 
 /** Registers a device of the user, or renames it when the id is known: safe to repeat. */
@@ -16,6 +16,7 @@ export function registerDevice(
 		{ userId, signal, operation: 'journal.register_device', logger: deps.logger },
 		async (tx) => {
 			const row = await upsertDevice(tx, { userId, ...body });
+			if (row === undefined) return err(new DeviceIdTaken());
 			return ok({
 				id: row.id,
 				platform: row.platform,

@@ -165,7 +165,7 @@ describe.skipIf(!migrated)('goals, areas, plans and devices', () => {
 				const a = await upsertDevice(tx, { id, userId, platform: 'desktop', name: 'pc' });
 				const b = await upsertDevice(tx, { id, userId, platform: 'android', name: 'phone' });
 				expect(b).toMatchObject({ id, platform: 'android', name: 'phone' });
-				expect(b.lastSeenAt.getTime()).toBeGreaterThanOrEqual(a.lastSeenAt.getTime());
+				expect(b!.lastSeenAt.getTime()).toBeGreaterThanOrEqual(a!.lastSeenAt.getTime());
 				expect(await touchDevice(tx, userId, id)).toBe(true);
 				expect(await touchDevice(tx, userId, Bun.randomUUIDv7())).toBe(false);
 			});

@@ -36,6 +36,7 @@ export const ErrorCode = {
 	},
 	journal: {
 		unknownDevice: 'journal.unknown_device',
+		deviceIdTaken: 'journal.device_id_taken',
 		tooManyFacts: 'journal.too_many_facts',
 	},
 	goals: {
@@ -193,6 +194,14 @@ export const UnknownDevice = defineError(
 	'Register this device before pushing facts from it.',
 );
 export type UnknownDevice = InstanceType<typeof UnknownDevice>;
+
+/** A device id already belongs to another user; ids are global. */
+export const DeviceIdTaken = defineError(
+	'conflict',
+	ErrorCode.journal.deviceIdTaken,
+	'That device id is already in use.',
+);
+export type DeviceIdTaken = InstanceType<typeof DeviceIdTaken>;
 
 /** A push carries more facts than `FACTS_PUSH_MAX` allows. */
 export const TooManyFacts = defineError(

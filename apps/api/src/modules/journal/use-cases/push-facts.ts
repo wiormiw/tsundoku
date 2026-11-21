@@ -1,4 +1,4 @@
-import { appendFacts, asUser, lastSeqOf, touchDevice, type Tx } from '@tsundoku/db';
+import { appendFacts, asUser, knownFactIds, lastSeqOf, touchDevice, type Tx } from '@tsundoku/db';
 import { isClientFact, type PushResultView, type PushedFact } from '@tsundoku/contracts';
 import { FactIdTaken, TooManyFacts, UnknownDevice, type AppError } from '@tsundoku/lib/errors';
 import { err, ok, type Result } from '@tsundoku/lib/result';
@@ -44,13 +44,22 @@ function pushOnce(
 			const goalIds = body.facts.flatMap((f) => (f.goalId === null ? [] : [f.goalId]));
 			const goals = await goalsForPush(tx, userId, goalIds);
 
+			// Idempotency first: a fact this user already has is a duplicate whatever the rules say now.
+			const known = await knownFactIds(
+				tx,
+				body.facts.map((f) => f.id),
+			);
 			// One verdict per fact; a taken id is refused whatever else is true of it.
 			const verdicts = body.facts.map((f) =>
-				taken.has(f.id) ? ('id_taken' as const) : classifyFact(f, goals),
+				known.has(f.id)
+					? undefined
+					: taken.has(f.id)
+						? ('id_taken' as const)
+						: classifyFact(f, goals),
 			);
 			const accepted: PushedFact[] = [];
 			body.facts.forEach((f, i) => {
-				if (verdicts[i] === undefined && isClientFact(f)) accepted.push(f);
+				if (verdicts[i] === undefined && !known.has(f.id) && isClientFact(f)) accepted.push(f);
 			});
 			const appended = await appendFacts(tx, userId, accepted);
 			if (!appended.ok) return err(appended.error);
@@ -63,7 +72,10 @@ function pushOnce(
 				// The same id twice in one push: the first is stored, a repeat is a duplicate.
 				const repeat = seen.has(f.id);
 				seen.add(f.id);
-				return { id: f.id, outcome: stored.has(f.id) && !repeat ? 'stored' : 'duplicate' };
+				return {
+					id: f.id,
+					outcome: stored.has(f.id) && !repeat && !known.has(f.id) ? 'stored' : 'duplicate',
+				};
 			});
 			return ok({ results, lastSeq: await lastSeqOf(tx, userId) });
 		},
