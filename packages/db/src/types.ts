@@ -1,3 +1,4 @@
+import type { Fact, GoalStateView } from '@tsundoku/contracts';
 import type { ConnectionOptions } from '@tsundoku/lib/lifecycle';
 import type { Logger } from '@tsundoku/lib/log';
 import type { connect } from './client.ts';
@@ -70,4 +71,27 @@ export interface AuditEntry {
 	action: AuditAction;
 	ip?: string | undefined;
 	userAgent?: string | undefined;
+}
+
+/** A fact without what the database assigns. `Omit` on the union would collapse its variants. */
+export type NewFact = Fact extends infer F
+	? F extends Fact
+		? Omit<F, 'seq' | 'receivedAt'>
+		: never
+	: never;
+
+export interface AppendResult {
+	/** The facts written, with the seq each was given, in input order. */
+	appended: { id: string; seq: string }[];
+	/** Ids already in the log (or repeated in the input): skipped, never re-sequenced. */
+	duplicates: string[];
+}
+
+export interface GoalSnapshotRow {
+	goalId: string;
+	userId: string;
+	/** The last closed local day the state covers, `YYYY-MM-DD`. */
+	date: string;
+	lastSeq: string;
+	state: GoalStateView;
 }

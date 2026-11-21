@@ -1,0 +1,157 @@
+import { and, asc, desc, eq, gt, gte, lt, sql } from 'drizzle-orm';
+import * as v from 'valibot';
+import { Fact, GoalStateView } from '@tsundoku/contracts';
+import { fact, goalSnapshot, userSeq } from './schema/facts.ts';
+import { first, one, pgArray } from './sql.ts';
+import type { AppendResult, GoalSnapshotRow, NewFact, Tx } from './types.ts';
+
+/**
+ * Appends facts for one user, giving each the next `seq` in input order. Idempotent by id: a known
+ * id is skipped and reported. The no-op bump of `user_seq` takes its row lock first, so two
+ * concurrent appends are serialized and neither sees a stale view of what is already logged.
+ */
+export async function appendFacts(
+	tx: Tx,
+	userId: string,
+	facts: readonly NewFact[],
+): Promise<AppendResult> {
+	await tx
+		.insert(userSeq)
+		.values({ userId, lastSeq: 0n })
+		.onConflictDoUpdate({ target: userSeq.userId, set: { lastSeq: sql`${userSeq.lastSeq} + 0` } });
+	const existing = new Set(
+		(
+			await tx.execute<{ id: string }>(
+				sql`select id from fact where id = any(${pgArray(facts.map((f) => f.id))}::uuid[])`,
+			)
+		).map((r) => r.id),
+	);
+	const duplicates: string[] = [];
+	const fresh: NewFact[] = [];
+	for (const f of facts) {
+		if (existing.has(f.id)) duplicates.push(f.id);
+		else {
+			existing.add(f.id);
+			fresh.push(f);
+		}
+	}
+	if (fresh.length === 0) return { appended: [], duplicates };
+
+	const bumped = await tx
+		.update(userSeq)
+		.set({ lastSeq: sql`${userSeq.lastSeq} + ${fresh.length}` })
+		.where(eq(userSeq.userId, userId))
+		.returning({ lastSeq: userSeq.lastSeq });
+	// An update through a SQL expression returns the driver's raw value, not the column's bigint.
+	const firstSeq = BigInt(one(bumped, 'user_seq row').lastSeq) - BigInt(fresh.length) + 1n;
+	const appended = fresh.map((f, i) => ({ id: f.id, seq: String(firstSeq + BigInt(i)) }));
+	await tx.insert(fact).values(
+		fresh.map((f, i) => ({
+			id: f.id,
+			userId,
+			goalId: f.goalId,
+			seq: firstSeq + BigInt(i),
+			type: f.type,
+			v: f.v,
+			occurredAt: new Date(f.occurredAt),
+			data: f.data,
+		})),
+	);
+	return { appended, duplicates };
+}
+
+/**
+ * A goal's facts in fold order (`occurred_at`, then `seq`), from `fromInstant` when given. They are
+ * selected by time, not seq: a late fact has a high seq but an early day (fold-semantics, Ruling B).
+ */
+export async function loadGoalFacts(
+	tx: Tx,
+	userId: string,
+	goalId: string,
+	fromInstant?: string,
+): Promise<Fact[]> {
+	const rows = await tx
+		.select()
+		.from(fact)
+		.where(
+			and(
+				eq(fact.userId, userId),
+				eq(fact.goalId, goalId),
+				fromInstant === undefined ? undefined : gte(fact.occurredAt, new Date(fromInstant)),
+			),
+		)
+		.orderBy(asc(fact.occurredAt), asc(fact.seq));
+	return rows.map((r) =>
+		v.parse(Fact, {
+			id: r.id,
+			goalId: r.goalId,
+			seq: String(r.seq),
+			type: r.type,
+			v: r.v,
+			occurredAt: r.occurredAt.toISOString(),
+			receivedAt: r.receivedAt.toISOString(),
+			data: r.data,
+		}),
+	);
+}
+
+/** Whether a fact before `beforeInstant` arrived after `lastSeq`: a snapshot at that seq is stale. */
+export async function lateFactExists(
+	tx: Tx,
+	goalId: string,
+	beforeInstant: string,
+	lastSeq: string,
+): Promise<boolean> {
+	const rows = await tx
+		.select({ id: fact.id })
+		.from(fact)
+		.where(
+			and(
+				eq(fact.goalId, goalId),
+				lt(fact.occurredAt, new Date(beforeInstant)),
+				gt(fact.seq, BigInt(lastSeq)),
+			),
+		)
+		.limit(1);
+	return rows.length > 0;
+}
+
+/** The latest snapshot of a goal for a day before `date`, or undefined. */
+export async function latestSnapshotBefore(
+	tx: Tx,
+	goalId: string,
+	date: string,
+): Promise<GoalSnapshotRow | undefined> {
+	const row = first(
+		await tx
+			.select()
+			.from(goalSnapshot)
+			.where(and(eq(goalSnapshot.goalId, goalId), lt(goalSnapshot.date, date)))
+			.orderBy(desc(goalSnapshot.date))
+			.limit(1),
+	);
+	if (row === undefined) return undefined;
+	return {
+		goalId: row.goalId,
+		userId: row.userId,
+		date: row.date,
+		lastSeq: String(row.lastSeq),
+		state: v.parse(GoalStateView, row.state),
+	};
+}
+
+/** Writes snapshots, replacing the one already stored for the same goal and day. */
+export async function upsertSnapshots(tx: Tx, rows: readonly GoalSnapshotRow[]): Promise<void> {
+	if (rows.length === 0) return;
+	await tx
+		.insert(goalSnapshot)
+		.values(rows.map((r) => ({ ...r, lastSeq: BigInt(r.lastSeq) })))
+		.onConflictDoUpdate({
+			target: [goalSnapshot.goalId, goalSnapshot.date],
+			set: {
+				userId: sql`excluded.user_id`,
+				lastSeq: sql`excluded.last_seq`,
+				state: sql`excluded.state`,
+			},
+		});
+}
