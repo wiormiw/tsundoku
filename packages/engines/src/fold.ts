@@ -162,7 +162,7 @@ function ingest(state: FoldState, { fact, date }: DatedFact): void {
 			carry.pendingRatings.push(fact.data);
 			break;
 		case 'retro.prolonged':
-			// Ruling E: only meaningful once the retrospective has begun; while running it is ignored
+			// Only meaningful once the retrospective has begun; while running it is ignored
 			// (ingest runs before the fact's day is closed, so the phase is the one in force that day).
 			if (state.phase !== 'retrospective') break;
 			state.controls.push({
@@ -283,7 +283,15 @@ function buildView(
 ): GoalStateView {
 	const { carry } = state;
 	const total = carry.rangeActiveDays + carry.prolongedDays;
-	const lengthInDays = total + carry.offlineUsed + carry.skippedUsed + carry.retrospectiveDays;
+	// The end date is the last active day: retrospective days push it out only once a prolong has
+	// resumed the run, so the stretch of retrospective days still going on is left out.
+	let retrospectiveBefore = carry.retrospectiveDays;
+	if (state.phase !== 'running') {
+		for (let i = state.days.length - 1; i >= 0 && state.days[i]!.status === 'retrospective'; i--) {
+			retrospectiveBefore--;
+		}
+	}
+	const lengthInDays = total + carry.offlineUsed + carry.skippedUsed + retrospectiveBefore;
 	const started = Temporal.PlainDate.compare(today, start) >= 0;
 	// Debt arrives with Task 4: until then a due activity asks for its floor alone.
 	const required =
