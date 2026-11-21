@@ -1,6 +1,7 @@
 import * as v from 'valibot';
 import { TimeZone } from './auth.ts';
 import { Curriculum } from './curriculum.ts';
+import { Count, PositiveInt, Uuid } from './primitives.ts';
 
 export const FACT_TYPES = [
 	'goal.created',
@@ -22,11 +23,9 @@ export type RevisionReason = (typeof REVISION_REASONS)[number];
 export const DEBT_RATINGS = ['easy', 'right', 'hard'] as const;
 export type DebtRating = (typeof DEBT_RATINGS)[number];
 
-const Uuid = v.pipe(v.string(), v.uuid());
 export const IsoDate = v.pipe(v.string(), v.isoDate());
 export type IsoDate = v.InferOutput<typeof IsoDate>;
 const Instant = v.pipe(v.string(), v.isoTimestamp());
-const PositiveInt = v.pipe(v.number(), v.integer(), v.minValue(1));
 
 // One envelope, one `data` shape per type. `seq` is a bigint carried as text, so no client rounds it.
 const fact = <T extends FactType, D extends v.GenericSchema>(type: T, data: D) =>
@@ -51,7 +50,7 @@ export const Fact = v.variant('type', [
 			startDate: IsoDate,
 			timezone: TimeZone,
 			caps: v.object({
-				offlinePerMonth: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
+				offlinePerMonth: v.optional(Count),
 			}),
 		}),
 	),

@@ -1,10 +1,8 @@
 import * as v from 'valibot';
+import { PositiveInt, Uuid } from './primitives.ts';
 
 export const UNITS = ['reps', 'minutes', 'pages', 'sessions', 'count', 'done'] as const;
 export type Unit = (typeof UNITS)[number];
-
-const Uuid = v.pipe(v.string(), v.uuid());
-const PositiveInt = v.pipe(v.number(), v.integer(), v.minValue(1));
 
 /** ISO weekday numbers, 1 = Monday .. 7 = Sunday. */
 export const Weekday = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(7));

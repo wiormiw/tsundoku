@@ -71,8 +71,8 @@ Valkey 4679, OTLP/gRPC 4617, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki
   shape inferred beside its schema), and a lib module imports another's type from that module.
 - **Exported types live in types files.** In `apps/api/src` and `packages/db`, every *exported*
   `interface` and `type` alias is declared in a `types.ts` (`<m>.types.ts`, `<area>.types.ts`); an
-  unexported one stays in the file that uses it. Not covered: `packages/lib/src/**` and
-  `packages/contracts/src/**` (above), and class-companion types
+  unexported one stays in the file that uses it. Not covered: `packages/lib/src/**`,
+  `packages/contracts/src/**` and `packages/engines/src/**` (all libraries, above), and class-companion types
   (`export type X = InstanceType<typeof X>`, `v.InferOutput<typeof X>`), which stay beside their
   value. A module may re-export a moved type (`export type { X } from './types.ts'`) to keep its
   public import path. Derived types (`ReturnType<typeof f>`) go in `types.ts` through

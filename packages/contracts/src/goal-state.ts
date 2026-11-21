@@ -1,6 +1,8 @@
 import * as v from 'valibot';
+import { TimeZone } from './auth.ts';
 import { Curriculum } from './curriculum.ts';
 import { DEBT_RATINGS, IsoDate } from './facts.ts';
+import { Count, PositiveInt, Uuid } from './primitives.ts';
 
 export const GOAL_PHASES = ['running', 'retrospective', 'ended'] as const;
 export type GoalPhase = (typeof GOAL_PHASES)[number];
@@ -15,12 +17,13 @@ export const DAY_STATUSES = [
 ] as const;
 export type DayStatus = (typeof DAY_STATUSES)[number];
 
-const Uuid = v.pipe(v.string(), v.uuid());
-const Count = v.pipe(v.number(), v.integer(), v.minValue(0));
 const Month = v.pipe(v.string(), v.regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'YYYY-MM'));
 const Seq = v.pipe(v.string(), v.regex(/^\d+$/));
 
-/** A debt item: owed in the activity's unit until paid, flagged overdue past `dueByK`. */
+/**
+ * A debt item: owed in the activity's unit until paid, flagged overdue past `dueByK`. `FoldCarry.debt`
+ * is in creation order, and payment takes the oldest item first.
+ */
 export const DebtItem = v.object({
 	activityId: Uuid,
 	areaId: Uuid,
@@ -47,15 +50,19 @@ export const AreaCarry = v.object({
 export type AreaCarry = v.InferOutput<typeof AreaCarry>;
 
 /**
- * What the fold needs to continue after `lastClosedDate`, kept apart from the view so a client never
- * depends on it. Folding from it plus the facts with `seq` above `lastSeq` equals a full fold, as
- * long as none of those facts falls on a day at or before `lastClosedDate`.
+ * What the fold needs to continue after `lastClosedDate` (S), kept apart from the view so a client
+ * never depends on it. `lastSeq` is the highest `seq` among the facts whose local day is at or
+ * before S, not the highest seq seen. To resume, take every fact with `occurredAt` at or after the
+ * start of day S+1 in `timezone` (whatever its seq), and fold them onto this carry: anything a day
+ * at or before S contributes to a later day (marks and ratings for future dates, plans) is already
+ * in the carry. A fact with `seq` above `lastSeq` that falls on a day at or before S means this
+ * snapshot is stale: the caller picks an earlier one.
  */
 export const FoldCarry = v.object({
 	// The goal header, from goal.created.
 	startDate: IsoDate,
-	timezone: v.string(),
-	rangeActiveDays: v.pipe(v.number(), v.integer(), v.minValue(1)),
+	timezone: TimeZone,
+	rangeActiveDays: PositiveInt,
 	/** The goal's own cap on offline plus skipped days per month; null for none. */
 	offlinePerMonthCap: v.nullable(Count),
 	/** Plans in force, each from the date it applies; the last one at or before a day governs it. */
@@ -78,6 +85,7 @@ export const FoldCarry = v.object({
 	monthUsage: v.array(v.object({ month: Month, used: Count })),
 	/** The last day the fold classified; null before the first. */
 	lastClosedDate: v.nullable(IsoDate),
+	/** Highest `seq` among facts on days at or before `lastClosedDate`; see the resume rule above. */
 	lastSeq: Seq,
 });
 export type FoldCarry = v.InferOutput<typeof FoldCarry>;
@@ -107,13 +115,15 @@ export const GoalStateView = v.object({
 		}),
 	),
 	debt: v.array(
-		v.object({ activityId: Uuid, amount: v.pipe(v.number(), v.minValue(0)), overdue: v.boolean() }),
+		v.object({
+			...v.pick(DebtItem, ['activityId', 'amount']).entries,
+			overdue: v.boolean(),
+		}),
 	),
-	areas: v.array(
-		v.object({ areaId: Uuid, multiplier: v.number(), base: v.number(), replanScale: v.number() }),
-	),
+	areas: v.array(v.pick(AreaCarry, ['areaId', 'multiplier', 'base', 'replanScale'])),
 	allowance: v.array(v.object({ month: Month, used: Count, cap: Count })),
 	bankruptcies: v.array(v.object({ areaId: Uuid, date: IsoDate })),
+	// `lastSeq` and `activeDaysUsed` repeat the carry's: the fold sets both from the same value.
 	lastSeq: Seq,
 	carry: FoldCarry,
 });
