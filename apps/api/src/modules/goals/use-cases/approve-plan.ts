@@ -1,5 +1,12 @@
 import { validateCurriculum } from '@tsundoku/engines';
-import { appendFacts, asUser, currentPlan, insertPlan, setGoalStatus } from '@tsundoku/db';
+import {
+	appendFacts,
+	asUser,
+	currentPlan,
+	goalViews,
+	insertPlan,
+	setGoalStatus,
+} from '@tsundoku/db';
 import type { GoalDetailView } from '@tsundoku/contracts';
 import {
 	GoalNotDrafting,
@@ -9,7 +16,7 @@ import {
 } from '@tsundoku/lib/errors';
 import { err, ok, type Result } from '@tsundoku/lib/result';
 import type { ApprovePlanInput, GoalsModuleDeps } from '#src/modules/goals/goals.types.ts';
-import { areaIdsOf, findGoal, goalViews } from '#src/modules/goals/repository/goals.repository.ts';
+import { areaIdsOf, findGoal } from '#src/modules/goals/repository/goals.repository.ts';
 
 /**
  * Approves a hand-written curriculum as plan version 1 of a drafting goal and starts it, with its

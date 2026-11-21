@@ -92,6 +92,40 @@ export async function lastSeqOf(tx: Tx, userId: string): Promise<string> {
 	return row === undefined ? '0' : String(row.lastSeq);
 }
 
+type FactRow = typeof fact.$inferSelect;
+
+function toFact(r: FactRow): Fact {
+	return v.parse(Fact, {
+		id: r.id,
+		goalId: r.goalId,
+		seq: String(r.seq),
+		type: r.type,
+		v: r.v,
+		occurredAt: r.occurredAt.toISOString(),
+		receivedAt: r.receivedAt.toISOString(),
+		data: r.data,
+	});
+}
+
+/**
+ * The user's facts with a seq above `since`, ascending, at most `limit`: a keyset page, so a
+ * concurrent append never shifts it (a new fact has a higher seq than any page already read).
+ */
+export async function factsAfter(
+	tx: Tx,
+	userId: string,
+	since: string,
+	limit: number,
+): Promise<Fact[]> {
+	const rows = await tx
+		.select()
+		.from(fact)
+		.where(and(eq(fact.userId, userId), gt(fact.seq, BigInt(since))))
+		.orderBy(asc(fact.seq))
+		.limit(limit);
+	return rows.map(toFact);
+}
+
 /**
  * A goal's facts in fold order (`occurred_at`, then `seq`), from `fromInstant` when given. They are
  * selected by time, not seq: a late fact has a high seq but an early day (fold-semantics, Ruling B).
@@ -113,18 +147,7 @@ export async function loadGoalFacts(
 			),
 		)
 		.orderBy(asc(fact.occurredAt), asc(fact.seq));
-	return rows.map((r) =>
-		v.parse(Fact, {
-			id: r.id,
-			goalId: r.goalId,
-			seq: String(r.seq),
-			type: r.type,
-			v: r.v,
-			occurredAt: r.occurredAt.toISOString(),
-			receivedAt: r.receivedAt.toISOString(),
-			data: r.data,
-		}),
-	);
+	return rows.map(toFact);
 }
 
 /** Whether a fact before `beforeInstant` arrived after `lastSeq`: a snapshot at that seq is stale. */

@@ -109,6 +109,8 @@ export const Env = v.object({
 
 	// Facts one POST /facts may carry; more is a 400 and the client sends them in batches.
 	FACTS_PUSH_MAX: int({ min: 1, default: 500 }),
+	// Facts one GET /sync/pull page carries at most, and the size of a page when none is asked.
+	SYNC_PULL_PAGE_MAX: int({ min: 1, default: 500 }),
 
 	// The engine's rules (packages/engines/src/rules.ts says what each means).
 	RULE_BASE_MULTIPLIER: decimal(DEFAULT_RULES.baseMultiplier),

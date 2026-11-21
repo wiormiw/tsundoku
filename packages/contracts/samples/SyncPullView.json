@@ -1,0 +1,120 @@
+{
+	"facts": [
+		{
+			"id": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a60",
+			"goalId": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+			"seq": "42",
+			"type": "activity.logged",
+			"v": 1,
+			"occurredAt": "2026-11-21T09:00:00.000Z",
+			"receivedAt": "2026-11-21T09:00:01.000Z",
+			"data": {
+				"activityId": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e",
+				"amount": 3
+			}
+		}
+	],
+	"nextSince": "42",
+	"hasMore": false,
+	"goals": [
+		{
+			"id": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+			"title": "Become a TypeScript backend engineer",
+			"status": "running",
+			"rangeActiveDays": 90,
+			"startDate": "2026-12-01",
+			"timezone": "Asia/Jakarta",
+			"offlineCapPerMonth": 4,
+			"areas": [
+				{
+					"id": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c",
+					"name": "TypeScript"
+				}
+			],
+			"createdAt": "2026-11-21T10:00:00.000Z",
+			"plan": {
+				"version": 1,
+				"approvedAt": "2026-11-21T10:05:00.000Z",
+				"curriculum": {
+					"areas": [
+						{
+							"id": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c",
+							"name": "TypeScript",
+							"milestones": [
+								{
+									"id": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d",
+									"title": "Types and generics",
+									"days": 90,
+									"activities": [
+										{
+											"id": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e",
+											"name": "Exercises",
+											"unit": "count",
+											"floor": 2,
+											"stretch": 5,
+											"cadence": {
+												"kind": "daily"
+											}
+										}
+									]
+								}
+							]
+						}
+					]
+				}
+			}
+		}
+	],
+	"states": [
+		{
+			"goalId": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+			"state": {
+				"phase": "running",
+				"today": "2026-01-03",
+				"endDate": "2026-04-10",
+				"activeDaysUsed": 1,
+				"activeDaysTotal": 100,
+				"days": [
+					{
+						"date": "2026-01-01",
+						"status": "met",
+						"k": 0
+					},
+					{
+						"date": "2026-01-02",
+						"status": "offline",
+						"k": null
+					}
+				],
+				"required": [
+					{
+						"activityId": "00000000-0000-4000-8000-000000000001",
+						"floor": 10,
+						"debtDue": 0,
+						"total": 10
+					}
+				],
+				"offlineToday": false,
+				"markedOffline": ["2026-01-04"],
+				"debt": [],
+				"areas": [
+					{
+						"areaId": "00000000-0000-4000-8000-000000000002",
+						"multiplier": 1.25,
+						"base": 1.25,
+						"replanScale": 1
+					}
+				],
+				"allowance": [
+					{
+						"month": "2026-01",
+						"used": 1,
+						"cap": 10
+					}
+				],
+				"bankruptcies": [],
+				"lastSeq": "5"
+			}
+		}
+	]
+}

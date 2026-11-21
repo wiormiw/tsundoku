@@ -1,9 +1,8 @@
-import { asUser, goalsOf } from '@tsundoku/db';
+import { asUser, goalViews, goalsOf } from '@tsundoku/db';
 import type { GoalView } from '@tsundoku/contracts';
 import type { AppError } from '@tsundoku/lib/errors';
 import { ok, type Result } from '@tsundoku/lib/result';
 import type { GoalsModuleDeps } from '#src/modules/goals/goals.types.ts';
-import { goalViews } from '#src/modules/goals/repository/goals.repository.ts';
 
 /** The user's goals, newest first. */
 export function listGoals(

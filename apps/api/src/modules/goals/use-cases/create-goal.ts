@@ -1,13 +1,9 @@
-import { activeAreaCount, appendFacts, asUser, insertGoal } from '@tsundoku/db';
+import { activeAreaCount, appendFacts, asUser, goalViews, insertGoal } from '@tsundoku/db';
 import { MAX_GOAL_AREAS, type GoalView } from '@tsundoku/contracts';
 import { CombinationLocked, StartDateInPast, type AppError } from '@tsundoku/lib/errors';
 import { err, ok, type Result } from '@tsundoku/lib/result';
 import type { CreateGoalInput, GoalsModuleDeps } from '#src/modules/goals/goals.types.ts';
-import {
-	goalViews,
-	lockGoalCreation,
-	readTimezone,
-} from '#src/modules/goals/repository/goals.repository.ts';
+import { lockGoalCreation, readTimezone } from '#src/modules/goals/repository/goals.repository.ts';
 
 /**
  * Creates a goal as drafting, with its areas and its `goal.created` fact, in one transaction. At

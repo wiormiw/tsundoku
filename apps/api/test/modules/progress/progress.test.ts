@@ -7,7 +7,7 @@ import type { WorkerPool } from '#src/infra/worker-pool.ts';
 import { loadState } from '#src/modules/progress/use-cases/load-state.ts';
 import { openValkey } from '../../support/infra.ts';
 import { seedGoals, type SeededGoal } from '../../support/fold-world.ts';
-import { app, live, never, owner, progressDeps, startPool } from './support.ts';
+import { app, live, never, owner, progressDeps, startPool } from '../../support/progress-world.ts';
 
 const maybe = live ? describe : describe.skip;
 const TODAY = '2026-03-06';
