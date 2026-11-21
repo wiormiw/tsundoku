@@ -55,46 +55,42 @@ export function foldForUser(
 			// repeatable read: that snapshot is taken at asUser's first statement, before this lock
 			// is won, so a waiting fold would not see the first one's snapshots and its upsert
 			// would fail with 40001. At read committed each statement sees what the holder committed.
-			// A fact landing between the probe and the load is harmless: the load starts at the
-			// resume instant, and a fact before it leaves the new snapshots' lastSeq below its seq,
-			// so the next fold finds them stale and steps back.
+			// Facts can still commit between the probe and the load. Appends of one user serialise on
+			// user_seq, so seq order is commit order: if the load saw a newer fact, every earlier one
+			// is committed too, and probing again after the load finds a late fact among them. A
+			// snapshot that fails that second probe is stepped back from and the facts reloaded.
 			await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${goalId}::text))`);
 			// A snapshot computed under other rules would mix their state with this fold's days, so
 			// one is taken as absent (and the fold starts from scratch, as past the step limit).
 			const key = rulesKey(rules);
 			const underRules = (s: GoalSnapshotRow | undefined) =>
 				s?.state.carry.rulesKey === key ? s : undefined;
-			let snapshot = underRules(
-				await latestReadableSnapshotBefore(tx, goalId, today, deps.onUnreadableSnapshot),
-			);
-			for (let step = 1; snapshot !== undefined; step++) {
-				const stale = await lateFactExists(
+			const older = async (before: string) =>
+				underRules(
+					await latestReadableSnapshotBefore(tx, goalId, before, deps.onUnreadableSnapshot),
+				);
+			const stale = (snap: GoalSnapshotRow) =>
+				lateFactExists(tx, userId, goalId, resumeInstant(snap), snap.lastSeq);
+			let snapshot = await older(today);
+			let step = 1;
+			// Steps back past stale snapshots, then from scratch once `snapshotSteps` are spent.
+			const stepBack = async (from: GoalSnapshotRow) =>
+				step++ >= snapshotSteps ? undefined : await older(from.date);
+			let facts: Awaited<ReturnType<typeof loadGoalFacts>>;
+			for (;;) {
+				while (snapshot !== undefined && (await stale(snapshot)))
+					snapshot = await stepBack(snapshot);
+				await deps.afterStalenessProbe?.(tx);
+				facts = await loadGoalFacts(
 					tx,
 					userId,
 					goalId,
-					resumeInstant(snapshot),
-					snapshot.lastSeq,
+					snapshot === undefined ? undefined : resumeInstant(snapshot),
 				);
-				if (!stale) break;
-				snapshot =
-					step >= snapshotSteps
-						? undefined
-						: underRules(
-								await latestReadableSnapshotBefore(
-									tx,
-									goalId,
-									snapshot.date,
-									deps.onUnreadableSnapshot,
-								),
-							);
+				// From scratch reads the whole log in one statement: nothing to re-probe.
+				if (snapshot === undefined || !(await stale(snapshot))) break;
+				snapshot = await stepBack(snapshot);
 			}
-			await deps.afterStalenessProbe?.(tx);
-			const facts = await loadGoalFacts(
-				tx,
-				userId,
-				goalId,
-				snapshot === undefined ? undefined : resumeInstant(snapshot),
-			);
 			if (snapshot === undefined && !facts.some((f) => f.type === 'goal.created')) {
 				return err(new GoalNotFound());
 			}

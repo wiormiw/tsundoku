@@ -59,7 +59,7 @@ Valkey 4679, OTLP/gRPC 4617, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki
 - **Ids go to the worker, small summaries come back.** A fold task is `{ userId, goalId, today }`: the
   worker loads facts and snapshots itself under `asUser` and writes the snapshots; the main thread
   never ships facts through `postMessage` (cloning costs the sender more than the fold) and gets a
-  `FoldSummary`. Small folds (`FOLD_INLINE_MAX_FACTS`) will run inline once B4 reads that key.
+  `FoldSummary`. Every fold goes through the pool (an inline path for small folds was measured and left out).
 - **Nothing runs on import.** Files export factories; `bootstrap/container.ts` constructs
   everything and `main.ts` alone starts the process (`Bun.serve`, `handleSignals`). Only
   `container.ts` imports InferDI. `apps/api/test/structure.test.ts` enforces these and the syntax
