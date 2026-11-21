@@ -1,0 +1,37 @@
+import * as v from 'valibot';
+import { UNITS } from './curriculum.ts';
+import { IsoDate } from './facts.ts';
+import { GoalStateView, RequiredActivity } from './goal-state.ts';
+import { Uuid } from './primitives.ts';
+
+/**
+ * `GET /goals/:id/state`: the fold's view without its `carry`, which stays in the snapshots (a
+ * client never depends on it). Derived from `GoalStateView`, so a field added there reaches both.
+ */
+export const StateView = v.omit(GoalStateView, ['carry']);
+export type StateView = v.InferOutput<typeof StateView>;
+
+/** What one activity asks of the goal's local day, and how much of it is logged. */
+export const TodayActivity = v.object({
+	...RequiredActivity.entries,
+	name: v.string(),
+	unit: v.picklist(UNITS),
+	/** The sum of the day's `activity.logged` amounts, in the goal's timezone. */
+	loggedToday: v.number(),
+	/** `loggedToday` has reached `total`. */
+	done: v.boolean(),
+});
+export type TodayActivity = v.InferOutput<typeof TodayActivity>;
+
+/** One running goal's day: its own local date and what is asked of it. */
+export const TodayGoal = v.object({
+	goalId: Uuid,
+	title: v.string(),
+	date: IsoDate,
+	activities: v.array(TodayActivity),
+});
+export type TodayGoal = v.InferOutput<typeof TodayGoal>;
+
+/** `GET /today`: every running goal of the user, each on its own local date. */
+export const TodayView = v.object({ goals: v.array(TodayGoal) });
+export type TodayView = v.InferOutput<typeof TodayView>;

@@ -1,4 +1,4 @@
-import type { GoalStateView } from '@tsundoku/contracts';
+import type { StateView } from '@tsundoku/contracts';
 import type { Db, DatabaseOptions, SqlTarget, Tx, UnreadableSnapshot } from '@tsundoku/db';
 import type { Rules } from '@tsundoku/engines/rules';
 import type { AppError, ErrorKind } from '@tsundoku/lib/errors';
@@ -62,6 +62,25 @@ export interface AuthCodeStore {
 	takeCode(code: string, signal: AbortSignal): Promise<NativeGrant | undefined>;
 }
 
+/** What a Valkey-backed cache that fails open is configured with. */
+export interface FailOpenOptions {
+	/** Prefixes every key, so tests (or a second app) never share entries. */
+	prefix: string;
+	logger: Logger;
+	/** How long one call may wait on Valkey before it is skipped and the request carries on. */
+	timeoutMs: number;
+}
+
+/**
+ * A goal's computed state, kept for the lifetime of its key (the key carries the goal's last fact
+ * seq, so a new fact makes the entry unreachable). A cache that errs or is slow answers as if it
+ * were empty: the state is recomputed, never refused.
+ */
+export interface StateCache {
+	get(key: string, signal: AbortSignal): Promise<StateView | undefined>;
+	set(key: string, view: StateView, signal: AbortSignal): Promise<void>;
+}
+
 /** What a fold needs: ids only, so the main thread never clones facts (trap 39). */
 export interface FoldTask {
 	userId: string;
@@ -70,11 +89,8 @@ export interface FoldTask {
 	today: string;
 }
 
-/** The state view as a worker answers it: everything but the carry, which stays in the snapshots. */
-export type FoldView = Omit<GoalStateView, 'carry'>;
-
 /** What a fold answers: the view (about 10 KB for 90 days) and how much work it did. */
-export interface FoldSummary extends FoldView {
+export interface FoldSummary extends StateView {
 	/** How many days this fold closed and wrote a snapshot for. */
 	closedDays: number;
 }

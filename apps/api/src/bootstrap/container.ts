@@ -1,6 +1,7 @@
 import { Container } from '@inferdi/inferdi';
 import { BunSqlDatabase } from '@tsundoku/db';
 import { Lifecycle } from '@tsundoku/lib/lifecycle';
+import { Singleflight } from '@tsundoku/lib/singleflight';
 import { createLogger } from '@tsundoku/lib/log';
 import { Telemetry } from '@tsundoku/lib/telemetry';
 import { systemClock, type Clock } from '@tsundoku/lib/time';
@@ -9,6 +10,7 @@ import { createAuth } from '#src/infra/auth.ts';
 import { createAuthCodeStore } from '#src/infra/auth-codes.ts';
 import { createLogMailer } from '#src/infra/mailer.ts';
 import { AUTH_RATE_LIMIT_PREFIX, createRateLimitStore } from '#src/infra/rate-limit.ts';
+import { createStateCache, STATE_CACHE_PREFIX } from '#src/infra/state-cache.ts';
 import { RuntimeMetrics } from '#src/infra/runtime-metrics.ts';
 import { Valkey } from '#src/infra/valkey.ts';
 import { WorkerPool } from '#src/infra/worker-pool.ts';
@@ -86,6 +88,17 @@ export function buildContainer(env: Env) {
 					timeoutMs: env.RATE_LIMIT_TIMEOUT_MS,
 				}),
 			)
+			// Not a Resource: it borrows Valkey's command connection, and fails open.
+			.registerFactory('stateCache', (c) =>
+				createStateCache(c.get('valkey'), {
+					prefix: STATE_CACHE_PREFIX,
+					ttlS: env.STATE_CACHE_TTL_S,
+					timeoutMs: env.STATE_CACHE_TIMEOUT_MS,
+					logger: c.get('logger'),
+				}),
+			)
+			// Holds only in-flight folds; shutdown aborts them.
+			.registerFactory('flights', (c) => new Singleflight({ lifecycle: c.get('lifecycle').signal }))
 			// One transport today, so the setting is validated but not branched on; B9 adds `resend`.
 			.registerFactory('mailer', (c) => createLogMailer(c.get('logger')))
 			// Not a Resource: it holds no connection of its own (it borrows the database's pool).

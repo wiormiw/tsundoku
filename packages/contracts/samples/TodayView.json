@@ -1,0 +1,21 @@
+{
+	"goals": [
+		{
+			"goalId": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+			"title": "Become a TypeScript backend engineer",
+			"date": "2026-01-03",
+			"activities": [
+				{
+					"activityId": "00000000-0000-4000-8000-000000000001",
+					"name": "Practise",
+					"unit": "minutes",
+					"floor": 10,
+					"debtDue": 5,
+					"total": 15,
+					"loggedToday": 12,
+					"done": false
+				}
+			]
+		}
+	]
+}

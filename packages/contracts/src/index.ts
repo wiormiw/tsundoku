@@ -9,4 +9,5 @@ export * from './journal.ts';
 export * from './meta.ts';
 export * from './primitives.ts';
 export * from './problem.ts';
+export * from './progress.ts';
 export * from './sync-scenario.ts';

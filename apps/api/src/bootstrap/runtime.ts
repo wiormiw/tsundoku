@@ -5,6 +5,7 @@ import type { AppContainer } from '#src/bootstrap/types.ts';
 import type { ListenOptions, Served, Started, StopOptions } from '#src/bootstrap/types.ts';
 import { createAuthModule } from '#src/modules/auth/auth.module.ts';
 import { createJournalModule } from '#src/modules/journal/journal.module.ts';
+import { createProgressModule } from '#src/modules/progress/progress.module.ts';
 import { createGoalsModule } from '#src/modules/goals/goals.module.ts';
 import { createHealthModule } from '#src/modules/health/health.module.ts';
 import { createAuthenticate } from '#src/infra/auth.ts';
@@ -87,6 +88,14 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 					database: container.get('database'),
 					logger,
 					factsPushMax: env.FACTS_PUSH_MAX,
+				}),
+				createProgressModule({
+					database: container.get('database'),
+					logger,
+					clock: container.get('clock'),
+					pool: container.get('workerPool'),
+					cache: container.get('stateCache'),
+					flights: container.get('flights'),
 				}),
 			],
 			authenticate,
