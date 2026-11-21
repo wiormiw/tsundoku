@@ -5,6 +5,7 @@ import {
 	insertPlan,
 	setGoalStatus,
 	type BunSqlDatabase,
+	type NewFact,
 } from '@tsundoku/db';
 import type { Curriculum } from '@tsundoku/contracts';
 import { silentLogger } from '@tsundoku/lib/log';
@@ -152,27 +153,26 @@ export async function createRunningGoal(
 	return { goalId, title: 'Be good at things', activityId };
 }
 
-export async function logAt(
+export async function appendOne(userId: string, fact: Omit<NewFact, 'id' | 'v'>): Promise<void> {
+	const result = await asUser(app, { userId, signal: never, operation: 'test.append' }, (tx) =>
+		appendFacts(tx, userId, [{ ...fact, id: Bun.randomUUIDv7(), v: 1 } as NewFact]),
+	);
+	if (!result.ok) throw result.error;
+}
+
+export const logAt = (
 	userId: string,
 	goalId: string,
 	activityId: string,
 	occurredAt: string,
 	amount: number,
-): Promise<void> {
-	const result = await asUser(app, { userId, signal: never, operation: 'test.log' }, (tx) =>
-		appendFacts(tx, userId, [
-			{
-				id: Bun.randomUUIDv7(),
-				goalId,
-				type: 'activity.logged',
-				v: 1,
-				occurredAt,
-				data: { activityId, amount },
-			},
-		]),
-	);
-	if (!result.ok) throw result.error;
-}
+) =>
+	appendOne(userId, {
+		goalId,
+		type: 'activity.logged',
+		occurredAt,
+		data: { activityId, amount },
+	});
 
 const users: string[] = [];
 

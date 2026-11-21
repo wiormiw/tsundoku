@@ -413,8 +413,15 @@ function buildView(
 	}
 	const lengthInDays = total + carry.offlineUsed + carry.skippedUsed + retrospectiveBefore;
 	const started = Temporal.PlainDate.compare(today, start) >= 0;
+	// The same test classifyDay will apply when the day closes: a marked day with room is offline.
+	const month = carry.monthUsage.find((m) => m.month === monthKey(today));
+	const offlineToday =
+		state.phase === 'running' &&
+		started &&
+		open.carry.pendingMarks.some((m) => m.date === today.toString() && m.marked) &&
+		(month?.used ?? 0) < allowanceCap(today, carry.offlinePerMonthCap ?? undefined);
 	const required =
-		state.phase === 'running' && started
+		state.phase === 'running' && started && !offlineToday
 			? requiredToday(open, dueOn(open, today, carry.activeDaysUsed))
 			: [];
 	const markedOffline = open.carry.pendingMarks
@@ -429,6 +436,7 @@ function buildView(
 		activeDaysTotal: total,
 		days: state.days,
 		required,
+		offlineToday,
 		markedOffline,
 		debt: debtView(carry),
 		areas: carry.areas.map(({ areaId, multiplier, base, replanScale }) => ({

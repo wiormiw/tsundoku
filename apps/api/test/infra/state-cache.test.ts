@@ -21,9 +21,10 @@ describe('the key and the ttl', () => {
 	});
 
 	test('the ttl is the setting plus or minus 15 %, from the random draw', () => {
-		expect(jitteredTtlMs(100, () => 0)).toBe(85_000);
-		expect(jitteredTtlMs(100, () => 0.5)).toBe(100_000);
-		expect(jitteredTtlMs(100, () => 1)).toBe(115_000);
-		expect(jitteredTtlMs(1, () => 0)).toBe(850);
+		expect(jitteredTtlMs(100, 0.15, () => 0)).toBe(85_000);
+		expect(jitteredTtlMs(100, 0.15, () => 0.5)).toBe(100_000);
+		expect(jitteredTtlMs(100, 0.15, () => 1)).toBe(115_000);
+		expect(jitteredTtlMs(1, 0.15, () => 0)).toBe(850);
+		expect(jitteredTtlMs(0.0001, 0.9, () => 0)).toBe(1);
 	});
 });

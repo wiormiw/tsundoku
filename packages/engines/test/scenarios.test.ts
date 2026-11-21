@@ -20,7 +20,13 @@ function subsetDiff(label: string, expected: object, actual: object): string[] {
 
 function mismatches(expectation: Expectation, view: GoalStateView): string[] {
 	const diffs: string[] = [];
-	const scalars = ['phase', 'endDate', 'activeDaysUsed', 'activeDaysTotal'] as const;
+	const scalars = [
+		'offlineToday',
+		'phase',
+		'endDate',
+		'activeDaysUsed',
+		'activeDaysTotal',
+	] as const;
 	for (const key of scalars) {
 		const want = expectation[key];
 		if (want !== undefined && view[key] !== want) {

@@ -28,7 +28,13 @@ async function todayOf(
 	const state = await loadState(deps, { userId, goalId: goal.id, today: date }, signal);
 	if (!state.ok) return state;
 	if (state.value.required.length === 0) {
-		return ok({ goalId: goal.id, title: goal.title, date, activities: [] });
+		return ok({
+			goalId: goal.id,
+			title: goal.title,
+			date,
+			offlineToday: state.value.offlineToday,
+			activities: [],
+		});
 	}
 	const { from, to } = dayRange(date, goal.timezone);
 	return asUser(
@@ -55,7 +61,13 @@ async function todayOf(
 					done: loggedToday >= r.total,
 				};
 			});
-			return ok({ goalId: goal.id, title: goal.title, date, activities });
+			return ok({
+				goalId: goal.id,
+				title: goal.title,
+				date,
+				offlineToday: state.value.offlineToday,
+				activities,
+			});
 		},
 	);
 }

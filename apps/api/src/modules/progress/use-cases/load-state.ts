@@ -32,6 +32,9 @@ export async function loadState(
 	return deps.flights.run(
 		key,
 		async (workSignal): Promise<Result<StateView, AppError>> => {
+			// A straggler that missed before the first fold's set lands here after it: look again.
+			const filled = await deps.cache.get(key, workSignal);
+			if (filled !== undefined) return ok(filled);
 			const folded = await deps.pool.run({ userId, goalId, today }, workSignal);
 			if (!folded.ok) return folded;
 			// How many days the fold closed is its own business, not the state's.

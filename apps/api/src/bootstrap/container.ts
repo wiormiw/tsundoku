@@ -93,6 +93,7 @@ export function buildContainer(env: Env) {
 				createStateCache(c.get('valkey'), {
 					prefix: STATE_CACHE_PREFIX,
 					ttlS: env.STATE_CACHE_TTL_S,
+					jitterRatio: env.CACHE_TTL_JITTER_RATIO,
 					timeoutMs: env.STATE_CACHE_TIMEOUT_MS,
 					logger: c.get('logger'),
 				}),

@@ -103,7 +103,13 @@ maybe('loadState: cache, singleflight, pool', () => {
 	test('Valkey unreachable: the state is still answered, from the pool, with a warning', async () => {
 		const { logger, lines } = captureLogger();
 		const dead = openValkey('redis://127.0.0.1:1');
-		const cache = createStateCache(dead, { prefix: 'test:', ttlS: 60, timeoutMs: 50, logger });
+		const cache = createStateCache(dead, {
+			prefix: 'test:',
+			ttlS: 60,
+			jitterRatio: 0.15,
+			timeoutMs: 50,
+			logger,
+		});
 		const { deps, spy } = progressDeps(pool, { cache });
 		const answer = await loadState(deps, input(goal), never);
 		expect(answer.ok).toBe(true);
