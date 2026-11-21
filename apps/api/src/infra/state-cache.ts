@@ -1,0 +1,86 @@
+import * as v from 'valibot';
+import { StateView } from '@tsundoku/contracts';
+import { untilAborted } from '@tsundoku/lib/abort';
+import type { FailOpenOptions, FoldTask, StateCache } from '#src/infra/types.ts';
+import type { Valkey } from '#src/infra/valkey.ts';
+
+/** The key namespace of cached goal states. */
+export const STATE_CACHE_PREFIX = 'state:';
+
+// The design fixes the spread: entries written together (a morning's first views) must not all
+// expire together and fold together.
+const TTL_JITTER = 0.15;
+
+interface StateCacheOptions extends FailOpenOptions {
+	/** `STATE_CACHE_TTL_S`; each entry lives this long, give or take the jitter. */
+	ttlS: number;
+	/** A draw in [0, 1): the jitter's source, a test's seam. */
+	random?: () => number;
+}
+
+interface StateKeyParts extends FoldTask {
+	/** The goal's highest fact seq: a new fact makes the old entry unreachable. */
+	lastSeq: string;
+}
+
+export function stateCacheKey({ userId, goalId, lastSeq, today }: StateKeyParts): string {
+	return `${STATE_CACHE_PREFIX}${userId}:${goalId}:${lastSeq}:${today}`;
+}
+
+/** `ttlS` seconds in milliseconds, spread by +-15 % from `random()`. */
+export function jitteredTtlMs(ttlS: number, random: () => number): number {
+	return Math.round(ttlS * 1000 * (1 + (random() * 2 - 1) * TTL_JITTER));
+}
+
+/**
+ * The state cache on Valkey. It fails open: an error or a timeout reads as a miss (and a failed
+ * set is dropped) with a warning, because the state can always be recomputed, and readiness already
+ * takes the instance out of rotation while Valkey is down. An entry that does not parse as a
+ * `StateView` (written by another version) is a miss too. A caller's own abort is not a cache
+ * failure and rejects with its reason.
+ */
+export function createStateCache(
+	valkey: Pick<Valkey, 'command'>,
+	options: StateCacheOptions,
+): StateCache {
+	const log = options.logger.child({ component: 'state-cache' });
+	const random = options.random ?? Math.random;
+	const limited = (signal: AbortSignal) =>
+		AbortSignal.any([signal, AbortSignal.timeout(options.timeoutMs)]);
+
+	return {
+		async get(key, signal) {
+			try {
+				const raw = await untilAborted(
+					valkey.command.send('GET', [`${options.prefix}${key}`]),
+					limited(signal),
+				);
+				if (raw === null || raw === undefined) return undefined;
+				const parsed = v.safeParse(StateView, JSON.parse(String(raw)));
+				if (parsed.success) return parsed.output;
+				log.warn('cached state does not parse; recomputing');
+				return undefined;
+			} catch (error) {
+				if (signal.aborted) throw signal.reason;
+				log.warn({ err: error }, 'state cache unavailable');
+				return undefined;
+			}
+		},
+		async set(key, view, signal) {
+			try {
+				await untilAborted(
+					valkey.command.send('SET', [
+						`${options.prefix}${key}`,
+						JSON.stringify(view),
+						'PX',
+						String(jitteredTtlMs(options.ttlS, random)),
+					]),
+					limited(signal),
+				);
+			} catch (error) {
+				if (signal.aborted) throw signal.reason;
+				log.warn({ err: error }, 'state cache unavailable');
+			}
+		},
+	};
+}

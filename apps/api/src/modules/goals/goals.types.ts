@@ -1,12 +1,8 @@
-import type { SqlTarget } from '@tsundoku/db';
 import type { ApprovePlanBody, CreateGoalBody } from '@tsundoku/contracts';
-import type { Logger } from '@tsundoku/lib/log';
 import type { Clock } from '@tsundoku/lib/time';
+import type { UserDataDeps } from '#src/shared/db/types.ts';
 
-export interface GoalsModuleDeps {
-	/** `asUser` runs on it and cancels through it; a `BunSqlDatabase` satisfies it. */
-	database: SqlTarget;
-	logger: Logger;
+export interface GoalsModuleDeps extends UserDataDeps {
 	/** "Today" for the start-date check and the time of the facts the API writes. */
 	clock: Clock;
 }

@@ -134,6 +134,10 @@ export const Env = v.object({
 	AUTH_RATE_LIMIT_WINDOW_S: int({ min: 1, default: 60 }),
 	// A rate-limit decision slower than this lets the request through (the limiter fails open).
 	RATE_LIMIT_TIMEOUT_MS: int({ min: 10, default: 500 }),
+	// A goal's computed state is cached under its last fact seq; the jitter keeps entries written
+	// together from expiring together. A cache call slower than the timeout is skipped (fails open).
+	STATE_CACHE_TTL_S: int({ min: 1, default: 3600 }),
+	STATE_CACHE_TIMEOUT_MS: int({ min: 10, default: 500 }),
 	MAIL_TRANSPORT: oneOfEnv(MAIL_TRANSPORTS, 'log'),
 
 	OTEL_SERVICE_NAME: str({ default: 'tsundoku-api' }),
@@ -176,6 +180,7 @@ export function assertEnvBudgets(env: Env): void {
 		env.REQUEST_TIMEOUT_MS,
 	);
 	assertNestedBudget('RATE_LIMIT_TIMEOUT_MS', env.RATE_LIMIT_TIMEOUT_MS, env.REQUEST_TIMEOUT_MS);
+	assertNestedBudget('STATE_CACHE_TIMEOUT_MS', env.STATE_CACHE_TIMEOUT_MS, env.REQUEST_TIMEOUT_MS);
 	assertNestedBudget(
 		'FOLD_TIMEOUT_MS + WORKER_KILL_GRACE_MS',
 		env.FOLD_TIMEOUT_MS + env.WORKER_KILL_GRACE_MS,

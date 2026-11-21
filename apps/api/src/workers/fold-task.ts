@@ -10,10 +10,10 @@ import {
 import { foldGoal, rulesKey } from '@tsundoku/engines';
 import { GoalNotFound } from '@tsundoku/lib/errors';
 import { err, ok, type Result } from '@tsundoku/lib/result';
-import type { GoalStateView } from '@tsundoku/contracts';
-import type { FoldRun, FoldView, FoldTask, FoldTaskDeps } from '#src/infra/types.ts';
+import type { GoalStateView, StateView } from '@tsundoku/contracts';
+import type { FoldRun, FoldTask, FoldTaskDeps } from '#src/infra/types.ts';
 
-function withoutCarry(view: GoalStateView): FoldView {
+function withoutCarry(view: GoalStateView): StateView {
 	const { carry: _carry, ...rest } = view;
 	return rest;
 }

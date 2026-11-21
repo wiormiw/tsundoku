@@ -1,0 +1,27 @@
+{
+	"phase": "running",
+	"today": "2026-01-03",
+	"endDate": "2026-04-10",
+	"activeDaysUsed": 1,
+	"activeDaysTotal": 100,
+	"days": [
+		{ "date": "2026-01-01", "status": "met", "k": 0 },
+		{ "date": "2026-01-02", "status": "offline", "k": null }
+	],
+	"required": [
+		{ "activityId": "00000000-0000-4000-8000-000000000001", "floor": 10, "debtDue": 0, "total": 10 }
+	],
+	"markedOffline": ["2026-01-04"],
+	"debt": [],
+	"areas": [
+		{
+			"areaId": "00000000-0000-4000-8000-000000000002",
+			"multiplier": 1.25,
+			"base": 1.25,
+			"replanScale": 1
+		}
+	],
+	"allowance": [{ "month": "2026-01", "used": 1, "cap": 10 }],
+	"bankruptcies": [],
+	"lastSeq": "5"
+}
