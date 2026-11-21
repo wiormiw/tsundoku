@@ -33,7 +33,12 @@ export const ErrorCode = {
 	facts: {
 		idTaken: 'facts.id_taken',
 	},
+	goals: {
+		notFound: 'goals.not_found',
+	},
 	common: {
+		poolSaturated: 'common.pool.saturated',
+		workerFailed: 'common.worker.failed',
 		validation: 'common.request.validation_failed',
 		cancelled: 'common.request.cancelled',
 		rateLimited: 'common.request.rate_limited',
@@ -135,6 +140,26 @@ export const FactIdTaken = defineError(
 	'A fact id is already in use.',
 );
 export type FactIdTaken = InstanceType<typeof FactIdTaken>;
+
+/** No goal of that id for this user: a goal that is not theirs reads the same as one that is not there. */
+export const GoalNotFound = defineError('not_found', ErrorCode.goals.notFound, 'No such goal.');
+export type GoalNotFound = InstanceType<typeof GoalNotFound>;
+
+/** Every worker is busy and the queue is full: shed the request, the client retries. */
+export const PoolSaturated = defineError(
+	'unavailable',
+	ErrorCode.common.poolSaturated,
+	'The server is busy. Try again shortly.',
+);
+export type PoolSaturated = InstanceType<typeof PoolSaturated>;
+
+/** A worker died or failed a task in a way that is ours, not the caller's. */
+export const WorkerFailed = defineError(
+	'internal',
+	ErrorCode.common.workerFailed,
+	'A background worker failed.',
+);
+export type WorkerFailed = InstanceType<typeof WorkerFailed>;
 
 export const ValidationFailed = defineError(
 	'validation',
