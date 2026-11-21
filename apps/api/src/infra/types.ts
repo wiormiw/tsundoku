@@ -1,5 +1,5 @@
 import type { GoalStateView } from '@tsundoku/contracts';
-import type { Db, DatabaseOptions, SqlTarget } from '@tsundoku/db';
+import type { Db, DatabaseOptions, SqlTarget, Tx } from '@tsundoku/db';
 import type { Rules } from '@tsundoku/engines/rules';
 import type { AppError, ErrorKind } from '@tsundoku/lib/errors';
 import type { Result } from '@tsundoku/lib/result';
@@ -114,6 +114,8 @@ export interface FoldTaskDeps {
 	snapshotSteps: number;
 	/** Reports the backend's pid once the transaction has one. */
 	onBackend?: (pid: number) => void;
+	/** A test seam: runs in the fold's transaction between the staleness probe and the fact load. */
+	afterStalenessProbe?: (tx: Tx) => Promise<void>;
 }
 
 export interface WorkerPoolOptions {

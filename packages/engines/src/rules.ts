@@ -31,3 +31,14 @@ export const DEFAULT_RULES: Readonly<Rules> = {
 	bankruptcyFloorRatio: 3,
 	bankruptcyReplanScale: 0.8,
 };
+
+/**
+ * The rules' values as text, in a fixed key order: a snapshot stores it so a fold can tell it was
+ * computed under other rules. No hash: the string is short and a collision cannot happen.
+ */
+export function rulesKey(rules: Readonly<Rules>): string {
+	return Object.keys(rules)
+		.sort()
+		.map((key) => `${key}=${rules[key as keyof Rules]}`)
+		.join(';');
+}

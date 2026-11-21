@@ -51,6 +51,7 @@ export async function asUser<R extends Result<unknown, AppError>>(
 				}
 			},
 			{ 'tsundoku.db.as_user': true, 'db.operation.name': operation },
+			options.isolation,
 		);
 	} catch (error) {
 		// The cancelled statement rejects with Postgres's 57014; the caller gave the real reason.

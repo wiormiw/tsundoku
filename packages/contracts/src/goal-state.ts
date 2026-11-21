@@ -58,6 +58,8 @@ export type AreaCarry = v.InferOutput<typeof AreaCarry>;
  * snapshot is stale: the caller picks an earlier one.
  */
 export const FoldCarry = v.object({
+	/** The rules the state was computed under (`rulesKey`); a snapshot under other rules is stale. */
+	rulesKey: v.string(),
 	// The goal header, from goal.created.
 	startDate: IsoDate,
 	timezone: TimeZone,

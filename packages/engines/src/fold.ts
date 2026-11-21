@@ -3,7 +3,7 @@ import { allowanceCap, isBeforeLocalMidnight, localDate, monthKey } from './cale
 import { classifyDay, type DueFloor } from './classify.ts';
 import { applyRatings, debtView, requiredToday, stepDebt } from './debt.ts';
 import type { ClosedDay, FoldState } from './fold-state.ts';
-import type { Rules } from './rules.ts';
+import { rulesKey, type Rules } from './rules.ts';
 import { dueActivities, milestoneAt, scaledFloor } from './schedule.ts';
 
 export interface FoldInput {
@@ -31,7 +31,7 @@ type GoalCreated = Extract<Fact, { type: 'goal.created' }>;
 /**
  * Folds a goal's facts into its state as of `today`. With a `snapshot` it resumes after the
  * snapshot's last closed day S: `facts` are then those from the start of S+1 on, and the result
- * equals a full fold of every fact. A fact on a day at or before S is a late one the snapshot cannot
+ * equals a full fold of every fact (under the same `rules`, else it throws). A fact on a day at or before S is a late one the snapshot cannot
  * take in, so it throws and the caller picks an earlier snapshot.
  */
 export function foldGoal(input: FoldInput): GoalStateView {
@@ -112,6 +112,7 @@ function newState(created: GoalCreated, rules: Rules): FoldState {
 		dayLogs: new Map(),
 		controls: [],
 		carry: {
+			rulesKey: rulesKey(rules),
 			startDate: data.startDate,
 			timezone: data.timezone,
 			rangeActiveDays: data.rangeActiveDays,
@@ -142,6 +143,9 @@ function newState(created: GoalCreated, rules: Rules): FoldState {
 
 /** The state a snapshot stands for; copies it so the snapshot itself is never touched. */
 function resumeState(snapshot: GoalStateView, rules: Rules): FoldState {
+	if (snapshot.carry.rulesKey !== rulesKey(rules)) {
+		throw new Error('foldGoal: the snapshot was computed under other rules; fold from scratch');
+	}
 	return {
 		rules,
 		phase: snapshot.phase,

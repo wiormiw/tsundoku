@@ -125,9 +125,11 @@ describe('Env', () => {
 		).toThrow('72');
 	});
 
-	test('the worker pool defaults to the cores minus two, at least one', () => {
+	test('the worker pool defaults to the cores minus two, between one and four', () => {
 		const env = loadEnv(Env, required);
-		expect(env.WORKER_POOL_SIZE).toBe(Math.max(1, navigator.hardwareConcurrency - 2));
+		expect(env.WORKER_POOL_SIZE).toBe(Math.min(Math.max(1, navigator.hardwareConcurrency - 2), 4));
+		// The default always fits the connection budget, whatever the machine.
+		expect(() => assertEnvBudgets(env)).not.toThrow();
 		expect(loadEnv(Env, { ...required, WORKER_POOL_SIZE: '3' }).WORKER_POOL_SIZE).toBe(3);
 		expect(env).toMatchObject({
 			WORKER_DB_POOL_MAX: 2,
@@ -150,6 +152,20 @@ describe('Env', () => {
 			dueWindowDays: 3,
 		});
 		expect(() => loadEnv(Env, { ...required, RULE_TUNE_STEP: 'x' })).toThrow('RULE_TUNE_STEP');
+	});
+
+	test('rules that do not order the way the engine assumes are refused at startup', () => {
+		const check = (overrides: Record<string, string>) =>
+			assertEnvSafe(loadEnv(Env, { ...required, ...overrides }));
+		expect(() => check({})).not.toThrow();
+		expect(() => check({ RULE_BASE_MULTIPLIER: '1.05' })).toThrow('RULE_BASE_MIN');
+		expect(() => check({ RULE_BASE_MULTIPLIER: '1.8' })).toThrow('RULE_BASE_MAX');
+		expect(() => check({ RULE_BASE_MAX: '2.5' })).toThrow('RULE_MULTIPLIER_MAX');
+		expect(() => check({ RULE_BANKRUPTCY_REPLAN_SCALE: '0' })).toThrow('REPLAN_SCALE');
+		expect(() => check({ RULE_BANKRUPTCY_REPLAN_SCALE: '1.2' })).toThrow('REPLAN_SCALE');
+		expect(() => check({ RULE_BANKRUPTCY_REPLAN_SCALE: '1' })).not.toThrow();
+		expect(() => check({ RULE_DAILY_CAP_RATIO: '0.9' })).toThrow('RULE_DAILY_CAP_RATIO');
+		expect(() => check({ RULE_DAILY_CAP_RATIO: '1' })).not.toThrow();
 	});
 
 	test('debug routes are refused in production', () => {

@@ -47,6 +47,9 @@ export interface MigrateOptions {
 	signal: AbortSignal;
 }
 
+/** The transaction isolation levels Postgres offers; `asUser` defaults to the server's. */
+export type IsolationLevel = 'read committed' | 'repeatable read' | 'serializable';
+
 export interface AsUserOptions {
 	/** Becomes `app.user_id` for the transaction. */
 	userId: string;
@@ -54,6 +57,8 @@ export interface AsUserOptions {
 	signal: AbortSignal;
 	/** Names the operation for spans and metrics. */
 	operation: string;
+	/** One snapshot for every statement when a read must agree with itself; default is read committed. */
+	isolation?: IsolationLevel;
 	/** Told the backend's pid once the transaction has one, so a caller can cancel it from afar. */
 	onBackend?: (pid: number) => void;
 	/** Where a failed cancel request is logged, at debug. */
