@@ -1,7 +1,7 @@
 import * as v from 'valibot';
 import { TimeZone } from './auth.ts';
 import { Curriculum } from './curriculum.ts';
-import { Count, PositiveInt, Seq, Uuid } from './primitives.ts';
+import { ACTIVITY_AMOUNT_MAX, Count, PositiveInt, Seq, Uuid } from './primitives.ts';
 
 export const FACT_TYPES = [
 	'goal.created',
@@ -67,7 +67,8 @@ export const Fact = v.variant('type', [
 		'activity.logged',
 		v.object({
 			activityId: Uuid,
-			amount: v.pipe(v.number(), v.minValue(0)),
+			// finite: Infinity serialises to null, which would poison every later read of the log.
+			amount: v.pipe(v.number(), v.finite(), v.minValue(0), v.maxValue(ACTIVITY_AMOUNT_MAX)),
 			note: v.optional(v.string()),
 		}),
 	),

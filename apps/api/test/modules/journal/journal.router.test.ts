@@ -101,6 +101,25 @@ maybe('journal router', () => {
 		});
 	});
 
+	test('an amount of Infinity (1e999 as raw JSON text) is a 400 problem, never stored', async () => {
+		await withRollback(database.db, async (tx) => {
+			const userId = await insertUser(tx);
+			const goal = await seedGoal(tx, userId);
+			const app = appFor(userId, { db: tx, control: database.control });
+			const dev = device();
+			await post(app, '/devices', dev);
+			// JSON.stringify would turn Infinity into null, so the body is written as text.
+			const body =
+				`{"deviceId":"${dev.id}","facts":[{"id":"${Bun.randomUUIDv7()}","goalId":"${goal.goalId}",` +
+				`"type":"activity.logged","v":1,"occurredAt":"2026-11-21T10:00:00.000Z",` +
+				`"data":{"activityId":"${goal.activityId}","amount":1e999}}]}`;
+			const res = await app.request('/facts', { method: 'POST', headers: json, body });
+			expect(res.status).toBe(400);
+			expect(res.headers.get('content-type')).toContain('application/problem+json');
+			expect(v.parse(ProblemView, await res.json()).status).toBe(400);
+		});
+	});
+
 	test("registering another user's device id is a 409, not a 500", async () => {
 		await withRollback(database.db, async (tx) => {
 			const owner = await insertUser(tx);
