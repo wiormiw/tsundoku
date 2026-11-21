@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { loadGoalFacts } from '@tsundoku/db';
+import { loadGoalFacts, setGoalStatus } from '@tsundoku/db';
+import type { PushedFact } from '@tsundoku/contracts';
 import { pushFacts } from '#src/modules/journal/use-cases/push-facts.ts';
 import { registerDevice } from '#src/modules/journal/use-cases/register-device.ts';
 import {
@@ -166,5 +167,69 @@ maybe('journal use cases', () => {
 			expect(pushed).toMatchObject({ ok: false, error: { code: 'journal.too_many_facts' } });
 			expect(await loadGoalFacts(tx, userId, goal.goalId)).toEqual([]);
 		}, 2);
+	});
+
+	test('a stored fact re-pushed after the state moved on is still a duplicate, in order', async () => {
+		await inRollback(async (deps, tx) => {
+			const userId = await insertUser(tx);
+			const dev = device();
+			await registerDevice(deps, { userId, body: dev }, signal());
+			const goal = await seedGoal(tx, userId);
+			const log = logged(goal);
+			const mark = marked(goal, 'day.marked_offline', '2026-11-22', '2026-11-21T16:00:00.000Z');
+			const push = (facts: PushedFact[]) =>
+				pushFacts(deps, { userId, body: { deviceId: dev.id, facts } }, signal());
+			const first = await push([log, mark]);
+			if (!first.ok) throw first.error;
+			await setGoalStatus(tx, userId, goal.goalId, 'retrospective');
+
+			const fresh = logged(goal);
+			const again = await push([fresh, log, mark]);
+			if (!again.ok) throw again.error;
+			expect(again.value.results.map((r) => [r.id, r.outcome, r.reason])).toEqual([
+				[fresh.id, 'rejected', 'goal_not_running'],
+				[log.id, 'duplicate', undefined],
+				[mark.id, 'duplicate', undefined],
+			]);
+			expect(again.value.lastSeq).toBe('2');
+		});
+	});
+
+	test('valid unmark, settings.changed and debt.rated are stored; a mark on a drafting goal is not', async () => {
+		await inRollback(async (deps, tx) => {
+			const userId = await insertUser(tx);
+			const dev = device();
+			await registerDevice(deps, { userId, body: dev }, signal());
+			const goal = await seedGoal(tx, userId);
+			const drafting = await seedGoal(tx, userId, 'drafting');
+			const facts: PushedFact[] = [
+				marked(goal, 'day.unmarked_offline', '2026-11-22', '2026-11-21T16:00:00.000Z'),
+				{
+					id: Bun.randomUUIDv7(),
+					goalId: null,
+					type: 'settings.changed',
+					v: 1,
+					occurredAt: '2026-11-21T10:00:00.000Z',
+					data: { timezone: 'Europe/Berlin' },
+				},
+				{
+					id: Bun.randomUUIDv7(),
+					goalId: goal.goalId,
+					type: 'debt.rated',
+					v: 1,
+					occurredAt: '2026-11-21T10:00:00.000Z',
+					data: { areaId: goal.areaId, date: '2026-11-21', rating: 'right' },
+				},
+				marked(drafting, 'day.marked_offline', '2026-11-22', '2026-11-21T16:00:00.000Z'),
+			];
+			const pushed = await pushFacts(deps, { userId, body: { deviceId: dev.id, facts } }, signal());
+			if (!pushed.ok) throw pushed.error;
+			expect(pushed.value.results.map((r) => [r.outcome, r.reason])).toEqual([
+				['stored', undefined],
+				['stored', undefined],
+				['stored', undefined],
+				['rejected', 'goal_not_running'],
+			]);
+		});
 	});
 });

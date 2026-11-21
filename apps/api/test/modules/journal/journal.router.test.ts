@@ -100,4 +100,18 @@ maybe('journal router', () => {
 			expect((await post(app, '/facts', { deviceId: dev.id, facts: some })).status).toBe(200);
 		});
 	});
+
+	test("registering another user's device id is a 409, not a 500", async () => {
+		await withRollback(database.db, async (tx) => {
+			const owner = await insertUser(tx);
+			const thief = await insertUser(tx);
+			const dev = device();
+			expect(
+				(await post(appFor(owner, { db: tx, control: database.control }), '/devices', dev)).status,
+			).toBe(200);
+			const res = await post(appFor(thief, { db: tx, control: database.control }), '/devices', dev);
+			expect(res.status).toBe(409);
+			expect(v.parse(ProblemView, await res.json()).code).toBe('journal.device_id_taken');
+		});
+	});
 });
