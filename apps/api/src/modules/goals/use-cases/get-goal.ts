@@ -2,7 +2,8 @@ import { asUser, currentPlan, goalViews } from '@tsundoku/db';
 import type { GoalDetailView } from '@tsundoku/contracts';
 import { GoalNotFound, type AppError } from '@tsundoku/lib/errors';
 import { err, ok, type Result } from '@tsundoku/lib/result';
-import type { GoalLookup, GoalsModuleDeps } from '#src/modules/goals/goals.types.ts';
+import type { GoalsModuleDeps } from '#src/modules/goals/goals.types.ts';
+import type { GoalLookup } from '#src/shared/db/types.ts';
 import { findGoal } from '#src/modules/goals/repository/goals.repository.ts';
 
 /** One goal with its current plan; another user's goal is not found. */

@@ -7,3 +7,9 @@ export interface UserDataDeps {
 	database: SqlTarget;
 	logger: Logger;
 }
+
+/** A goal of one user, named by the id in the URL (which may not be an id at all). */
+export interface GoalLookup {
+	userId: string;
+	goalId: string;
+}

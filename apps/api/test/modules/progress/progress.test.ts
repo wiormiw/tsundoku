@@ -1,9 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { appendFacts, asUser } from '@tsundoku/db';
 import { GoalNotFound } from '@tsundoku/lib/errors';
+import type { StateView } from '@tsundoku/contracts';
 import { captureLogger } from '@tsundoku/lib/testing';
 import { createStateCache } from '#src/infra/state-cache.ts';
 import type { WorkerPool } from '#src/infra/worker-pool.ts';
+import type { ProgressModuleDeps } from '#src/modules/progress/progress.types.ts';
 import { loadState } from '#src/modules/progress/use-cases/load-state.ts';
 import { openValkey } from '../../support/infra.ts';
 import { seedGoals, type SeededGoal } from '../../support/fold-world.ts';
@@ -116,6 +118,24 @@ maybe('loadState: cache, singleflight, pool', () => {
 		expect(spy.tasks).toHaveLength(1);
 		expect(lines.some((l) => l['msg'] === 'state cache unavailable')).toBe(true);
 		await dead[Symbol.asyncDispose]();
+	});
+
+	test("the flight looks in the cache again before it folds (a straggler's miss goes stale)", async () => {
+		const warm = progressDeps(pool);
+		const answered = await loadState(warm.deps, input(goal, '2026-03-09'), never);
+		if (!answered.ok) throw answered.error;
+		// A cache that misses once, then holds the state: the first get is the caller's, the second
+		// is the flight's own, by which time another fold has filled it.
+		let gets = 0;
+		const stale: ProgressModuleDeps['cache'] = {
+			get: async () => (++gets === 1 ? undefined : (answered.value as StateView)),
+			set: async () => {},
+		};
+		const { deps, spy } = progressDeps(pool, { cache: stale });
+		const result = await loadState(deps, input(goal, '2026-03-09'), never);
+		expect(result).toEqual(answered);
+		expect(gets).toBe(2);
+		expect(spy.tasks).toHaveLength(0);
 	});
 
 	test('a caller that leaves does not stop the fold the others wait on', async () => {
