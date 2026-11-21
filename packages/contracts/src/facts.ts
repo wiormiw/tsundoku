@@ -1,7 +1,7 @@
 import * as v from 'valibot';
 import { TimeZone } from './auth.ts';
 import { Curriculum } from './curriculum.ts';
-import { Count, PositiveInt, Uuid } from './primitives.ts';
+import { Count, PositiveInt, Seq, Uuid } from './primitives.ts';
 
 export const FACT_TYPES = [
 	'goal.created',
@@ -32,7 +32,7 @@ const fact = <T extends FactType, D extends v.GenericSchema>(type: T, data: D) =
 	v.object({
 		id: Uuid,
 		goalId: v.nullable(Uuid),
-		seq: v.pipe(v.string(), v.regex(/^\d+$/, 'seq is a non-negative integer as text')),
+		seq: Seq,
 		type: v.literal(type),
 		v: v.literal(1),
 		occurredAt: Instant,
