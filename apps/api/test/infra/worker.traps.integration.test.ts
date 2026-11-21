@@ -19,7 +19,6 @@ async function spawn() {
 	const inbox: Reply[] = [];
 	const waiting: Array<() => void> = [];
 	const errors: ErrorEvent[] = [];
-	let closed = false;
 	worker.onmessage = (e: MessageEvent) => {
 		inbox.push(e.data as Reply);
 		for (const w of waiting.splice(0)) w();
@@ -28,9 +27,6 @@ async function spawn() {
 		errors.push(e);
 		for (const w of waiting.splice(0)) w();
 	};
-	worker.addEventListener('close', () => {
-		closed = true;
-	});
 	const next = async (type: string, timeoutMs = 5000): Promise<Reply> => {
 		const deadline = Date.now() + timeoutMs;
 		for (;;) {
@@ -44,7 +40,7 @@ async function spawn() {
 		}
 	};
 	await next('ready');
-	return { worker, next, errors, isClosed: () => closed };
+	return { worker, next, errors };
 }
 
 async function connect(w: Awaited<ReturnType<typeof spawn>>, appName: string) {
@@ -131,7 +127,7 @@ describe.skipIf(!live)('Bun 1.4.4 Worker behaviour the WorkerPool relies on', ()
 		expect(killedMs).toBeDefined();
 	}, 30_000);
 
-	test('(b2) terminate() with an idle connection: same lag', async () => {
+	test('(b2) terminate() with an idle connection frees the backend at once', async () => {
 		const w = await spawn();
 		const app = `trap-b2-${crypto.randomUUID().slice(0, 8)}`;
 		await connect(w, app);
@@ -139,6 +135,7 @@ describe.skipIf(!live)('Bun 1.4.4 Worker behaviour the WorkerPool relies on', ()
 		const goneMs = await waitGone(app, 15_000);
 		console.log('(b2) idle backend gone after terminate (ms)', goneMs);
 		expect(goneMs).toBeDefined();
+		expect(goneMs!).toBeLessThan(2000);
 	}, 30_000);
 
 	test('(b3) cancel then terminate: backend idle before, gone after', async () => {
@@ -155,6 +152,7 @@ describe.skipIf(!live)('Bun 1.4.4 Worker behaviour the WorkerPool relies on', ()
 		const goneMs = await waitGone(app, 15_000);
 		console.log('(b3) cancelled-then-terminated backend gone after (ms)', goneMs);
 		expect(goneMs).toBeDefined();
+		expect(goneMs!).toBeLessThan(2000);
 	}, 30_000);
 
 	test('(c) an uncaught throw fires error on the parent and the worker is dead', async () => {
@@ -181,6 +179,7 @@ describe.skipIf(!live)('Bun 1.4.4 Worker behaviour the WorkerPool relies on', ()
 		w.worker.terminate();
 		const terminateMs = performance.now() - t0;
 		console.log('(d) terminate of a spinning worker (ms)', terminateMs);
+		expect(terminateMs).toBeLessThan(1000);
 		const replacement = await spawn();
 		replacement.worker.postMessage({ type: 'echo', value: 'again' });
 		expect((await replacement.next('echo'))['value']).toBe('again');
@@ -209,6 +208,7 @@ describe.skipIf(!live)('Bun 1.4.4 Worker behaviour the WorkerPool relies on', ()
 		// its own loop in one block (observed ~24 ms).
 		expect(h.max / 1e6).toBeGreaterThan(5);
 		expect(h.max / 1e6).toBeLessThan(500);
+		const bigMax = h.max / 1e6;
 
 		// A small result (what the pool should return: ids and a summary) stays far under 5 ms.
 		const small = monitorEventLoopDelay({ resolution: 1 });
@@ -219,7 +219,9 @@ describe.skipIf(!live)('Bun 1.4.4 Worker behaviour the WorkerPool relies on', ()
 		await Bun.sleep(50);
 		small.disable();
 		console.log('(e) 50 rows maxDelayMs', small.max / 1e6);
-		expect(small.max / 1e6).toBeLessThan(5);
+		// Loose bound plus a ratio: the same window with a small result is far quieter.
+		expect(small.max / 1e6).toBeLessThan(20);
+		expect(bigMax).toBeGreaterThan(5 * (small.max / 1e6));
 	});
 
 	test('(f) an AbortSignal cannot be posted', () => {
@@ -250,6 +252,7 @@ describe.skipIf(!live)('Bun 1.4.4 Worker behaviour the WorkerPool relies on', ()
 		console.log('(g)', { parentRecording, seen });
 		expect(parentRecording).toBe(true);
 		expect(seen['recording']).toBe(false);
+		expect(seen['traceId']).toBe('0'.repeat(32));
 		expect(spans.spans().some((s) => s.name === 'in-worker')).toBe(false);
 	});
 });
