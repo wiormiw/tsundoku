@@ -30,6 +30,9 @@ export const ErrorCode = {
 		flowExpired: 'auth.native.flow_expired',
 		providerNotConfigured: 'auth.provider.not_configured',
 	},
+	facts: {
+		idTaken: 'facts.id_taken',
+	},
 	common: {
 		validation: 'common.request.validation_failed',
 		cancelled: 'common.request.cancelled',
@@ -124,6 +127,14 @@ export const ProviderNotConfigured = defineError(
 	'That sign-in provider is not configured.',
 );
 export type ProviderNotConfigured = InstanceType<typeof ProviderNotConfigured>;
+
+/** A fact id already belongs to another user; ids are global, so the append is refused whole. */
+export const FactIdTaken = defineError(
+	'conflict',
+	ErrorCode.facts.idTaken,
+	'A fact id is already in use.',
+);
+export type FactIdTaken = InstanceType<typeof FactIdTaken>;
 
 export const ValidationFailed = defineError(
 	'validation',

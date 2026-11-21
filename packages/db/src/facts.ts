@@ -1,5 +1,7 @@
 import { and, asc, desc, eq, gt, gte, lt, sql } from 'drizzle-orm';
 import * as v from 'valibot';
+import { FactIdTaken } from '@tsundoku/lib/errors';
+import { err, ok, type Result } from '@tsundoku/lib/result';
 import { Fact, GoalStateView } from '@tsundoku/contracts';
 import { fact, goalSnapshot, userSeq } from './schema/facts.ts';
 import { first, one, pgArray } from './sql.ts';
@@ -14,7 +16,7 @@ export async function appendFacts(
 	tx: Tx,
 	userId: string,
 	facts: readonly NewFact[],
-): Promise<AppendResult> {
+): Promise<Result<AppendResult, FactIdTaken>> {
 	await tx
 		.insert(userSeq)
 		.values({ userId, lastSeq: 0n })
@@ -35,7 +37,7 @@ export async function appendFacts(
 			fresh.push(f);
 		}
 	}
-	if (fresh.length === 0) return { appended: [], duplicates };
+	if (fresh.length === 0) return ok({ appended: [], duplicates });
 
 	const bumped = await tx
 		.update(userSeq)
@@ -45,19 +47,28 @@ export async function appendFacts(
 	// An update through a SQL expression returns the driver's raw value, not the column's bigint.
 	const firstSeq = BigInt(one(bumped, 'user_seq row').lastSeq) - BigInt(fresh.length) + 1n;
 	const appended = fresh.map((f, i) => ({ id: f.id, seq: String(firstSeq + BigInt(i)) }));
-	await tx.insert(fact).values(
-		fresh.map((f, i) => ({
-			id: f.id,
-			userId,
-			goalId: f.goalId,
-			seq: firstSeq + BigInt(i),
-			type: f.type,
-			v: f.v,
-			occurredAt: new Date(f.occurredAt),
-			data: f.data,
-		})),
-	);
-	return { appended, duplicates };
+	const inserted = await tx
+		.insert(fact)
+		.values(
+			fresh.map((f, i) => ({
+				id: f.id,
+				userId,
+				goalId: f.goalId,
+				seq: firstSeq + BigInt(i),
+				type: f.type,
+				v: f.v,
+				occurredAt: new Date(f.occurredAt),
+				data: f.data,
+			})),
+		)
+		.onConflictDoNothing({ target: fact.id })
+		.returning({ id: fact.id });
+	// RLS hides other users' facts from the check above, so an id one of them owns surfaces here.
+	// The caller's transaction rolls back on err, taking the bump with it.
+	const written = new Set(inserted.map((r) => r.id));
+	const taken = fresh.map((f) => f.id).filter((id) => !written.has(id));
+	if (taken.length > 0) return err(new FactIdTaken(undefined, { details: { ids: taken } }));
+	return ok({ appended, duplicates });
 }
 
 /**
@@ -98,6 +109,7 @@ export async function loadGoalFacts(
 /** Whether a fact before `beforeInstant` arrived after `lastSeq`: a snapshot at that seq is stale. */
 export async function lateFactExists(
 	tx: Tx,
+	userId: string,
 	goalId: string,
 	beforeInstant: string,
 	lastSeq: string,
@@ -107,6 +119,7 @@ export async function lateFactExists(
 		.from(fact)
 		.where(
 			and(
+				eq(fact.userId, userId),
 				eq(fact.goalId, goalId),
 				lt(fact.occurredAt, new Date(beforeInstant)),
 				gt(fact.seq, BigInt(lastSeq)),
