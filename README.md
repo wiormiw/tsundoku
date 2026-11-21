@@ -40,7 +40,7 @@ back to an earlier snapshot. The pool cancels a slow fold at the database, repla
 silent worker, and refuses work with a 503 when its queue is full.
 
 Measured on a 16-thread laptop with 2,000 goals of 90 days (about 250 facts each), compose
-Postgres (`bench/engine`):
+Postgres:
 
 | Workers | Warm burst of 2,000 (yesterday's snapshot exists) | Cold burst (no snapshots) | Event loop delay p99 |
 |---|---|---|---|
