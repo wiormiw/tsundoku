@@ -26,6 +26,7 @@ const catalogue: Record<string, readonly [code: string, status: number]> = {
 	ProviderNotConfigured: ['auth.provider.not_configured', 404],
 	Unauthenticated: ['auth.session.unauthenticated', 401],
 	SessionExpired: ['auth.session.expired', 401],
+	FactIdTaken: ['facts.id_taken', 409],
 	Forbidden: ['common.auth.forbidden', 403],
 	ContentTooLarge: ['common.request.payload_too_large', 400],
 	// The route-level ceiling on uploads answers 413 with the same code (Task 6 of Plan 3).
