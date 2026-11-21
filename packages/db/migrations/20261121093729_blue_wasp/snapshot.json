@@ -1,0 +1,186 @@
+{
+	"type": "diff",
+	"version": "9",
+	"dialect": "postgres",
+	"id": "4aecdf86-9403-42b4-801a-bde6c2c5eb85",
+	"prevIds": ["8a3875c5-ad6f-439c-b470-326bc2e076e5"],
+	"footprints": [
+		{
+			"statementType": "drop_fk",
+			"statementTarget": ["table", "public", "area"],
+			"writes": [
+				"s|fk|public.area.area_goal_id_goal_id_fkey",
+				"n|fk|public.area.area_goal_id_goal_id_fkey",
+				"e|fk|public.area.area_goal_id_goal_id_fkey",
+				"n|con|public.area.area_goal_id_goal_id_fkey"
+			],
+			"reads": ["n|tbl|public.area", "n|sch|public", "e|col|public.area.goal_id"]
+		},
+		{
+			"statementType": "drop_fk",
+			"statementTarget": ["table", "public", "plan"],
+			"writes": [
+				"s|fk|public.plan.plan_goal_id_goal_id_fkey",
+				"n|fk|public.plan.plan_goal_id_goal_id_fkey",
+				"e|fk|public.plan.plan_goal_id_goal_id_fkey",
+				"n|con|public.plan.plan_goal_id_goal_id_fkey"
+			],
+			"reads": ["n|tbl|public.plan", "n|sch|public", "e|col|public.plan.goal_id"]
+		},
+		{
+			"statementType": "add_unique",
+			"statementTarget": ["table", "public", "goal"],
+			"writes": [
+				"s|uq|public.goal.goal_id_user_id_unique",
+				"n|uq|public.goal.goal_id_user_id_unique",
+				"e|uq|public.goal.goal_id_user_id_unique",
+				"n|con|public.goal.goal_id_user_id_unique",
+				"n|rel|public.goal_id_user_id_unique"
+			],
+			"reads": [
+				"n|tbl|public.goal",
+				"n|sch|public",
+				"n|col|public.goal.id",
+				"n|col|public.goal.user_id"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "area"],
+			"writes": [
+				"s|fk|public.area.area_goal_user_fk",
+				"n|fk|public.area.area_goal_user_fk",
+				"e|fk|public.area.area_goal_user_fk",
+				"n|con|public.area.area_goal_user_fk"
+			],
+			"reads": [
+				"n|tbl|public.area",
+				"n|sch|public",
+				"n|tbl|public.goal",
+				"n|sch|public",
+				"n|col|public.area.goal_id",
+				"n|col|public.area.user_id",
+				"n|col|public.goal.id",
+				"n|col|public.goal.user_id",
+				"e|uniqueness|public.goal.id.user_id"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "plan"],
+			"writes": [
+				"s|fk|public.plan.plan_goal_user_fk",
+				"n|fk|public.plan.plan_goal_user_fk",
+				"e|fk|public.plan.plan_goal_user_fk",
+				"n|con|public.plan.plan_goal_user_fk"
+			],
+			"reads": [
+				"n|tbl|public.plan",
+				"n|sch|public",
+				"n|tbl|public.goal",
+				"n|sch|public",
+				"n|col|public.plan.goal_id",
+				"n|col|public.plan.user_id",
+				"n|col|public.goal.id",
+				"n|col|public.goal.user_id",
+				"e|uniqueness|public.goal.id.user_id"
+			]
+		},
+		{
+			"statementType": "add_check",
+			"statementTarget": ["table", "public", "device"],
+			"writes": [
+				"s|ck|public.device.device_platform_check",
+				"n|ck|public.device.device_platform_check",
+				"e|ck|public.device.device_platform_check",
+				"n|con|public.device.device_platform_check"
+			],
+			"reads": ["n|tbl|public.device", "n|sch|public", "n|col|public.device.platform"]
+		},
+		{
+			"statementType": "add_check",
+			"statementTarget": ["table", "public", "goal"],
+			"writes": [
+				"s|ck|public.goal.goal_status_check",
+				"n|ck|public.goal.goal_status_check",
+				"e|ck|public.goal.goal_status_check",
+				"n|con|public.goal.goal_status_check"
+			],
+			"reads": ["n|tbl|public.goal", "n|sch|public", "n|col|public.goal.status"]
+		}
+	],
+	"deltas": [
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "area",
+				"name": "area_goal_user_fk",
+				"nameExplicit": true,
+				"columns": ["goal_id", "user_id"],
+				"schemaTo": "public",
+				"tableTo": "goal",
+				"columnsTo": ["id", "user_id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "CASCADE",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "plan",
+				"name": "plan_goal_user_fk",
+				"nameExplicit": true,
+				"columns": ["goal_id", "user_id"],
+				"schemaTo": "public",
+				"tableTo": "goal",
+				"columnsTo": ["id", "user_id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "CASCADE",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "goal",
+				"name": "goal_id_user_id_unique",
+				"nameExplicit": true,
+				"columns": ["id", "user_id"],
+				"nullsNotDistinct": false,
+				"entityType": "uniques"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "device",
+				"name": "device_platform_check",
+				"value": "platform in ('desktop', 'android', 'other')",
+				"entityType": "checks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "goal",
+				"name": "goal_status_check",
+				"value": "status in ('drafting', 'running', 'retrospective', 'ended')",
+				"entityType": "checks"
+			}
+		},
+		{
+			"op": "drop",
+			"key": "fks\u0000[\"public\",\"area\",\"area_goal_id_goal_id_fkey\"]"
+		},
+		{
+			"op": "drop",
+			"key": "fks\u0000[\"public\",\"plan\",\"plan_goal_id_goal_id_fkey\"]"
+		}
+	]
+}
