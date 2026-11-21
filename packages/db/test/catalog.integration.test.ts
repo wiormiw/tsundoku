@@ -32,9 +32,13 @@ describe.skipIf(!migrated)('the catalog', () => {
 		)) as { name: string; rls: boolean; forced: boolean; policies: number }[];
 		// The rule is vacuous on an empty set, so name the tables it must see.
 		expect(rows.map((r) => r.name)).toEqual([
+			'area',
 			'audit',
+			'device',
 			'fact',
+			'goal',
 			'goal_snapshot',
+			'plan',
 			'user_seq',
 			'user_settings',
 		]);

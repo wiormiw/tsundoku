@@ -1,8 +1,9 @@
-import type { Fact, GoalStateView } from '@tsundoku/contracts';
+import type { Curriculum, Fact, GoalStateView, GoalStatus, Platform } from '@tsundoku/contracts';
 import type { ConnectionOptions } from '@tsundoku/lib/lifecycle';
 import type { Logger } from '@tsundoku/lib/log';
 import type { connect } from './client.ts';
 import type { AUDIT_ACTIONS } from './schema/audit.ts';
+import type { device, goal } from './schema/goals.ts';
 
 /** `checkTimeoutMs` also bounds a readiness check queued behind a saturated pool. */
 export interface DatabaseOptions extends ConnectionOptions {
@@ -110,3 +111,44 @@ export interface GoalSnapshotRow {
 	lastSeq: string;
 	state: GoalStateView;
 }
+
+export type GoalRow = typeof goal.$inferSelect;
+
+/** A goal to store; the id comes from the caller so the `goal.created` fact can carry it. */
+export interface NewGoal {
+	id: string;
+	userId: string;
+	title: string;
+	status: GoalStatus;
+	rangeActiveDays: number;
+	startDate: string;
+	timezone: string;
+	offlineCapPerMonth: number | null;
+	areas: readonly NewArea[];
+}
+
+export interface NewArea {
+	id: string;
+	name: string;
+	position: number;
+}
+
+export interface CurrentPlan {
+	version: number;
+	curriculum: Curriculum;
+	approvedAt: string;
+}
+
+export interface NewPlan extends CurrentPlan {
+	goalId: string;
+	userId: string;
+}
+
+export interface NewDevice {
+	id: string;
+	userId: string;
+	platform: Platform;
+	name: string;
+}
+
+export type DeviceRow = typeof device.$inferSelect;

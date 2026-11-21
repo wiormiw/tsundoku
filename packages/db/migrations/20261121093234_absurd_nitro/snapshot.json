@@ -1,0 +1,989 @@
+{
+	"type": "diff",
+	"version": "9",
+	"dialect": "postgres",
+	"id": "9624efa1-1de4-44f2-aeee-12f25140d102",
+	"prevIds": ["43c3281a-ede4-4c0e-be59-3175ba68a745"],
+	"footprints": [
+		{
+			"statementType": "create_table",
+			"statementTarget": ["table", "public", "area"],
+			"writes": [
+				"s|tbl|public.area",
+				"n|tbl|public.area",
+				"e|tbl|public.area",
+				"n|rel|public.area",
+				"n|type|public.area",
+				"n|rel|public.area_pkey"
+			],
+			"reads": ["n|sch|public"]
+		},
+		{
+			"statementType": "create_table",
+			"statementTarget": ["table", "public", "device"],
+			"writes": [
+				"s|tbl|public.device",
+				"n|tbl|public.device",
+				"e|tbl|public.device",
+				"n|rel|public.device",
+				"n|type|public.device",
+				"n|rel|public.device_pkey"
+			],
+			"reads": ["n|sch|public"]
+		},
+		{
+			"statementType": "create_table",
+			"statementTarget": ["table", "public", "goal"],
+			"writes": [
+				"s|tbl|public.goal",
+				"n|tbl|public.goal",
+				"e|tbl|public.goal",
+				"n|rel|public.goal",
+				"n|type|public.goal",
+				"n|rel|public.goal_pkey"
+			],
+			"reads": ["n|sch|public"]
+		},
+		{
+			"statementType": "create_table",
+			"statementTarget": ["table", "public", "plan"],
+			"writes": [
+				"s|tbl|public.plan",
+				"n|tbl|public.plan",
+				"e|tbl|public.plan",
+				"n|rel|public.plan",
+				"n|type|public.plan",
+				"n|rel|public.plan_pkey"
+			],
+			"reads": ["n|sch|public"]
+		},
+		{
+			"statementType": "create_index",
+			"statementTarget": ["index", "public", "area", "area_goal_idx"],
+			"writes": [
+				"s|idx|public.area_goal_idx",
+				"n|idx|public.area_goal_idx",
+				"e|idx|public.area_goal_idx",
+				"n|rel|public.area_goal_idx"
+			],
+			"reads": ["n|tbl|public.area", "n|sch|public", "n|col|public.area.goal_id"]
+		},
+		{
+			"statementType": "create_index",
+			"statementTarget": ["index", "public", "area", "area_user_idx"],
+			"writes": [
+				"s|idx|public.area_user_idx",
+				"n|idx|public.area_user_idx",
+				"e|idx|public.area_user_idx",
+				"n|rel|public.area_user_idx"
+			],
+			"reads": ["n|tbl|public.area", "n|sch|public", "n|col|public.area.user_id"]
+		},
+		{
+			"statementType": "create_index",
+			"statementTarget": ["index", "public", "device", "device_user_idx"],
+			"writes": [
+				"s|idx|public.device_user_idx",
+				"n|idx|public.device_user_idx",
+				"e|idx|public.device_user_idx",
+				"n|rel|public.device_user_idx"
+			],
+			"reads": ["n|tbl|public.device", "n|sch|public", "n|col|public.device.user_id"]
+		},
+		{
+			"statementType": "create_index",
+			"statementTarget": ["index", "public", "goal", "goal_user_idx"],
+			"writes": [
+				"s|idx|public.goal_user_idx",
+				"n|idx|public.goal_user_idx",
+				"e|idx|public.goal_user_idx",
+				"n|rel|public.goal_user_idx"
+			],
+			"reads": ["n|tbl|public.goal", "n|sch|public", "n|col|public.goal.user_id"]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "area"],
+			"writes": [
+				"s|fk|public.area.area_goal_id_goal_id_fkey",
+				"n|fk|public.area.area_goal_id_goal_id_fkey",
+				"e|fk|public.area.area_goal_id_goal_id_fkey",
+				"n|con|public.area.area_goal_id_goal_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.area",
+				"n|sch|public",
+				"n|tbl|public.goal",
+				"n|sch|public",
+				"n|col|public.area.goal_id",
+				"n|col|public.goal.id",
+				"e|uniqueness|public.goal.id"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "area"],
+			"writes": [
+				"s|fk|public.area.area_user_id_user_id_fkey",
+				"n|fk|public.area.area_user_id_user_id_fkey",
+				"e|fk|public.area.area_user_id_user_id_fkey",
+				"n|con|public.area.area_user_id_user_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.area",
+				"n|sch|public",
+				"n|tbl|public.user",
+				"n|sch|public",
+				"n|col|public.area.user_id",
+				"n|col|public.user.id",
+				"e|uniqueness|public.user.id"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "device"],
+			"writes": [
+				"s|fk|public.device.device_user_id_user_id_fkey",
+				"n|fk|public.device.device_user_id_user_id_fkey",
+				"e|fk|public.device.device_user_id_user_id_fkey",
+				"n|con|public.device.device_user_id_user_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.device",
+				"n|sch|public",
+				"n|tbl|public.user",
+				"n|sch|public",
+				"n|col|public.device.user_id",
+				"n|col|public.user.id",
+				"e|uniqueness|public.user.id"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "goal"],
+			"writes": [
+				"s|fk|public.goal.goal_user_id_user_id_fkey",
+				"n|fk|public.goal.goal_user_id_user_id_fkey",
+				"e|fk|public.goal.goal_user_id_user_id_fkey",
+				"n|con|public.goal.goal_user_id_user_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.goal",
+				"n|sch|public",
+				"n|tbl|public.user",
+				"n|sch|public",
+				"n|col|public.goal.user_id",
+				"n|col|public.user.id",
+				"e|uniqueness|public.user.id"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "plan"],
+			"writes": [
+				"s|fk|public.plan.plan_goal_id_goal_id_fkey",
+				"n|fk|public.plan.plan_goal_id_goal_id_fkey",
+				"e|fk|public.plan.plan_goal_id_goal_id_fkey",
+				"n|con|public.plan.plan_goal_id_goal_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.plan",
+				"n|sch|public",
+				"n|tbl|public.goal",
+				"n|sch|public",
+				"n|col|public.plan.goal_id",
+				"n|col|public.goal.id",
+				"e|uniqueness|public.goal.id"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "plan"],
+			"writes": [
+				"s|fk|public.plan.plan_user_id_user_id_fkey",
+				"n|fk|public.plan.plan_user_id_user_id_fkey",
+				"e|fk|public.plan.plan_user_id_user_id_fkey",
+				"n|con|public.plan.plan_user_id_user_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.plan",
+				"n|sch|public",
+				"n|tbl|public.user",
+				"n|sch|public",
+				"n|col|public.plan.user_id",
+				"n|col|public.user.id",
+				"e|uniqueness|public.user.id"
+			]
+		},
+		{
+			"statementType": "create_policy",
+			"statementTarget": ["table", "public", "area"],
+			"writes": [
+				"s|pol|public.area.area_owner",
+				"n|pol|public.area.area_owner",
+				"e|pol|public.area.area_owner"
+			],
+			"reads": ["n|tbl|public.area", "n|sch|public", "n|role|tsundoku_app", "e|rls|public.area"]
+		},
+		{
+			"statementType": "create_policy",
+			"statementTarget": ["table", "public", "device"],
+			"writes": [
+				"s|pol|public.device.device_owner",
+				"n|pol|public.device.device_owner",
+				"e|pol|public.device.device_owner"
+			],
+			"reads": ["n|tbl|public.device", "n|sch|public", "n|role|tsundoku_app", "e|rls|public.device"]
+		},
+		{
+			"statementType": "create_policy",
+			"statementTarget": ["table", "public", "goal"],
+			"writes": [
+				"s|pol|public.goal.goal_owner",
+				"n|pol|public.goal.goal_owner",
+				"e|pol|public.goal.goal_owner"
+			],
+			"reads": ["n|tbl|public.goal", "n|sch|public", "n|role|tsundoku_app", "e|rls|public.goal"]
+		},
+		{
+			"statementType": "create_policy",
+			"statementTarget": ["table", "public", "plan"],
+			"writes": [
+				"s|pol|public.plan.plan_owner",
+				"n|pol|public.plan.plan_owner",
+				"e|pol|public.plan.plan_owner"
+			],
+			"reads": ["n|tbl|public.plan", "n|sch|public", "n|role|tsundoku_app", "e|rls|public.plan"]
+		}
+	],
+	"deltas": [
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"name": "area",
+				"isRlsEnabled": true,
+				"entityType": "tables"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"name": "device",
+				"isRlsEnabled": true,
+				"entityType": "tables"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"name": "goal",
+				"isRlsEnabled": true,
+				"entityType": "tables"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"name": "plan",
+				"isRlsEnabled": true,
+				"entityType": "tables"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "area",
+				"name": "id",
+				"type": "uuid",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "area",
+				"name": "goal_id",
+				"type": "uuid",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "area",
+				"name": "user_id",
+				"type": "uuid",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "area",
+				"name": "name",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "area",
+				"name": "position",
+				"type": "integer",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "device",
+				"name": "id",
+				"type": "uuid",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "device",
+				"name": "user_id",
+				"type": "uuid",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "device",
+				"name": "platform",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "device",
+				"name": "name",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "device",
+				"name": "last_seen_at",
+				"type": "timestamp with time zone",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "now()",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "goal",
+				"name": "id",
+				"type": "uuid",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "goal",
+				"name": "user_id",
+				"type": "uuid",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "goal",
+				"name": "title",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "goal",
+				"name": "status",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "goal",
+				"name": "range_active_days",
+				"type": "integer",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "goal",
+				"name": "start_date",
+				"type": "date",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "goal",
+				"name": "timezone",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "goal",
+				"name": "offline_cap_per_month",
+				"type": "integer",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "goal",
+				"name": "plan_version",
+				"type": "integer",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "goal",
+				"name": "created_at",
+				"type": "timestamp with time zone",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "now()",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "plan",
+				"name": "goal_id",
+				"type": "uuid",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "plan",
+				"name": "version",
+				"type": "integer",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "plan",
+				"name": "user_id",
+				"type": "uuid",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "plan",
+				"name": "curriculum",
+				"type": "jsonb",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "plan",
+				"name": "approved_at",
+				"type": "timestamp with time zone",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "area",
+				"name": "area_goal_idx",
+				"nameExplicit": true,
+				"columns": [
+					{
+						"value": "goal_id",
+						"isExpression": false,
+						"asc": true,
+						"nullsFirst": false,
+						"opclass": null
+					}
+				],
+				"isUnique": false,
+				"where": null,
+				"with": "",
+				"method": "btree",
+				"concurrently": false,
+				"entityType": "indexes"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "area",
+				"name": "area_user_idx",
+				"nameExplicit": true,
+				"columns": [
+					{
+						"value": "user_id",
+						"isExpression": false,
+						"asc": true,
+						"nullsFirst": false,
+						"opclass": null
+					}
+				],
+				"isUnique": false,
+				"where": null,
+				"with": "",
+				"method": "btree",
+				"concurrently": false,
+				"entityType": "indexes"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "device",
+				"name": "device_user_idx",
+				"nameExplicit": true,
+				"columns": [
+					{
+						"value": "user_id",
+						"isExpression": false,
+						"asc": true,
+						"nullsFirst": false,
+						"opclass": null
+					}
+				],
+				"isUnique": false,
+				"where": null,
+				"with": "",
+				"method": "btree",
+				"concurrently": false,
+				"entityType": "indexes"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "goal",
+				"name": "goal_user_idx",
+				"nameExplicit": true,
+				"columns": [
+					{
+						"value": "user_id",
+						"isExpression": false,
+						"asc": true,
+						"nullsFirst": false,
+						"opclass": null
+					}
+				],
+				"isUnique": false,
+				"where": null,
+				"with": "",
+				"method": "btree",
+				"concurrently": false,
+				"entityType": "indexes"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "area",
+				"name": "area_goal_id_goal_id_fkey",
+				"nameExplicit": false,
+				"columns": ["goal_id"],
+				"schemaTo": "public",
+				"tableTo": "goal",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "CASCADE",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "area",
+				"name": "area_user_id_user_id_fkey",
+				"nameExplicit": false,
+				"columns": ["user_id"],
+				"schemaTo": "public",
+				"tableTo": "user",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "CASCADE",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "device",
+				"name": "device_user_id_user_id_fkey",
+				"nameExplicit": false,
+				"columns": ["user_id"],
+				"schemaTo": "public",
+				"tableTo": "user",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "CASCADE",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "goal",
+				"name": "goal_user_id_user_id_fkey",
+				"nameExplicit": false,
+				"columns": ["user_id"],
+				"schemaTo": "public",
+				"tableTo": "user",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "CASCADE",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "plan",
+				"name": "plan_goal_id_goal_id_fkey",
+				"nameExplicit": false,
+				"columns": ["goal_id"],
+				"schemaTo": "public",
+				"tableTo": "goal",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "CASCADE",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "plan",
+				"name": "plan_user_id_user_id_fkey",
+				"nameExplicit": false,
+				"columns": ["user_id"],
+				"schemaTo": "public",
+				"tableTo": "user",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "CASCADE",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "plan",
+				"name": "plan_pkey",
+				"columns": ["goal_id", "version"],
+				"nameExplicit": false,
+				"entityType": "pks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "area",
+				"name": "area_pkey",
+				"columns": ["id"],
+				"nameExplicit": false,
+				"entityType": "pks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "device",
+				"name": "device_pkey",
+				"columns": ["id"],
+				"nameExplicit": false,
+				"entityType": "pks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "goal",
+				"name": "goal_pkey",
+				"columns": ["id"],
+				"nameExplicit": false,
+				"entityType": "pks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "area",
+				"name": "area_owner",
+				"as": "PERMISSIVE",
+				"for": "ALL",
+				"roles": ["tsundoku_app"],
+				"using": "user_id = nullif(current_setting('app.user_id', true), '')::uuid",
+				"withCheck": "user_id = nullif(current_setting('app.user_id', true), '')::uuid",
+				"entityType": "policies"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "device",
+				"name": "device_owner",
+				"as": "PERMISSIVE",
+				"for": "ALL",
+				"roles": ["tsundoku_app"],
+				"using": "user_id = nullif(current_setting('app.user_id', true), '')::uuid",
+				"withCheck": "user_id = nullif(current_setting('app.user_id', true), '')::uuid",
+				"entityType": "policies"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "goal",
+				"name": "goal_owner",
+				"as": "PERMISSIVE",
+				"for": "ALL",
+				"roles": ["tsundoku_app"],
+				"using": "user_id = nullif(current_setting('app.user_id', true), '')::uuid",
+				"withCheck": "user_id = nullif(current_setting('app.user_id', true), '')::uuid",
+				"entityType": "policies"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "plan",
+				"name": "plan_owner",
+				"as": "PERMISSIVE",
+				"for": "ALL",
+				"roles": ["tsundoku_app"],
+				"using": "user_id = nullif(current_setting('app.user_id', true), '')::uuid",
+				"withCheck": "user_id = nullif(current_setting('app.user_id', true), '')::uuid",
+				"entityType": "policies"
+			}
+		}
+	]
+}

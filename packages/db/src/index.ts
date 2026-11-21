@@ -10,6 +10,13 @@ export type {
 	AppendResult,
 	GoalSnapshotRow,
 	NewFact,
+	CurrentPlan,
+	DeviceRow,
+	GoalRow,
+	NewArea,
+	NewDevice,
+	NewGoal,
+	NewPlan,
 	UnreadableSnapshot,
 } from './types.ts';
 export { inTransaction } from './transaction.ts';
@@ -23,3 +30,13 @@ export {
 	loadGoalFacts,
 	upsertSnapshots,
 } from './facts.ts';
+export {
+	activeAreaCount,
+	currentPlan,
+	goalsOf,
+	insertGoal,
+	insertPlan,
+	setGoalStatus,
+	touchDevice,
+	upsertDevice,
+} from './goals.ts';
