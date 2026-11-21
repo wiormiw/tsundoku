@@ -1,7 +1,8 @@
 import type { Fact, GoalStateView } from '@tsundoku/contracts';
 import { allowanceCap, isBeforeLocalMidnight, localDate, monthKey } from './calendar.ts';
 import { classifyDay, type DueFloor } from './classify.ts';
-import type { FoldState } from './fold-state.ts';
+import { applyRatings, debtView, requiredToday, stepDebt } from './debt.ts';
+import type { ClosedDay, FoldState } from './fold-state.ts';
 import type { Rules } from './rules.ts';
 import { dueActivities, scaledFloor } from './schedule.ts';
 
@@ -48,10 +49,13 @@ export function foldGoal(input: FoldInput): GoalStateView {
 	for (let day = start; Temporal.PlainDate.compare(day, today) < 0; day = day.add({ days: 1 })) {
 		if (state.phase === 'ended') break;
 		ingestThrough(day);
-		closeDay(state, day);
+		// A rating given for yesterday takes effect on today's debt, so it lands before today closes.
+		applyRatings(state);
+		stepDebt(state, closeDay(state, day));
 		applyControls(state, day);
 	}
 
+	applyRatings(state);
 	const last = state.carry.lastClosedDate;
 	state.carry.lastSeq = highestSeq(
 		entries,
@@ -206,7 +210,7 @@ function dueOn(state: FoldState, date: Temporal.PlainDate, k: number): DueFloor[
 	if (plan === undefined) return [];
 	return dueActivities(plan.curriculum, k, date).map(({ areaId, activity }) => {
 		const scale = state.carry.areas.find((a) => a.areaId === areaId)?.replanScale ?? 1;
-		return { activityId: activity.id, floor: scaledFloor(activity.floor, scale) };
+		return { areaId, activityId: activity.id, floor: scaledFloor(activity.floor, scale) };
 	});
 }
 
@@ -220,10 +224,12 @@ function monthEntry(state: FoldState, date: Temporal.PlainDate) {
 	return entry;
 }
 
-/** Classifies a closed day and updates the counters; a debt step for Task 4 follows this call. */
-function closeDay(state: FoldState, date: Temporal.PlainDate): void {
+/** Classifies a closed day and updates the counters; returns what the debt step needs of the day. */
+function closeDay(state: FoldState, date: Temporal.PlainDate): ClosedDay {
 	const { carry } = state;
 	const key = date.toString();
+	const logged = state.dayLogs.get(key);
+	let closed: ClosedDay = { date: key, status: 'retrospective', k: 0, due: [], logged };
 	if (state.phase === 'retrospective') {
 		state.days.push({ date: key, status: 'retrospective', k: null });
 		carry.retrospectiveDays++;
@@ -231,12 +237,14 @@ function closeDay(state: FoldState, date: Temporal.PlainDate): void {
 		const month = monthEntry(state, date);
 		const cap = allowanceCap(date, carry.offlinePerMonthCap ?? undefined);
 		const k = carry.activeDaysUsed;
+		const due = dueOn(state, date, k);
 		const status = classifyDay({
 			marked: carry.pendingMarks.find((m) => m.date === key)?.marked ?? false,
 			hasRoom: month.used < cap,
-			logged: state.dayLogs.get(key),
-			due: dueOn(state, date, k),
+			logged,
+			due,
 		});
+		closed = { date: key, status, k, due, logged };
 		if (status === 'offline' || status === 'skipped') {
 			month.used++;
 			if (status === 'offline') carry.offlineUsed++;
@@ -253,6 +261,7 @@ function closeDay(state: FoldState, date: Temporal.PlainDate): void {
 	carry.pendingMarks = carry.pendingMarks.filter((m) => m.date > key);
 	state.dayLogs.delete(key);
 	carry.lastClosedDate = key;
+	return closed;
 }
 
 /** Applies retro facts dated at or before `date`: they take effect from the next day. */
@@ -293,15 +302,9 @@ function buildView(
 	}
 	const lengthInDays = total + carry.offlineUsed + carry.skippedUsed + retrospectiveBefore;
 	const started = Temporal.PlainDate.compare(today, start) >= 0;
-	// Debt arrives with Task 4: until then a due activity asks for its floor alone.
 	const required =
 		state.phase === 'running' && started
-			? dueOn(state, today, carry.activeDaysUsed).map(({ activityId, floor }) => ({
-					activityId,
-					floor,
-					debtDue: 0,
-					total: floor,
-				}))
+			? requiredToday(state, dueOn(state, today, carry.activeDaysUsed))
 			: [];
 	return {
 		phase: state.phase,
@@ -311,7 +314,7 @@ function buildView(
 		activeDaysTotal: total,
 		days: state.days,
 		required,
-		debt: [],
+		debt: debtView(carry),
 		areas: carry.areas.map(({ areaId, multiplier, base, replanScale }) => ({
 			areaId,
 			multiplier,

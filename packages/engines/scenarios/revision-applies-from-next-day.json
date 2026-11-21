@@ -173,8 +173,8 @@
 					{
 						"activityId": "00000000-0000-4000-8000-0000000000b1",
 						"floor": 20,
-						"debtDue": 0,
-						"total": 20
+						"debtDue": 10,
+						"total": 30
 					}
 				],
 				"activeDaysUsed": 4
