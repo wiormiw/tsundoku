@@ -120,7 +120,10 @@ describe.skipIf(!live)('Bun 1.4.4 Worker behaviour the WorkerPool relies on', ()
 		// The way out is the server: pg_cancel_backend ends the query, then the backend is idle.
 		await probe()`select pg_cancel_backend(${after!.pid})`;
 		await Bun.sleep(200);
-		console.log('(b) after pg_cancel_backend', await backends(app));
+		const afterCancel = await backends(app);
+		console.log('(b) after pg_cancel_backend', afterCancel);
+		// The query is over: the backend is gone (its socket was dead) or at least not active.
+		expect(afterCancel.every((r) => r.state !== 'active')).toBe(true);
 		await probe()`select pg_terminate_backend(${after!.pid})`;
 		const killedMs = await waitGone(app, 3000);
 		console.log('(b) after pg_terminate_backend (ms)', killedMs);
