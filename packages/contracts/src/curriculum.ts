@@ -1,5 +1,5 @@
 import * as v from 'valibot';
-import { PositiveInt, Uuid } from './primitives.ts';
+import { ActivityAmount, PositiveInt, Uuid } from './primitives.ts';
 
 export const UNITS = ['reps', 'minutes', 'pages', 'sessions', 'count', 'done'] as const;
 export type Unit = (typeof UNITS)[number];
@@ -25,8 +25,8 @@ export const Activity = v.pipe(
 		id: Uuid,
 		name: v.pipe(v.string(), v.minLength(1)),
 		unit: v.picklist(UNITS),
-		floor: PositiveInt,
-		stretch: PositiveInt,
+		floor: ActivityAmount,
+		stretch: ActivityAmount,
 		cadence: Cadence,
 		deliverable: v.optional(v.string()),
 	}),
