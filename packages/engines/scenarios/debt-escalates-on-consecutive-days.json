@@ -1,5 +1,8 @@
 {
 	"name": "debt-escalates-on-consecutive-days",
+	"rules": {
+		"bankruptcyFloorRatio": 100
+	},
 	"facts": [
 		{
 			"type": "goal.created",

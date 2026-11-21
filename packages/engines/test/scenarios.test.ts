@@ -1,46 +1,12 @@
 import { expect, test } from 'bun:test';
-import { readdirSync } from 'node:fs';
 import * as v from 'valibot';
 import {
 	type Expectation,
-	Fact,
-	FoldScenario,
 	type GoalStateView,
 	GoalStateView as GoalStateViewSchema,
 } from '@tsundoku/contracts';
-import { DEFAULT_RULES, foldGoal, type Rules } from '@tsundoku/engines';
-
-// The JSON files are the source of truth; this file only runs them. Each scenario is a `test`.
-const dir = new URL('../scenarios/', import.meta.url);
-const files = readdirSync(dir)
-	.filter((file) => file.endsWith('.json'))
-	.sort();
-
-const GOAL_ID = '00000000-0000-4000-8000-00000000f001';
-const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-
-function expandFacts(scenario: FoldScenario): Fact[] {
-	return scenario.facts.map((fact, index) =>
-		v.parse(Fact, {
-			id: uuid(index + 1),
-			goalId: GOAL_ID,
-			seq: fact.seq ?? String(index + 1),
-			type: fact.type,
-			v: 1,
-			occurredAt: fact.occurredAt,
-			receivedAt: fact.occurredAt,
-			data: fact.data,
-		}),
-	);
-}
-
-function rulesOf(scenario: FoldScenario): Rules {
-	const overrides = scenario.rules ?? {};
-	for (const key of Object.keys(overrides)) {
-		if (!(key in DEFAULT_RULES)) throw new Error(`${scenario.name}: unknown rule ${key}`);
-	}
-	return { ...DEFAULT_RULES, ...overrides };
-}
+import { foldGoal } from '@tsundoku/engines';
+import { expandFacts, loadScenario, rulesOf, scenarioFiles } from './support/scenarios.ts';
 
 /** Whether `expected` (a subset) holds in `actual`: a key present in `expected` must be equal. */
 function subsetDiff(label: string, expected: object, actual: object): string[] {
@@ -99,6 +65,15 @@ function mismatches(expectation: Expectation, view: GoalStateView): string[] {
 			if (got !== undefined) diffs.push(...subsetDiff(`debtExactly[${i}]`, item, got));
 		});
 	}
+	if (expectation.bankruptcies !== undefined) {
+		const show = (list: readonly { areaId: string; date: string }[]) =>
+			list.map((b) => `${b.areaId}@${b.date}`).join(',');
+		if (show(expectation.bankruptcies) !== show(view.bankruptcies)) {
+			diffs.push(
+				`bankruptcies: want [${show(expectation.bankruptcies)}], got [${show(view.bankruptcies)}]`,
+			);
+		}
+	}
 	for (const date of expectation.absentDays ?? []) {
 		if (view.days.some((d) => d.date === date)) diffs.push(`days[${date}]: should be absent`);
 	}
@@ -106,11 +81,11 @@ function mismatches(expectation: Expectation, view: GoalStateView): string[] {
 }
 
 test('there are scenarios', () => {
-	expect(files.length).toBeGreaterThan(0);
+	expect(scenarioFiles.length).toBeGreaterThan(0);
 });
 
-for (const file of files) {
-	const scenario = v.parse(FoldScenario, await Bun.file(new URL(file, dir)).json());
+for (const file of scenarioFiles) {
+	const scenario = await loadScenario(file);
 	test(scenario.name, () => {
 		expect(file).toBe(`${scenario.name}.json`);
 		const facts = expandFacts(scenario);
