@@ -119,8 +119,10 @@ export interface FoldTaskDeps {
 export interface WorkerPoolOptions {
 	size: number;
 	queueMax: number;
-	/** A fold may run this long; cancelled then, and killed if still silent this long after. */
+	/** A fold may run this long, then it is cancelled. */
 	foldTimeoutMs: number;
+	/** A worker silent this long after a cancel is killed (its backend cancelled first). */
+	killGraceMs: number;
 	startTimeoutMs: number;
 	/** See `FOLD_SNAPSHOT_STEPS`. */
 	snapshotSteps: number;
@@ -219,6 +221,8 @@ export interface PoolEntry {
 	enqueuedAt: number;
 	resolve: (result: Result<FoldCompleted, AppError>) => void;
 	reject: (reason: unknown) => void;
+	/** Watches the caller's signal while queued; removed on dispatch. */
+	onQueuedAbort?: () => void;
 }
 
 /** A fold a worker is running, with what the pool armed around it. */

@@ -100,11 +100,17 @@ describe('Env', () => {
 		},
 	);
 
-	test('FOLD_TIMEOUT_MS must fit inside the request deadline', () => {
+	test('the fold timeout plus the kill grace must fit inside the request deadline', () => {
 		const env = loadEnv(Env, required);
+		expect(env.WORKER_KILL_GRACE_MS).toBe(2000);
 		expect(() => assertEnvBudgets({ ...env, FOLD_TIMEOUT_MS: env.REQUEST_TIMEOUT_MS })).toThrow(
 			'FOLD_TIMEOUT_MS',
 		);
+		const grace = env.REQUEST_TIMEOUT_MS - env.FOLD_TIMEOUT_MS;
+		expect(() => assertEnvBudgets({ ...env, WORKER_KILL_GRACE_MS: grace })).toThrow(
+			'WORKER_KILL_GRACE_MS',
+		);
+		expect(() => assertEnvBudgets({ ...env, WORKER_KILL_GRACE_MS: grace - 1 })).not.toThrow();
 	});
 
 	test('the workers pools, the API pool and the control pools must fit in DB_MAX_CONNECTIONS', () => {
