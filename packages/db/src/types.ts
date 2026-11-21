@@ -1,4 +1,4 @@
-import type { ApprovedPlan, Fact, GoalStateView, Platform } from '@tsundoku/contracts';
+import type { ApprovedPlan, Fact, GoalStateView, RegisterDeviceBody } from '@tsundoku/contracts';
 import type { ConnectionOptions } from '@tsundoku/lib/lifecycle';
 import type { Logger } from '@tsundoku/lib/log';
 import type { connect } from './client.ts';
@@ -142,11 +142,8 @@ export interface NewPlan extends CurrentPlan {
 	userId: string;
 }
 
-export interface NewDevice {
-	id: string;
+export interface NewDevice extends RegisterDeviceBody {
 	userId: string;
-	platform: Platform;
-	name: string;
 }
 
 export type DeviceRow = typeof device.$inferSelect;

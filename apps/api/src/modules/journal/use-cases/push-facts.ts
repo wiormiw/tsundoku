@@ -1,0 +1,71 @@
+import { appendFacts, asUser, lastSeqOf, touchDevice, type Tx } from '@tsundoku/db';
+import { isClientFact, type PushResultView, type PushedFact } from '@tsundoku/contracts';
+import { FactIdTaken, TooManyFacts, UnknownDevice, type AppError } from '@tsundoku/lib/errors';
+import { err, ok, type Result } from '@tsundoku/lib/result';
+import type { JournalModuleDeps, PushFactsInput } from '#src/modules/journal/journal.types.ts';
+import { goalsForPush } from '#src/modules/journal/repository/journal.repository.ts';
+import { classifyFact } from '#src/modules/journal/use-cases/classify-fact.ts';
+
+type PushResult = PushResultView['results'][number];
+
+/**
+ * Takes the facts a device made. Each is classified against its goal first, then the accepted ones
+ * are appended in one transaction, so a failure leaves nothing. An id that belongs to another user
+ * rolls that append back whole; those ids are answered `id_taken` and the push runs once more
+ * without them, in a fresh transaction. Results come in input order.
+ */
+export async function pushFacts(
+	deps: JournalModuleDeps,
+	input: PushFactsInput,
+	signal: AbortSignal,
+): Promise<Result<PushResultView, AppError>> {
+	const { facts } = input.body;
+	if (facts.length > deps.factsPushMax) {
+		return err(new TooManyFacts(undefined, { details: { max: deps.factsPushMax } }));
+	}
+	const first = await pushOnce(deps, input, signal, new Set());
+	if (first.ok || !(first.error instanceof FactIdTaken)) return first;
+	const taken = new Set(first.error.details?.['ids'] as string[]);
+	return pushOnce(deps, input, signal, taken);
+}
+
+function pushOnce(
+	deps: JournalModuleDeps,
+	input: PushFactsInput,
+	signal: AbortSignal,
+	taken: ReadonlySet<string>,
+): Promise<Result<PushResultView, AppError>> {
+	const { userId, body } = input;
+	return asUser(
+		deps.database,
+		{ userId, signal, operation: 'journal.push_facts', logger: deps.logger },
+		async (tx: Tx) => {
+			if (!(await touchDevice(tx, userId, body.deviceId))) return err(new UnknownDevice());
+			const goalIds = body.facts.flatMap((f) => (f.goalId === null ? [] : [f.goalId]));
+			const goals = await goalsForPush(tx, userId, goalIds);
+
+			// One verdict per fact; a taken id is refused whatever else is true of it.
+			const verdicts = body.facts.map((f) =>
+				taken.has(f.id) ? ('id_taken' as const) : classifyFact(f, goals),
+			);
+			const accepted: PushedFact[] = [];
+			body.facts.forEach((f, i) => {
+				if (verdicts[i] === undefined && isClientFact(f)) accepted.push(f);
+			});
+			const appended = await appendFacts(tx, userId, accepted);
+			if (!appended.ok) return err(appended.error);
+
+			const stored = new Set(appended.value.appended.map((a) => a.id));
+			const seen = new Set<string>();
+			const results: PushResult[] = body.facts.map((f, i) => {
+				const reason = verdicts[i];
+				if (reason !== undefined) return { id: f.id, outcome: 'rejected', reason };
+				// The same id twice in one push: the first is stored, a repeat is a duplicate.
+				const repeat = seen.has(f.id);
+				seen.add(f.id);
+				return { id: f.id, outcome: stored.has(f.id) && !repeat ? 'stored' : 'duplicate' };
+			});
+			return ok({ results, lastSeq: await lastSeqOf(tx, userId) });
+		},
+	);
+}

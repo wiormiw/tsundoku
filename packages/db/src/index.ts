@@ -26,6 +26,7 @@ export {
 	appendFacts,
 	latestReadableSnapshotBefore,
 	latestSnapshotBefore,
+	lastSeqOf,
 	lateFactExists,
 	loadGoalFacts,
 	upsertSnapshots,

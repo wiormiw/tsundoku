@@ -74,6 +74,15 @@ export async function appendFacts(
 	return ok({ appended, duplicates });
 }
 
+/** The user's highest seq as decimal text; "0" before their first fact. */
+export async function lastSeqOf(tx: Tx, userId: string): Promise<string> {
+	const [row] = await tx
+		.select({ lastSeq: userSeq.lastSeq })
+		.from(userSeq)
+		.where(eq(userSeq.userId, userId));
+	return row === undefined ? '0' : String(row.lastSeq);
+}
+
 /**
  * A goal's facts in fold order (`occurred_at`, then `seq`), from `fromInstant` when given. They are
  * selected by time, not seq: a late fact has a high seq but an early day (fold-semantics, Ruling B).

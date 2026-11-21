@@ -34,6 +34,10 @@ export const ErrorCode = {
 	facts: {
 		idTaken: 'facts.id_taken',
 	},
+	journal: {
+		unknownDevice: 'journal.unknown_device',
+		tooManyFacts: 'journal.too_many_facts',
+	},
 	goals: {
 		notFound: 'goals.not_found',
 		combinationLocked: 'goals.combination_locked',
@@ -181,6 +185,22 @@ export const InvalidCurriculum = defineError(
 	'The curriculum does not fit the goal.',
 );
 export type InvalidCurriculum = InstanceType<typeof InvalidCurriculum>;
+
+/** A push names a device this user never registered. */
+export const UnknownDevice = defineError(
+	'validation',
+	ErrorCode.journal.unknownDevice,
+	'Register this device before pushing facts from it.',
+);
+export type UnknownDevice = InstanceType<typeof UnknownDevice>;
+
+/** A push carries more facts than `FACTS_PUSH_MAX` allows. */
+export const TooManyFacts = defineError(
+	'validation',
+	ErrorCode.journal.tooManyFacts,
+	'Too many facts in one push.',
+);
+export type TooManyFacts = InstanceType<typeof TooManyFacts>;
 
 /** Every worker is busy and the queue is full: shed the request, the client retries. */
 export const PoolSaturated = defineError(
