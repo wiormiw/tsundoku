@@ -26,7 +26,8 @@ const keyed = <K extends string>(view: v.ObjectSchema<v.ObjectEntries, undefined
 /**
  * What a check asserts: a subset of `GoalStateView`. Fields left out are not checked; `days`,
  * `required` and `allowance` list the entries of interest, found by `date`, `activityId` and
- * `month`; `requiredExactly` and `daysCount` are exact; `absentDays` lists dates that must have no entry in `days`.
+ * `month`; `requiredExactly` and `daysCount` are exact; `absentDays` lists dates that must have no
+ * entry in `days`.
  */
 const Expectation = v.strictObject({
 	phase: v.optional(v.picklist(GOAL_PHASES)),

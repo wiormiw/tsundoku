@@ -164,7 +164,7 @@
 			"today": "2026-03-08",
 			"expect": {
 				"phase": "retrospective",
-				"endDate": "2026-03-07",
+				"endDate": "2026-03-06",
 				"activeDaysUsed": 5,
 				"days": [
 					{
