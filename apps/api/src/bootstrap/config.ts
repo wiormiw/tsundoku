@@ -94,8 +94,8 @@ export const Env = v.object({
 	WORKER_START_TIMEOUT_MS: int({ min: 100, default: 5000 }),
 	// A late fact makes a snapshot stale; the fold steps back this many snapshots, then from scratch.
 	FOLD_SNAPSHOT_STEPS: int({ min: 1, default: 8 }),
-	// A fold of at most this many facts is cheaper inline than through a worker (bench/engine: ~2.6 us
-	// a fact inline against a ~1.4 ms warm pool round trip). Unused until B4's progress use case reads it.
+	// A fold of at most this many facts is cheaper inline than through a worker (measured: ~2.6 us a
+	// fact inline against a ~1.4 ms warm pool round trip). Unused until B4's progress use case reads it.
 	FOLD_INLINE_MAX_FACTS: int({ min: 0, default: 500 }),
 
 	// The engine's rules (packages/engines/src/rules.ts says what each means).

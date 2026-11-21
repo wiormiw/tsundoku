@@ -22,12 +22,8 @@ bun run check          format:check, lint, typecheck, test: what CI runs
 bun run format         oxfmt apps packages
 ```
 
-The engine benchmark (`bench/engine/`, in git) runs against a throwaway database, never the dev one:
-create it as the owner (`create database tsundoku_bench` in compose Postgres), `db:migrate` with
-`DATABASE_MIGRATION_URL`/`DATABASE_URL` pointing at it, then from `bench/engine` with those two
-variables set: `bun seed.ts 2000`, `bun inline.ts`, `bun burst.ts 2000`; drop the database after.
-`bench/` is in the user's `.gitignore`, so a change there is staged with `git add -f bench/engine`
-(never `bench/json`).
+`bench/` holds throwaway benchmarks and stays out of git (the user's `.gitignore`); never
+`git add -f` it. The engine benchmark there runs against a throwaway database, never the dev one.
 
 ## Layout (`apps/api/src`)
 
