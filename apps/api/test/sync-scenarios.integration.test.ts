@@ -9,7 +9,7 @@ import {
 	setGoalStatus,
 	type NewFact,
 } from '@tsundoku/db';
-import { SyncScenario } from '@tsundoku/contracts';
+import { SyncPullView, SyncScenario } from '@tsundoku/contracts';
 import { Lifecycle } from '@tsundoku/lib/lifecycle';
 import { silentLogger } from '@tsundoku/lib/log';
 import { createApp } from '#src/bootstrap/app.ts';
@@ -118,6 +118,47 @@ function appFor(userId: string, now: string) {
 	});
 }
 
+type Local = SyncScenario['given']['local'];
+
+/**
+ * What the server disagrees with in a client's `local` rows: each row is matched, by the same
+ * rules as a response, with the server's row of the same seq (facts), id (goals) or goal (plans,
+ * states). A client holds a subset of what the server has, so a row the server lacks is the error.
+ */
+function localMismatches(local: Local, pulled: SyncPullView): string[] {
+	const goals = pulled.goals ?? [];
+	const missing = (what: string) => [`server has no ${what}`];
+	return [
+		...local.facts.flatMap((f) => {
+			const server = pulled.facts.find((s) => s.seq === f.seq);
+			return server === undefined
+				? missing(`fact ${f.seq}`)
+				: mismatches(f, server, `fact ${f.seq}`);
+		}),
+		...local.goals.flatMap((g) => {
+			const { plan: _plan, ...server } = goals.find((s) => s.id === g.id) ?? {};
+			return 'id' in server ? mismatches(g, server, `goal ${g.id}`) : missing(`goal ${g.id}`);
+		}),
+		...local.plans.flatMap((p) => {
+			const server = goals.find((s) => s.id === p.goalId)?.plan;
+			return server === null || server === undefined
+				? missing(`plan of ${p.goalId}`)
+				: mismatches(p, { goalId: p.goalId, ...server }, `plan of ${p.goalId}`);
+		}),
+		...local.states.flatMap((st) => {
+			const server = (pulled.states ?? []).find((s) => s.goalId === st.goalId);
+			return server === undefined
+				? missing(`state of ${st.goalId}`)
+				: mismatches(st, server, `state of ${st.goalId}`);
+		}),
+	];
+}
+
+async function pullAll(app: ReturnType<typeof appFor>): Promise<SyncPullView> {
+	const res = await app.request('/sync/pull', { headers: { authorization: 'Bearer t' } });
+	return v.parse(SyncPullView, await res.json());
+}
+
 describe('the fixture files', () => {
 	test('each parses, and its rows hold nothing the wire schemas would strip', async () => {
 		expect(files.length).toBeGreaterThan(0);
@@ -137,6 +178,10 @@ maybe('replaying the server steps of each scenario', () => {
 			const userId = await makeUser();
 			await seedServer(userId, scenario.seed);
 			const app = appFor(userId, scenario.now);
+			// The client's starting rows are ones it pulled, so the server holds them too.
+			expect(localMismatches(scenario.given.local, await pullAll(app)), `${file} given`).toEqual(
+				[],
+			);
 
 			for (const [i, step] of scenario.steps.entries()) {
 				if (step.kind !== 'server') continue;
@@ -154,6 +199,10 @@ maybe('replaying the server steps of each scenario', () => {
 				expect(res.status, label).toBe(response.status);
 				expect(mismatches(response.body, body), label).toEqual([]);
 			}
+			// And the rows it ends with must be ones the server could have handed it.
+			expect(localMismatches(scenario.expect.local, await pullAll(app)), `${file} expect`).toEqual(
+				[],
+			);
 		});
 	}
 });

@@ -1,9 +1,9 @@
 import * as v from 'valibot';
-import { Instant, Uuid } from '@tsundoku/contracts';
+import { INSTANT_PLACEHOLDER, Instant, UUID_PLACEHOLDER, Uuid } from '@tsundoku/contracts';
 
 const PLACEHOLDERS: Record<string, v.GenericSchema> = {
-	'<instant>': Instant,
-	'<uuid>': Uuid,
+	[INSTANT_PLACEHOLDER]: Instant,
+	[UUID_PLACEHOLDER]: Uuid,
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
