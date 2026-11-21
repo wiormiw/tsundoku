@@ -23,6 +23,39 @@ The AI is an optional helper on a free tier: Groq with a Qwen model first, an Op
 model as the fallback. It only drafts and revises curricula. Tsundoku works with the AI switched
 off or out of quota: you write the curriculum yourself. Prompts will not be logged.
 
+## Engine
+
+A goal's state is not stored; it is **folded** from an append-only log of facts (`goal.created`,
+`plan.approved`, `activity.logged`, OFFLINE marks, ratings, retrospective decisions). `foldGoal`
+in `packages/engines` is a pure function: facts, today's date and the rules in, the goal's state
+out (each day met, short, skipped, offline or missed; the debt and its multiplier; what is required
+today; bankruptcy and the retrospective phase). It is specified by 30 scenario tables
+(`packages/engines/scenarios`), each a list of facts and the state expected on given days, plus a
+property test that resuming from a snapshot equals a full fold.
+
+Folding runs in a `WorkerPool` of Bun workers. A task carries ids, not data: the worker reads the
+facts and the latest snapshot over its own database connection (as the user, so row-level security
+applies), folds, writes a snapshot per closed day, and returns a small summary. A late fact steps
+back to an earlier snapshot. The pool cancels a slow fold at the database, replaces a crashed or
+silent worker, and refuses work with a 503 when its queue is full.
+
+Measured on a 16-thread laptop with 2,000 goals of 90 days (about 250 facts each), compose
+Postgres (`bench/engine`):
+
+| Workers | Warm burst of 2,000 (yesterday's snapshot exists) | Cold burst (no snapshots) | Event loop delay p99 |
+|---|---|---|---|
+| 1 | 616 requests/s | 32/s | 0.5 ms |
+| 4 | 1,381/s | 99/s | 0.7 to 1.0 ms |
+| 8 | 1,414/s | 105/s | 1.8 to 2.0 ms |
+| 14 | 1,286/s | 114/s | 2.9 to 4.7 ms |
+
+- Past 4 workers throughput stops growing: the limit is Postgres, not cores.
+- A warm fold costs about 1.4 ms end to end through a worker; the fold itself is about 2.6 microseconds
+  a fact, so 500 facts cost the same inline. Below that (`FOLD_INLINE_MAX_FACTS`) a fold stays
+  inline; 10,000 facts take about 28 ms, which would stall the event loop.
+- A cold fold is write-bound (it writes a snapshot for each of the 90 closed days): about 43 ms a
+  request at low load, against 1.4 ms warm. Snapshots make the difference.
+
 ## Status
 
 Two backend slices exist. The skeleton: the HTTP shell (`/healthz`, `/readyz`), config and
