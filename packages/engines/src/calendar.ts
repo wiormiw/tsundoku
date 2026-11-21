@@ -23,3 +23,15 @@ export function allowanceCap(date: Temporal.PlainDate, goalCap: number | undefin
 	const share = Math.floor(date.daysInMonth / 3);
 	return goalCap === undefined ? share : Math.min(goalCap, share);
 }
+
+/** The part of a goal's carry the allowance reads. */
+export interface AllowanceCarry {
+	offlinePerMonthCap: number | null;
+	monthUsage: ReadonlyArray<{ month: string; used: number }>;
+}
+
+/** Whether `date`'s month still has an offline or skipped day to give: the one test the fold applies when a day closes and when it previews today. */
+export function hasAllowanceRoom(carry: AllowanceCarry, date: Temporal.PlainDate): boolean {
+	const used = carry.monthUsage.find((m) => m.month === monthKey(date))?.used ?? 0;
+	return used < allowanceCap(date, carry.offlinePerMonthCap ?? undefined);
+}

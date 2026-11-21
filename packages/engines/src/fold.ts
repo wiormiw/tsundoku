@@ -1,5 +1,11 @@
 import type { Fact, GoalStateView } from '@tsundoku/contracts';
-import { allowanceCap, isBeforeLocalMidnight, localDate, monthKey } from './calendar.ts';
+import {
+	allowanceCap,
+	hasAllowanceRoom,
+	isBeforeLocalMidnight,
+	localDate,
+	monthKey,
+} from './calendar.ts';
 import { classifyDay, type DueFloor } from './classify.ts';
 import { applyRatings, debtView, requiredToday, stepDebt } from './debt.ts';
 import type { ClosedDay, FoldState } from './fold-state.ts';
@@ -311,12 +317,11 @@ function closeDay(state: FoldState, date: Temporal.PlainDate): ClosedDay {
 		carry.retrospectiveDays++;
 	} else {
 		const month = monthEntry(state, date);
-		const cap = allowanceCap(date, carry.offlinePerMonthCap ?? undefined);
 		const k = carry.activeDaysUsed;
 		const due = dueOn(state, date, k);
 		const status = classifyDay({
 			marked: carry.pendingMarks.find((m) => m.date === key)?.marked ?? false,
-			hasRoom: month.used < cap,
+			hasRoom: hasAllowanceRoom(carry, date),
 			logged,
 			due,
 		});
@@ -414,12 +419,11 @@ function buildView(
 	const lengthInDays = total + carry.offlineUsed + carry.skippedUsed + retrospectiveBefore;
 	const started = Temporal.PlainDate.compare(today, start) >= 0;
 	// The same test classifyDay will apply when the day closes: a marked day with room is offline.
-	const month = carry.monthUsage.find((m) => m.month === monthKey(today));
 	const offlineToday =
 		state.phase === 'running' &&
 		started &&
 		open.carry.pendingMarks.some((m) => m.date === today.toString() && m.marked) &&
-		(month?.used ?? 0) < allowanceCap(today, carry.offlinePerMonthCap ?? undefined);
+		hasAllowanceRoom(carry, today);
 	const required =
 		state.phase === 'running' && started && !offlineToday
 			? requiredToday(open, dueOn(open, today, carry.activeDaysUsed))

@@ -3,7 +3,8 @@ import { asUser } from '@tsundoku/db';
 import type { StateView } from '@tsundoku/contracts';
 import { GoalNotFound, type AppError } from '@tsundoku/lib/errors';
 import { err, ok, type Result } from '@tsundoku/lib/result';
-import type { GoalLookup, ProgressModuleDeps } from '#src/modules/progress/progress.types.ts';
+import type { ProgressModuleDeps } from '#src/modules/progress/progress.types.ts';
+import type { GoalLookup } from '#src/shared/db/types.ts';
 import { goalTimezone } from '#src/modules/progress/repository/progress.repository.ts';
 import { loadState } from '#src/modules/progress/use-cases/load-state.ts';
 
