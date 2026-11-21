@@ -22,9 +22,6 @@ bun run check          format:check, lint, typecheck, test: what CI runs
 bun run format         oxfmt apps packages
 ```
 
-`bench/` holds throwaway benchmarks and stays out of git (the user's `.gitignore`); never
-`git add -f` it. The engine benchmark there runs against a throwaway database, never the dev one.
-
 ## Layout (`apps/api/src`)
 
 ```
@@ -62,7 +59,7 @@ Valkey 4679, OTLP/gRPC 4617, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki
 - **Ids go to the worker, small summaries come back.** A fold task is `{ userId, goalId, today }`: the
   worker loads facts and snapshots itself under `asUser` and writes the snapshots; the main thread
   never ships facts through `postMessage` (cloning costs the sender more than the fold) and gets a
-  `FoldSummary`. Small folds (`FOLD_INLINE_MAX_FACTS`) may run inline.
+  `FoldSummary`. Small folds (`FOLD_INLINE_MAX_FACTS`) will run inline once B4 reads that key.
 - **Nothing runs on import.** Files export factories; `bootstrap/container.ts` constructs
   everything and `main.ts` alone starts the process (`Bun.serve`, `handleSignals`). Only
   `container.ts` imports InferDI. `apps/api/test/structure.test.ts` enforces these and the syntax
@@ -161,7 +158,7 @@ Valkey 4679, OTLP/gRPC 4617, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki
   on I/O takes an `AbortSignal`.
 - **Comments say why, briefly.**
 - **One code style:** tabs, single quotes, 100 columns (`.oxfmtrc.json`).
-- **`docs/`, `.superpowers/`, `*.plan.md` and `.env` stay out of git** (they are in `.gitignore`).
+- **`docs/`, `.superpowers/`, `bench/`, `*.plan.md` and `.env` stay out of git** (they are in `.gitignore`).
   Never `git add -A` blindly or `git add -f` them; the README must stand alone and not link to docs/.
 - **Docker: only the compose project `tsundoku`.** Other projects run on this machine
   (akashic-prod, old-country-local, postgres-9aff4cf4); never stop, restart, exec into or `down`

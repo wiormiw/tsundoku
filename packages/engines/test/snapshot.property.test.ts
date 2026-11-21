@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import * as v from 'valibot';
 import { Fact, type GoalStateView } from '@tsundoku/contracts';
-import { foldGoal } from '@tsundoku/engines';
+import { foldGoal, rulesKey } from '@tsundoku/engines';
 import { expandFacts, loadScenario, rulesOf, scenarioFiles } from './support/scenarios.ts';
 
 const timezoneOf = (facts: readonly Fact[]): string => {
@@ -90,4 +90,23 @@ test('a late fact on a closed day is refused, and an earlier snapshot gives the 
 	// The late log changes yesterday: 50 + 10 against a floor of 40 pays 20 of the 25 owed (5 left),
 	// and 2026-03-04 has no log (skipped, 50 owed).
 	expect(resumed.debt.map((d) => d.amount)).toEqual([5, 50]);
+});
+
+test('a snapshot records its rules, and resuming under other rules is refused', async () => {
+	const scenario = await loadScenario('debt-shortfall-then-payment.json');
+	const rules = rulesOf(scenario);
+	const facts = expandFacts(scenario);
+	const snapshot = foldGoal({ facts, today: '2026-03-03', rules });
+	expect(snapshot.carry.rulesKey).toBe(rulesKey(rules));
+	expect(rulesKey({ ...rules, baseMultiplier: rules.baseMultiplier + 0.05 })).not.toBe(
+		rulesKey(rules),
+	);
+	expect(() =>
+		foldGoal({
+			snapshot,
+			facts: after(facts, '2026-03-02'),
+			today: '2026-03-05',
+			rules: { ...rules, escalationStep: 0.2 },
+		}),
+	).toThrow('other rules');
 });

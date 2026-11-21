@@ -44,15 +44,16 @@ Postgres:
 
 | Workers | Warm burst of 2,000 (yesterday's snapshot exists) | Cold burst (no snapshots) | Event loop delay p99 |
 |---|---|---|---|
-| 1 | 616 requests/s | 32/s | 0.5 ms |
+| 1 | 616 requests/s | 32/s | 0.5 to 0.8 ms |
 | 4 | 1,381/s | 99/s | 0.7 to 1.0 ms |
 | 8 | 1,414/s | 105/s | 1.8 to 2.0 ms |
 | 14 | 1,286/s | 114/s | 2.9 to 4.7 ms |
 
-- Past 4 workers throughput stops growing: the limit is Postgres, not cores.
+- Past 4 workers warm throughput did not grow measurably (cold still rose, 99 to 114/s); Postgres is
+  the suspected limit, not cores.
 - A warm fold costs about 1.4 ms end to end through a worker; the fold itself is about 2.6 microseconds
-  a fact, so 500 facts cost the same inline. Below that (`FOLD_INLINE_MAX_FACTS`) a fold stays
-  inline; 10,000 facts take about 28 ms, which would stall the event loop.
+  a fact, so 500 facts cost the same inline. Below that (`FOLD_INLINE_MAX_FACTS`, unused until
+  the goal API reads it) a fold will stay inline; 10,000 facts take about 28 ms, which would stall the event loop.
 - A cold fold is write-bound (it writes a snapshot for each of the 90 closed days): about 43 ms a
   request at low load, against 1.4 ms warm. Snapshots make the difference.
 

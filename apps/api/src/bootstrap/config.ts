@@ -37,8 +37,10 @@ const decimal = (fallback: number) =>
 		v.minValue(0, 'must be at least 0'),
 	);
 
-// Folds run on every core but two (the loop and Postgres's own client work keep the rest).
-const defaultWorkerPoolSize = Math.max(1, (navigator.hardwareConcurrency || 1) - 2);
+// Every core but two, at most 4: warm throughput did not grow measurably past 4 workers on a
+// 16-thread machine (1,381/s at 4, 1,414/s at 8), and each worker costs database connections, so a
+// big machine would overrun DB_MAX_CONNECTIONS (assertEnvBudgets).
+const defaultWorkerPoolSize = Math.min(Math.max(1, (navigator.hardwareConcurrency || 1) - 2), 4);
 
 /** Deployment settings: what legitimately differs between a laptop and production. */
 export const Env = v.object({
@@ -209,6 +211,7 @@ export function rulesFromEnv(env: Env): Rules {
 
 /** Startup check: settings that are fine on a laptop and wrong in production. */
 export function assertEnvSafe(env: Env): void {
+	assertRulesCoherent(rulesFromEnv(env));
 	if (env.DEBUG_ROUTES && env.NODE_ENV === 'production') {
 		throw new Error(
 			'Invalid environment configuration:\n  DEBUG_ROUTES=true is not allowed when NODE_ENV=production.',
@@ -223,6 +226,25 @@ export function assertEnvSafe(env: Env): void {
 	if (env.MAIL_TRANSPORT === 'log' && env.NODE_ENV === 'production') {
 		throw new Error(
 			'Invalid environment configuration:\n  MAIL_TRANSPORT=log is not allowed when NODE_ENV=production.',
+		);
+	}
+}
+
+/** The rules must order the way the engine assumes, or multipliers and floors go nonsensical. */
+function assertRulesCoherent(rules: Rules): void {
+	const problems: string[] = [];
+	if (!(rules.baseMin <= rules.baseMultiplier && rules.baseMultiplier <= rules.baseMax)) {
+		problems.push('RULE_BASE_MIN <= RULE_BASE_MULTIPLIER <= RULE_BASE_MAX');
+	}
+	if (!(rules.baseMax <= rules.multiplierMax))
+		problems.push('RULE_BASE_MAX <= RULE_MULTIPLIER_MAX');
+	if (!(rules.bankruptcyReplanScale > 0 && rules.bankruptcyReplanScale <= 1)) {
+		problems.push('0 < RULE_BANKRUPTCY_REPLAN_SCALE <= 1');
+	}
+	if (!(rules.dailyCapRatio >= 1)) problems.push('RULE_DAILY_CAP_RATIO >= 1');
+	if (problems.length > 0) {
+		throw new Error(
+			`Invalid environment configuration:\n  rules must satisfy ${problems.join('; ')}.`,
 		);
 	}
 }

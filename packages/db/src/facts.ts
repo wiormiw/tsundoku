@@ -11,6 +11,9 @@ import type { AppendResult, GoalSnapshotRow, NewFact, Tx } from './types.ts';
  * Appends facts for one user, giving each the next `seq` in input order. Idempotent by id: a known
  * id is skipped and reported. The no-op bump of `user_seq` takes its row lock first, so two
  * concurrent appends are serialized and neither sees a stale view of what is already logged.
+ * `FactIdTaken` is returned when an id belongs to another user (row-level security hides it from
+ * the pre-check, so it surfaces at the insert); the caller's `asUser` then rolls the whole append
+ * back, the `user_seq` bump with it.
  */
 export async function appendFacts(
 	tx: Tx,

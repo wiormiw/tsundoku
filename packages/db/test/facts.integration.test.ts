@@ -84,6 +84,7 @@ const emptyState = (lastSeq: string): GoalStateView => ({
 	bankruptcies: [],
 	lastSeq,
 	carry: {
+		rulesKey: 'test',
 		startDate: '2026-03-01',
 		timezone: 'Asia/Jakarta',
 		rangeActiveDays: 30,

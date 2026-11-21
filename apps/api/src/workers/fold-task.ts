@@ -6,7 +6,7 @@ import {
 	upsertSnapshots,
 	type GoalSnapshotRow,
 } from '@tsundoku/db';
-import { foldGoal } from '@tsundoku/engines';
+import { foldGoal, rulesKey } from '@tsundoku/engines';
 import { GoalNotFound } from '@tsundoku/lib/errors';
 import { err, ok, type Result } from '@tsundoku/lib/result';
 import type { FoldRun, FoldTask, FoldTaskDeps } from '#src/infra/types.ts';
@@ -36,10 +36,23 @@ export function foldForUser(
 	const { rules, snapshotSteps } = deps;
 	return asUser(
 		deps.target,
-		{ userId, signal, operation: 'fold', ...(deps.onBackend && { onBackend: deps.onBackend }) },
+		{
+			userId,
+			signal,
+			operation: 'fold',
+			// The staleness probe and the load must see one snapshot of the log: at read committed a
+			// late fact committing between them would reach foldGoal as a fact on a closed day.
+			isolation: 'repeatable read',
+			...(deps.onBackend && { onBackend: deps.onBackend }),
+		},
 		async (tx) => {
 			const began = performance.now();
-			let snapshot = await latestSnapshotBefore(tx, goalId, today);
+			// A snapshot computed under other rules would mix their state with this fold's days, so
+			// one is taken as absent (and the fold starts from scratch, as past the step limit).
+			const key = rulesKey(rules);
+			const underRules = (s: GoalSnapshotRow | undefined) =>
+				s?.state.carry.rulesKey === key ? s : undefined;
+			let snapshot = underRules(await latestSnapshotBefore(tx, goalId, today));
 			for (let step = 1; snapshot !== undefined; step++) {
 				const stale = await lateFactExists(
 					tx,
@@ -50,8 +63,11 @@ export function foldForUser(
 				);
 				if (!stale) break;
 				snapshot =
-					step >= snapshotSteps ? undefined : await latestSnapshotBefore(tx, goalId, snapshot.date);
+					step >= snapshotSteps
+						? undefined
+						: underRules(await latestSnapshotBefore(tx, goalId, snapshot.date));
 			}
+			await deps.afterStalenessProbe?.(tx);
 			const facts = await loadGoalFacts(
 				tx,
 				userId,

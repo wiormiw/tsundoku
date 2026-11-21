@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import {
 	appendFacts,
 	asUser,
@@ -15,7 +15,7 @@ import { DEFAULT_RULES, foldGoal } from '@tsundoku/engines';
 import { GoalNotFound } from '@tsundoku/lib/errors';
 import { ok } from '@tsundoku/lib/result';
 import { foldForUser } from '#src/workers/fold-task.ts';
-import { scenarioFacts } from '../support/fold-world.ts';
+import { scenarioFacts, seedGoals, type SeededGoal } from '../support/fold-world.ts';
 import {
 	isMigrated,
 	isPostgresReachable,
@@ -167,6 +167,23 @@ describe.skipIf(!live)('foldForUser', () => {
 		});
 	});
 
+	test('a snapshot computed under other rules is not resumed from', async () => {
+		await inWorld(async (w) => {
+			await mustFold(w.fold('2026-03-04'));
+			const changed = { ...DEFAULT_RULES, escalationStep: 0.2 };
+			const run = await mustFold(
+				foldForUser(
+					{ target: w.target, rules: changed, snapshotSteps: 8 },
+					{ userId: w.userId, goalId: w.goalId, today: '2026-03-06' },
+					never,
+				),
+			);
+			// From scratch: every fact reloaded and every closed day folded again.
+			expect(run.factCount).toBe(4);
+			expect(run.summary.closedDays).toBe(4);
+		});
+	});
+
 	test('a goal the user does not have is not found, and nothing is written', async () => {
 		await inWorld(async (w) => {
 			const result = await foldForUser(
@@ -193,5 +210,60 @@ describe.skipIf(!live)('foldForUser', () => {
 			expect(!result.ok && result.error).toBeInstanceOf(GoalNotFound);
 			expect(await w.snapshotDates()).toEqual([]);
 		});
+	});
+});
+
+describe.skipIf(!live)('foldForUser against a fact that commits mid-fold', () => {
+	const owner = openDatabase(ownerDatabaseUrl, 2);
+	afterAll(() => owner[Symbol.asyncDispose]());
+
+	test('the fold reads one snapshot of the log, and a fact committing mid-fold does not break it', async () => {
+		const seeded = await seedGoals(owner, app, 1);
+		const [{ userId, goalId }] = seeded.goals as [SeededGoal];
+		try {
+			const target: SqlTarget = { db: app.db, control: app.control };
+			const fold = (today: string, afterStalenessProbe?: (tx: Tx) => Promise<void>) =>
+				foldForUser(
+					{
+						target,
+						rules: DEFAULT_RULES,
+						snapshotSteps: 8,
+						...(afterStalenessProbe && { afterStalenessProbe }),
+					},
+					{ userId, goalId, today },
+					never,
+				);
+			await mustFold(fold('2026-03-06'));
+			let landed = false;
+			let isolation = '';
+			const result = await fold('2026-03-07', async (tx) => {
+				const shown = await tx.execute<{ transaction_isolation: string }>(
+					sql`show transaction_isolation`,
+				);
+				isolation = shown[0]?.transaction_isolation ?? '';
+				// The probe has found the snapshot fresh; now a late fact for a closed day commits.
+				const appended = await asUser(app, { userId, signal: never, operation: 'test' }, (t) =>
+					appendFacts(t, userId, [lateLog(goalId)]),
+				);
+				if (!appended.ok) throw appended.error;
+				landed = true;
+			});
+			expect(landed).toBe(true);
+			// Probe and load read one snapshot of the log, so a fact committing between them cannot
+			// be half-seen (the load would otherwise run on a newer log than the probe judged).
+			expect(isolation).toBe('repeatable read');
+			expect(result.ok).toBe(true);
+			// The next fold sees the fact, finds the snapshots stale and agrees with a full fold.
+			const next = await mustFold(fold('2026-03-08'));
+			const facts = await asUser(app, { userId, signal: never, operation: 'test' }, async (t) =>
+				ok(await loadGoalFacts(t, userId, goalId)),
+			);
+			if (!facts.ok) throw new Error('unreachable');
+			const expected = foldGoal({ facts: facts.value, today: '2026-03-08', rules: DEFAULT_RULES });
+			expect(next.summary.required).toEqual(expected.required);
+			expect(next.summary.lastSeq).toBe(expected.lastSeq);
+		} finally {
+			await seeded.cleanup();
+		}
 	});
 });

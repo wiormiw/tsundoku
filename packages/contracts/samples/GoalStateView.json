@@ -24,6 +24,7 @@
 	"bankruptcies": [],
 	"lastSeq": "5",
 	"carry": {
+		"rulesKey": "baseMax=1.75;baseMin=1.1;baseMultiplier=1.25",
 		"startDate": "2026-01-01",
 		"timezone": "Asia/Jakarta",
 		"rangeActiveDays": 100,
