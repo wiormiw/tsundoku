@@ -1,0 +1,11 @@
+{
+	"id": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+	"title": "Become a TypeScript backend engineer",
+	"status": "drafting",
+	"rangeActiveDays": 90,
+	"startDate": "2026-12-01",
+	"timezone": "Asia/Jakarta",
+	"offlineCapPerMonth": null,
+	"areas": [{ "id": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c", "name": "TypeScript" }],
+	"createdAt": "2026-11-21T10:00:00.000Z"
+}

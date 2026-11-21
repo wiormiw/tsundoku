@@ -1,4 +1,4 @@
-import type { Curriculum, Fact, GoalStateView, GoalStatus, Platform } from '@tsundoku/contracts';
+import type { ApprovedPlan, Fact, GoalStateView, Platform } from '@tsundoku/contracts';
 import type { ConnectionOptions } from '@tsundoku/lib/lifecycle';
 import type { Logger } from '@tsundoku/lib/log';
 import type { connect } from './client.ts';
@@ -115,15 +115,17 @@ export interface GoalSnapshotRow {
 export type GoalRow = typeof goal.$inferSelect;
 
 /** A goal to store; the id comes from the caller so the `goal.created` fact can carry it. */
-export interface NewGoal {
-	id: string;
-	userId: string;
-	title: string;
-	status: GoalStatus;
-	rangeActiveDays: number;
-	startDate: string;
-	timezone: string;
-	offlineCapPerMonth: number | null;
+export interface NewGoal extends Pick<
+	GoalRow,
+	| 'id'
+	| 'userId'
+	| 'title'
+	| 'status'
+	| 'rangeActiveDays'
+	| 'startDate'
+	| 'timezone'
+	| 'offlineCapPerMonth'
+> {
 	areas: readonly NewArea[];
 }
 
@@ -133,11 +135,7 @@ export interface NewArea {
 	position: number;
 }
 
-export interface CurrentPlan {
-	version: number;
-	curriculum: Curriculum;
-	approvedAt: string;
-}
+export type CurrentPlan = ApprovedPlan;
 
 export interface NewPlan extends CurrentPlan {
 	goalId: string;

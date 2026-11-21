@@ -4,6 +4,7 @@ import { createApp } from '#src/bootstrap/app.ts';
 import type { AppContainer } from '#src/bootstrap/types.ts';
 import type { ListenOptions, Served, Started, StopOptions } from '#src/bootstrap/types.ts';
 import { createAuthModule } from '#src/modules/auth/auth.module.ts';
+import { createGoalsModule } from '#src/modules/goals/goals.module.ts';
 import { createHealthModule } from '#src/modules/health/health.module.ts';
 import { createAuthenticate } from '#src/infra/auth.ts';
 
@@ -75,6 +76,11 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 					redirectUris: env.NATIVE_REDIRECT_URIS,
 					flowTtlS: env.NATIVE_FLOW_TTL_S,
 					codeTtlS: env.NATIVE_CODE_TTL_S,
+				}),
+				createGoalsModule({
+					database: container.get('database'),
+					logger,
+					clock: container.get('clock'),
 				}),
 			],
 			authenticate,
