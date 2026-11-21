@@ -4,11 +4,11 @@ import { classifyDay, type DueFloor } from './classify.ts';
 import { applyRatings, debtView, requiredToday, stepDebt } from './debt.ts';
 import type { ClosedDay, FoldState } from './fold-state.ts';
 import type { Rules } from './rules.ts';
-import { dueActivities, scaledFloor } from './schedule.ts';
+import { dueActivities, milestoneAt, scaledFloor } from './schedule.ts';
 
 export interface FoldInput {
 	facts: readonly Fact[];
-	/** Resume from the state after a closed day (Task 5); not implemented yet. */
+	/** Resume from the state after a closed day; `facts` then start at the day after it. */
 	snapshot?: GoalStateView;
 	/** The open day, ISO date: earlier days are closed and classified, this one only reports. */
 	today: string;
@@ -22,17 +22,35 @@ interface DatedFact {
 
 type GoalCreated = Extract<Fact, { type: 'goal.created' }>;
 
-/** Folds a goal's facts into its state as of `today` (a full fold, from the first fact). */
+/**
+ * Folds a goal's facts into its state as of `today`. With a `snapshot` it resumes after the
+ * snapshot's last closed day S: `facts` are then those from the start of S+1 on, and the result
+ * equals a full fold of every fact. A fact on a day at or before S is a late one the snapshot cannot
+ * take in, so it throws and the caller picks an earlier snapshot.
+ */
 export function foldGoal(input: FoldInput): GoalStateView {
-	if (input.snapshot !== undefined)
-		throw new Error('foldGoal: resuming from a snapshot is not implemented');
+	const { snapshot } = input;
 	const created = input.facts.find((f): f is GoalCreated => f.type === 'goal.created');
-	if (created === undefined) throw new Error('foldGoal: no goal.created fact');
-	const state = newState(created, input.rules);
-	const timezone = created.data.timezone;
+	if (snapshot === undefined && created === undefined)
+		throw new Error('foldGoal: no goal.created fact');
+	const state =
+		snapshot === undefined ? newState(created!, input.rules) : resumeState(snapshot, input.rules);
+	const timezone = state.carry.timezone;
 	const today = Temporal.PlainDate.from(input.today);
-	const start = Temporal.PlainDate.from(created.data.startDate);
+	const start = Temporal.PlainDate.from(state.carry.startDate);
 	const entries = ordered(input.facts, timezone);
+	const resumedAfter = snapshot === undefined ? null : state.carry.lastClosedDate;
+	if (resumedAfter !== null) {
+		for (const { fact, date } of entries) {
+			if (Temporal.PlainDate.compare(date, Temporal.PlainDate.from(resumedAfter)) <= 0) {
+				throw new Error(
+					`foldGoal: fact ${fact.id} is on ${date.toString()}, at or before the snapshot's last closed day ${resumedAfter}; resume from an earlier snapshot`,
+				);
+			}
+		}
+	}
+	const first =
+		resumedAfter === null ? start : Temporal.PlainDate.from(resumedAfter).add({ days: 1 });
 
 	let next = 0;
 	const ingestThrough = (limit: Temporal.PlainDate) => {
@@ -46,21 +64,22 @@ export function foldGoal(input: FoldInput): GoalStateView {
 		Temporal.PlainDate.compare(before(start), before(today)) < 0 ? before(start) : before(today);
 	ingestThrough(earlier);
 
-	for (let day = start; Temporal.PlainDate.compare(day, today) < 0; day = day.add({ days: 1 })) {
+	for (let day = first; Temporal.PlainDate.compare(day, today) < 0; day = day.add({ days: 1 })) {
 		if (state.phase === 'ended') break;
 		ingestThrough(day);
 		// A rating given for yesterday takes effect on today's debt, so it lands before today closes.
 		applyRatings(state);
-		stepDebt(state, closeDay(state, day));
+		const closed = closeDay(state, day);
+		stepDebt(state, closed);
+		applyBankruptcies(state, closed);
 		applyControls(state, day);
 	}
 
 	applyRatings(state);
 	const last = state.carry.lastClosedDate;
-	state.carry.lastSeq = highestSeq(
-		entries,
-		last === null ? undefined : Temporal.PlainDate.from(last),
-	);
+	const seen = highestSeq(entries, last === null ? undefined : Temporal.PlainDate.from(last));
+	// A resume only holds the facts after S, so the older ones' highest seq comes from the snapshot.
+	state.carry.lastSeq = compareSeq(seen, state.carry.lastSeq) > 0 ? seen : state.carry.lastSeq;
 	return buildView(state, today, start);
 }
 
@@ -99,6 +118,19 @@ function newState(created: GoalCreated, rules: Rules): FoldState {
 			lastClosedDate: null,
 			lastSeq: '0',
 		},
+	};
+}
+
+/** The state a snapshot stands for; copies it so the snapshot itself is never touched. */
+function resumeState(snapshot: GoalStateView, rules: Rules): FoldState {
+	return {
+		rules,
+		phase: snapshot.phase,
+		days: structuredClone(snapshot.days),
+		bankruptcies: structuredClone(snapshot.bankruptcies),
+		dayLogs: new Map(),
+		controls: [],
+		carry: structuredClone(snapshot.carry),
 	};
 }
 
@@ -262,6 +294,38 @@ function closeDay(state: FoldState, date: Temporal.PlainDate): ClosedDay {
 	state.dayLogs.delete(key);
 	carry.lastClosedDate = key;
 	return closed;
+}
+
+/**
+ * Bankruptcy, after a closed day: an area whose outstanding debt is over `bankruptcyFloorRatio`
+ * times the floors of all its activities in the day's milestone (whatever their cadence, at the
+ * current scale, summed as raw numbers across units) is cleared: debt gone, multiplier back to
+ * base, floors from the next day scaled by `bankruptcyReplanScale`, and the bankruptcy recorded.
+ * An area with no floors (past its last milestone) has no yardstick, so it cannot go bankrupt.
+ */
+function applyBankruptcies(state: FoldState, day: ClosedDay): void {
+	if (day.status === 'retrospective') return;
+	const { carry, rules } = state;
+	const plan = planAt(state, Temporal.PlainDate.from(day.date));
+	if (plan === undefined) return;
+	for (const area of carry.areas) {
+		const milestone = plan.curriculum.areas
+			.filter((a) => a.id === area.areaId)
+			.map((a) => milestoneAt(a, day.k))[0];
+		if (milestone === undefined) continue;
+		const floors = milestone.activities.reduce(
+			(sum, a) => sum + scaledFloor(a.floor, area.replanScale),
+			0,
+		);
+		const owed = carry.debt
+			.filter((d) => d.areaId === area.areaId)
+			.reduce((sum, d) => sum + d.amount, 0);
+		if (owed <= rules.bankruptcyFloorRatio * floors + 1e-9) continue;
+		carry.debt = carry.debt.filter((d) => d.areaId !== area.areaId);
+		area.multiplier = area.base;
+		area.replanScale = Math.round(area.replanScale * rules.bankruptcyReplanScale * 1e6) / 1e6;
+		state.bankruptcies.push({ areaId: area.areaId, date: day.date });
+	}
 }
 
 /** Applies retro facts dated at or before `date`: they take effect from the next day. */

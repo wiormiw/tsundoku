@@ -8,7 +8,7 @@ import {
 	GOAL_PHASES,
 	RequiredActivity,
 } from './goal-state.ts';
-import { Count, Seq } from './primitives.ts';
+import { Count, Seq, Uuid } from './primitives.ts';
 
 // A day-by-day fixture for the fold, read by the engines' tests and later by the Rust and Kotlin
 // clients, so every object is strict. A fact is the Fact envelope without the fields a scenario has
@@ -50,6 +50,8 @@ const Expectation = v.strictObject({
 	areas: v.optional(keyed(AreaSummary, 'areaId')),
 	/** The whole outstanding debt list, oldest item first: `[]` asserts there is none. */
 	debtExactly: v.optional(v.array(v.partial(DebtSummary))),
+	/** The bankruptcies recorded so far, in order. */
+	bankruptcies: v.optional(v.array(v.strictObject({ areaId: Uuid, date: IsoDate }))),
 	/** How many closed days `days` holds. */
 	daysCount: v.optional(Count),
 	allowance: v.optional(keyed(MonthAllowance, 'month')),
