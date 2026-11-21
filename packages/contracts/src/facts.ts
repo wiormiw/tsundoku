@@ -25,7 +25,7 @@ export type DebtRating = (typeof DEBT_RATINGS)[number];
 
 export const IsoDate = v.pipe(v.string(), v.isoDate());
 export type IsoDate = v.InferOutput<typeof IsoDate>;
-const Instant = v.pipe(v.string(), v.isoTimestamp());
+export const Instant = v.pipe(v.string(), v.isoTimestamp());
 
 // One envelope, one `data` shape per type. `seq` is a bigint carried as text, so no client rounds it.
 const fact = <T extends FactType, D extends v.GenericSchema>(type: T, data: D) =>

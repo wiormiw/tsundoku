@@ -89,6 +89,27 @@ export const FoldCarry = v.object({
 });
 export type FoldCarry = v.InferOutput<typeof FoldCarry>;
 
+/** One closed day; `k` is the active-day number, null for days that are not active. */
+export const GoalDay = v.object({
+	date: IsoDate,
+	status: v.picklist(DAY_STATUSES),
+	k: v.nullable(Count),
+});
+export type GoalDay = v.InferOutput<typeof GoalDay>;
+
+/** What today asks of an activity: its floor, the debt it carries in, and the sum. */
+export const RequiredActivity = v.object({
+	activityId: Uuid,
+	floor: Count,
+	debtDue: v.number(),
+	total: v.number(),
+});
+export type RequiredActivity = v.InferOutput<typeof RequiredActivity>;
+
+/** A month's offline plus skipped days used against its cap. */
+export const MonthAllowance = v.object({ month: Month, used: Count, cap: Count });
+export type MonthAllowance = v.InferOutput<typeof MonthAllowance>;
+
 /** The fold's output and a snapshot's `state`; plain JSON (dates are ISO text). */
 export const GoalStateView = v.object({
 	phase: v.picklist(GOAL_PHASES),
@@ -96,23 +117,9 @@ export const GoalStateView = v.object({
 	endDate: IsoDate,
 	activeDaysUsed: Count,
 	activeDaysTotal: Count,
-	/** One entry per closed day; `k` is the active-day number, null for days that are not active. */
-	days: v.array(
-		v.object({
-			date: IsoDate,
-			status: v.picklist(DAY_STATUSES),
-			k: v.nullable(Count),
-		}),
-	),
-	/** What today asks of each activity: its floor, the debt it carries in, and the sum. */
-	required: v.array(
-		v.object({
-			activityId: Uuid,
-			floor: Count,
-			debtDue: v.number(),
-			total: v.number(),
-		}),
-	),
+	/** One entry per closed day. */
+	days: v.array(GoalDay),
+	required: v.array(RequiredActivity),
 	debt: v.array(
 		v.object({
 			...v.pick(DebtItem, ['activityId', 'amount']).entries,
@@ -120,7 +127,7 @@ export const GoalStateView = v.object({
 		}),
 	),
 	areas: v.array(v.pick(AreaCarry, ['areaId', 'multiplier', 'base', 'replanScale'])),
-	allowance: v.array(v.object({ month: Month, used: Count, cap: Count })),
+	allowance: v.array(MonthAllowance),
 	bankruptcies: v.array(v.object({ areaId: Uuid, date: IsoDate })),
 	// `lastSeq` and `activeDaysUsed` repeat the carry's: the fold sets both from the same value.
 	lastSeq: Seq,
