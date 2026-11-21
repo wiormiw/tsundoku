@@ -1,7 +1,8 @@
+import { sql } from 'drizzle-orm';
 import {
 	asUser,
 	lateFactExists,
-	latestSnapshotBefore,
+	latestReadableSnapshotBefore,
 	loadGoalFacts,
 	upsertSnapshots,
 	type GoalSnapshotRow,
@@ -9,7 +10,13 @@ import {
 import { foldGoal, rulesKey } from '@tsundoku/engines';
 import { GoalNotFound } from '@tsundoku/lib/errors';
 import { err, ok, type Result } from '@tsundoku/lib/result';
-import type { FoldRun, FoldTask, FoldTaskDeps } from '#src/infra/types.ts';
+import type { GoalStateView } from '@tsundoku/contracts';
+import type { FoldRun, FoldView, FoldTask, FoldTaskDeps } from '#src/infra/types.ts';
+
+function withoutCarry(view: GoalStateView): FoldView {
+	const { carry: _carry, ...rest } = view;
+	return rest;
+}
 
 /** The start of the local day after a snapshot's: where the facts it has not seen begin. */
 function resumeInstant(snapshot: GoalSnapshotRow): string {
@@ -40,19 +47,26 @@ export function foldForUser(
 			userId,
 			signal,
 			operation: 'fold',
-			// The staleness probe and the load must see one snapshot of the log: at read committed a
-			// late fact committing between them would reach foldGoal as a fact on a closed day.
-			isolation: 'repeatable read',
 			...(deps.onBackend && { onBackend: deps.onBackend }),
 		},
 		async (tx) => {
 			const began = performance.now();
+			// One fold of a goal at a time, taken before anything is read. Read committed, not
+			// repeatable read: that snapshot is taken at asUser's first statement, before this lock
+			// is won, so a waiting fold would not see the first one's snapshots and its upsert
+			// would fail with 40001. At read committed each statement sees what the holder committed.
+			// A fact landing between the probe and the load is harmless: the load starts at the
+			// resume instant, and a fact before it leaves the new snapshots' lastSeq below its seq,
+			// so the next fold finds them stale and steps back.
+			await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${goalId}::text))`);
 			// A snapshot computed under other rules would mix their state with this fold's days, so
 			// one is taken as absent (and the fold starts from scratch, as past the step limit).
 			const key = rulesKey(rules);
 			const underRules = (s: GoalSnapshotRow | undefined) =>
 				s?.state.carry.rulesKey === key ? s : undefined;
-			let snapshot = underRules(await latestSnapshotBefore(tx, goalId, today));
+			let snapshot = underRules(
+				await latestReadableSnapshotBefore(tx, goalId, today, deps.onUnreadableSnapshot),
+			);
 			for (let step = 1; snapshot !== undefined; step++) {
 				const stale = await lateFactExists(
 					tx,
@@ -65,7 +79,14 @@ export function foldForUser(
 				snapshot =
 					step >= snapshotSteps
 						? undefined
-						: underRules(await latestSnapshotBefore(tx, goalId, snapshot.date));
+						: underRules(
+								await latestReadableSnapshotBefore(
+									tx,
+									goalId,
+									snapshot.date,
+									deps.onUnreadableSnapshot,
+								),
+							);
 			}
 			await deps.afterStalenessProbe?.(tx);
 			const facts = await loadGoalFacts(
@@ -100,14 +121,9 @@ export function foldForUser(
 			const written = performance.now();
 
 			return ok({
-				summary: {
-					phase: state.phase,
-					endDate: state.endDate,
-					today: state.today,
-					required: state.required,
-					lastSeq: state.lastSeq,
-					closedDays: rows.length,
-				},
+				// The view without its carry: the days and totals ride along so state and Today need
+				// no second read, and the carry stays in the snapshots.
+				summary: { ...withoutCarry(state), closedDays: rows.length },
 				factCount: facts.length,
 				timings: {
 					loadMs: loaded - began,

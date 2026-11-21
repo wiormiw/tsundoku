@@ -96,6 +96,12 @@ export interface AppendResult {
 	duplicates: string[];
 }
 
+/** A stored snapshot whose state did not parse: only where it is, never its body. */
+export interface UnreadableSnapshot {
+	goalId: string;
+	date: string;
+}
+
 export interface GoalSnapshotRow {
 	goalId: string;
 	userId: string;

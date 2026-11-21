@@ -1,5 +1,5 @@
 import type { GoalStateView } from '@tsundoku/contracts';
-import type { Db, DatabaseOptions, SqlTarget, Tx } from '@tsundoku/db';
+import type { Db, DatabaseOptions, SqlTarget, Tx, UnreadableSnapshot } from '@tsundoku/db';
 import type { Rules } from '@tsundoku/engines/rules';
 import type { AppError, ErrorKind } from '@tsundoku/lib/errors';
 import type { Result } from '@tsundoku/lib/result';
@@ -70,11 +70,11 @@ export interface FoldTask {
 	today: string;
 }
 
-/** What a fold answers: small on purpose; the days and the carry stay in the snapshots. */
-export interface FoldSummary extends Pick<
-	GoalStateView,
-	'phase' | 'endDate' | 'today' | 'required' | 'lastSeq'
-> {
+/** The state view as a worker answers it: everything but the carry, which stays in the snapshots. */
+export type FoldView = Omit<GoalStateView, 'carry'>;
+
+/** What a fold answers: the view (about 10 KB for 90 days) and how much work it did. */
+export interface FoldSummary extends FoldView {
 	/** How many days this fold closed and wrote a snapshot for. */
 	closedDays: number;
 }
@@ -114,6 +114,8 @@ export interface FoldTaskDeps {
 	snapshotSteps: number;
 	/** Reports the backend's pid once the transaction has one. */
 	onBackend?: (pid: number) => void;
+	/** Told of each snapshot passed over because its state did not parse (once per fold). */
+	onUnreadableSnapshot?: (found: UnreadableSnapshot) => void;
 	/** A test seam: runs in the fold's transaction between the staleness probe and the fact load. */
 	afterStalenessProbe?: (tx: Tx) => Promise<void>;
 }
@@ -189,6 +191,11 @@ export interface StartedMessage {
 	pid: number;
 }
 
+export interface UnreadableMessage extends UnreadableSnapshot {
+	type: Kind<'unreadable', typeof OUTBOUND>;
+	taskId: number;
+}
+
 export interface DoneMessage extends FoldRun {
 	type: Kind<'done', typeof OUTBOUND>;
 	taskId: number;
@@ -208,6 +215,7 @@ export type OutboundMessage =
 	| ReadyMessage
 	| FailedMessage
 	| StartedMessage
+	| UnreadableMessage
 	| DoneMessage
 	| ErrorMessage;
 

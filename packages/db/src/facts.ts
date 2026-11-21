@@ -5,7 +5,7 @@ import { err, ok, type Result } from '@tsundoku/lib/result';
 import { Fact, GoalStateView } from '@tsundoku/contracts';
 import { fact, goalSnapshot, userSeq } from './schema/facts.ts';
 import { first, one, pgArray } from './sql.ts';
-import type { AppendResult, GoalSnapshotRow, NewFact, Tx } from './types.ts';
+import type { AppendResult, GoalSnapshotRow, NewFact, Tx, UnreadableSnapshot } from './types.ts';
 
 /**
  * Appends facts for one user, giving each the next `seq` in input order. Idempotent by id: a known
@@ -132,13 +132,14 @@ export async function lateFactExists(
 	return rows.length > 0;
 }
 
-/** The latest snapshot of a goal for a day before `date`, or undefined. */
-export async function latestSnapshotBefore(
+type SnapshotRow = typeof goalSnapshot.$inferSelect;
+
+async function snapshotRowBefore(
 	tx: Tx,
 	goalId: string,
 	date: string,
-): Promise<GoalSnapshotRow | undefined> {
-	const row = first(
+): Promise<SnapshotRow | undefined> {
+	return first(
 		await tx
 			.select()
 			.from(goalSnapshot)
@@ -146,14 +147,45 @@ export async function latestSnapshotBefore(
 			.orderBy(desc(goalSnapshot.date))
 			.limit(1),
 	);
-	if (row === undefined) return undefined;
-	return {
-		goalId: row.goalId,
-		userId: row.userId,
-		date: row.date,
-		lastSeq: String(row.lastSeq),
-		state: v.parse(GoalStateView, row.state),
-	};
+}
+
+const withState = (row: SnapshotRow, state: GoalStateView): GoalSnapshotRow => ({
+	goalId: row.goalId,
+	userId: row.userId,
+	date: row.date,
+	lastSeq: String(row.lastSeq),
+	state,
+});
+
+/** The latest snapshot of a goal for a day before `date`, or undefined; one that does not parse throws. */
+export async function latestSnapshotBefore(
+	tx: Tx,
+	goalId: string,
+	date: string,
+): Promise<GoalSnapshotRow | undefined> {
+	const row = await snapshotRowBefore(tx, goalId, date);
+	return row && withState(row, v.parse(GoalStateView, row.state));
+}
+
+/**
+ * Like `latestSnapshotBefore`, but a snapshot whose state no longer parses (written by older code)
+ * is reported to `onUnreadable` and passed over for the one before it: it is a cache, so an
+ * unreadable one is as good as stale. Never throws for a bad snapshot.
+ */
+export async function latestReadableSnapshotBefore(
+	tx: Tx,
+	goalId: string,
+	date: string,
+	onUnreadable?: (found: UnreadableSnapshot) => void,
+): Promise<GoalSnapshotRow | undefined> {
+	for (let before = date; ;) {
+		const row = await snapshotRowBefore(tx, goalId, before);
+		if (row === undefined) return undefined;
+		const parsed = v.safeParse(GoalStateView, row.state);
+		if (parsed.success) return withState(row, parsed.output);
+		onUnreadable?.({ goalId, date: row.date });
+		before = row.date;
+	}
 }
 
 /** Writes snapshots, replacing the one already stored for the same goal and day. */

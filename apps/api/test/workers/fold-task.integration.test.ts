@@ -18,6 +18,7 @@ import { foldForUser } from '#src/workers/fold-task.ts';
 import { scenarioFacts, seedGoals, type SeededGoal } from '../support/fold-world.ts';
 import {
 	isMigrated,
+	appDatabaseUrl,
 	isPostgresReachable,
 	openDatabase,
 	ownerDatabaseUrl,
@@ -38,6 +39,7 @@ async function inWorld(
 		snapshotDates: () => Promise<string[]>;
 		inline: (today: string) => Promise<ReturnType<typeof foldGoal>>;
 		append: (facts: NewFact[]) => Promise<void>;
+		corrupt: (date: string) => Promise<void>;
 	}) => Promise<void>,
 ) {
 	await withRollback(app.db, async (tx) => {
@@ -84,6 +86,13 @@ async function inWorld(
 					rules: DEFAULT_RULES,
 				}),
 			append,
+			// A snapshot whose carry lost its rulesKey: valid JSON, no longer a GoalStateView.
+			corrupt: (date) =>
+				as(async (t) => {
+					await t.execute(
+						sql`update goal_snapshot set state = state #- '{carry,rulesKey}' where goal_id = ${goalId} and date = ${date}`,
+					);
+				}),
 		});
 	});
 }
@@ -184,6 +193,64 @@ describe.skipIf(!live)('foldForUser', () => {
 		});
 	});
 
+	test('a snapshot that does not parse is skipped as stale, logged once, and the fold succeeds', async () => {
+		await inWorld(async (w) => {
+			await mustFold(w.fold('2026-03-04'));
+			await w.corrupt('2026-03-03');
+			const unreadable: Array<{ goalId: string; date: string }> = [];
+			const run = await mustFold(
+				foldForUser(
+					{
+						target: w.target,
+						rules: DEFAULT_RULES,
+						snapshotSteps: 8,
+						onUnreadableSnapshot: (found) => unreadable.push(found),
+					},
+					{ userId: w.userId, goalId: w.goalId, today: '2026-03-06' },
+					never,
+				),
+			);
+			expect(unreadable).toEqual([{ goalId: w.goalId, date: '2026-03-03' }]);
+			// Resumed from 2026-03-02's snapshot: 03-03 to 03-05 folded again, and written whole.
+			expect(run.summary.closedDays).toBe(3);
+			expect(run.summary.required).toEqual((await w.inline('2026-03-06')).required);
+			expect(await w.snapshotDates()).toEqual([
+				'2026-03-02',
+				'2026-03-03',
+				'2026-03-04',
+				'2026-03-05',
+			]);
+		});
+	});
+
+	test('with every snapshot unreadable the fold starts from scratch', async () => {
+		await inWorld(async (w) => {
+			await mustFold(w.fold('2026-03-04'));
+			await w.corrupt('2026-03-02');
+			await w.corrupt('2026-03-03');
+			const run = await mustFold(w.fold('2026-03-06'));
+			expect(run.factCount).toBe(4);
+			expect(run.summary.closedDays).toBe(4);
+		});
+	});
+
+	test('the summary is the state view without its carry', async () => {
+		await inWorld(async (w) => {
+			const run = await mustFold(w.fold('2026-03-06'));
+			const expected = await w.inline('2026-03-06');
+			expect(run.summary).not.toHaveProperty('carry');
+			expect(run.summary).toMatchObject({
+				days: expected.days,
+				debt: expected.debt,
+				allowance: expected.allowance,
+				areas: expected.areas,
+				bankruptcies: expected.bankruptcies,
+				activeDaysUsed: expected.activeDaysUsed,
+				activeDaysTotal: expected.activeDaysTotal,
+			});
+		});
+	});
+
 	test('a goal the user does not have is not found, and nothing is written', async () => {
 		await inWorld(async (w) => {
 			const result = await foldForUser(
@@ -217,7 +284,7 @@ describe.skipIf(!live)('foldForUser against a fact that commits mid-fold', () =>
 	const owner = openDatabase(ownerDatabaseUrl, 2);
 	afterAll(() => owner[Symbol.asyncDispose]());
 
-	test('the fold reads one snapshot of the log, and a fact committing mid-fold does not break it', async () => {
+	test('a fact committing mid-fold does not break the fold or the next one', async () => {
 		const seeded = await seedGoals(owner, app, 1);
 		const [{ userId, goalId }] = seeded.goals as [SeededGoal];
 		try {
@@ -249,9 +316,10 @@ describe.skipIf(!live)('foldForUser against a fact that commits mid-fold', () =>
 				landed = true;
 			});
 			expect(landed).toBe(true);
-			// Probe and load read one snapshot of the log, so a fact committing between them cannot
-			// be half-seen (the load would otherwise run on a newer log than the probe judged).
-			expect(isolation).toBe('repeatable read');
+			// Read committed under the goal's advisory lock (repeatable read would take its snapshot
+			// before the lock is won). The fact landed before the resume instant, so the load skips
+			// it and the next fold, below, finds the new snapshots stale.
+			expect(isolation).toBe('read committed');
 			expect(result.ok).toBe(true);
 			// The next fold sees the fact, finds the snapshots stale and agrees with a full fold.
 			const next = await mustFold(fold('2026-03-08'));
@@ -262,6 +330,48 @@ describe.skipIf(!live)('foldForUser against a fact that commits mid-fold', () =>
 			const expected = foldGoal({ facts: facts.value, today: '2026-03-08', rules: DEFAULT_RULES });
 			expect(next.summary.required).toEqual(expected.required);
 			expect(next.summary.lastSeq).toBe(expected.lastSeq);
+		} finally {
+			await seeded.cleanup();
+		}
+	});
+});
+
+describe.skipIf(!live)('foldForUser run twice at once on one goal', () => {
+	const owner = openDatabase(ownerDatabaseUrl, 2);
+	const pool = openDatabase(appDatabaseUrl, 6);
+	afterAll(async () => {
+		await owner[Symbol.asyncDispose]();
+		await pool[Symbol.asyncDispose]();
+	});
+
+	test('both cold folds succeed (no 40001) and agree with a full fold', async () => {
+		const seeded = await seedGoals(owner, app, 1);
+		const [{ userId, goalId }] = seeded.goals as [SeededGoal];
+		try {
+			const target: SqlTarget = { db: pool.db, control: pool.control };
+			const today = '2026-05-31'; // 90 days after the goal's start
+			const runs = await Promise.all(
+				[0, 1, 2, 3].map(() =>
+					foldForUser(
+						{ target, rules: DEFAULT_RULES, snapshotSteps: 8 },
+						{ userId, goalId, today },
+						never,
+					),
+				),
+			);
+			for (const run of runs) expect(run.ok).toBe(true);
+			const facts = await asUser(app, { userId, signal: never, operation: 'test' }, async (t) =>
+				ok(await loadGoalFacts(t, userId, goalId)),
+			);
+			if (!facts.ok) throw new Error('unreachable');
+			const expected = foldGoal({ facts: facts.value, today, rules: DEFAULT_RULES });
+			expect(expected.days.length).toBeGreaterThan(60);
+			for (const run of runs) {
+				if (!run.ok) continue;
+				const { closedDays: _closed, ...view } = run.value.summary;
+				const { carry: _carry, ...want } = expected;
+				expect(view).toEqual(want);
+			}
 		} finally {
 			await seeded.cleanup();
 		}
