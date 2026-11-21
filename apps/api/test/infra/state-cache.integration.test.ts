@@ -2,7 +2,8 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import * as v from 'valibot';
 import { StateView } from '@tsundoku/contracts';
 import { captureLogger } from '@tsundoku/lib/testing';
-import { createStateCache } from '#src/infra/state-cache.ts';
+import { DEFAULT_RULES } from '@tsundoku/engines/rules';
+import { createStateCache, stateCachePrefix } from '#src/infra/state-cache.ts';
 import { isValkeyReachable, openValkey } from '../support/infra.ts';
 import { stateCacheContract } from './state-cache.contract.ts';
 
@@ -41,6 +42,25 @@ describe.skipIf(!live)('valkey state cache', () => {
 		const ms = Number(await valkey.command.send('PTTL', [`${prefix}${key}`]));
 		expect(ms).toBeGreaterThan(84_000);
 		expect(ms).toBeLessThanOrEqual(115_000);
+	});
+
+	test("caches built under different rules do not see each other's entries", async () => {
+		const build = (rules: typeof DEFAULT_RULES) =>
+			createStateCache(valkey, {
+				prefix: `${prefix}${stateCachePrefix(rules)}`,
+				ttlS: 60,
+				jitterRatio: 0.15,
+				timeoutMs: 1000,
+				logger: captureLogger().logger,
+			});
+		const before = build(DEFAULT_RULES);
+		const after = build({ ...DEFAULT_RULES, baseMultiplier: DEFAULT_RULES.baseMultiplier + 0.5 });
+		const key = Bun.randomUUIDv7();
+		const signal = AbortSignal.timeout(1000);
+		await before.set(key, await view(), signal);
+		expect(await before.get(key, signal)).toBeDefined();
+		expect(await after.get(key, signal)).toBeUndefined();
+		expect(await build(DEFAULT_RULES).get(key, signal)).toBeDefined();
 	});
 
 	test('an entry that is not a state view reads as a miss', async () => {

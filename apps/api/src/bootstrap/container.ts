@@ -10,7 +10,7 @@ import { createAuth } from '#src/infra/auth.ts';
 import { createAuthCodeStore } from '#src/infra/auth-codes.ts';
 import { createLogMailer } from '#src/infra/mailer.ts';
 import { AUTH_RATE_LIMIT_PREFIX, createRateLimitStore } from '#src/infra/rate-limit.ts';
-import { createStateCache, STATE_CACHE_PREFIX } from '#src/infra/state-cache.ts';
+import { createStateCache, stateCachePrefix } from '#src/infra/state-cache.ts';
 import { RuntimeMetrics } from '#src/infra/runtime-metrics.ts';
 import { Valkey } from '#src/infra/valkey.ts';
 import { WorkerPool } from '#src/infra/worker-pool.ts';
@@ -21,6 +21,8 @@ import { WorkerPool } from '#src/infra/worker-pool.ts';
  * each resource, and disposal releases in reverse.
  */
 export function buildContainer(env: Env, clock: Clock = systemClock) {
+	// Once: the workers fold under these rules and the state cache is namespaced by them.
+	const rules = rulesFromEnv(env);
 	return (
 		new Container()
 			.registerValue('env', env)
@@ -91,7 +93,7 @@ export function buildContainer(env: Env, clock: Clock = systemClock) {
 			// Not a Resource: it borrows Valkey's command connection, and fails open.
 			.registerFactory('stateCache', (c) =>
 				createStateCache(c.get('valkey'), {
-					prefix: STATE_CACHE_PREFIX,
+					prefix: stateCachePrefix(rules),
 					ttlS: env.STATE_CACHE_TTL_S,
 					jitterRatio: env.CACHE_TTL_JITTER_RATIO,
 					timeoutMs: env.STATE_CACHE_TIMEOUT_MS,
@@ -137,7 +139,7 @@ export function buildContainer(env: Env, clock: Clock = systemClock) {
 								idleInTransactionTimeoutMs: env.DB_IDLE_IN_TRANSACTION_TIMEOUT_MS,
 							},
 						},
-						rules: rulesFromEnv(env),
+						rules,
 						control: c.get('database').control,
 						logger: c.get('logger'),
 					}),
