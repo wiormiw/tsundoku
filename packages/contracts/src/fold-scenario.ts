@@ -55,6 +55,8 @@ const Expectation = v.strictObject({
 	/** How many closed days `days` holds. */
 	daysCount: v.optional(Count),
 	allowance: v.optional(keyed(MonthAllowance, 'month')),
+	/** The dates, today or later, marked offline in the open-day view (`[]` asserts none). */
+	markedOffline: v.optional(v.array(IsoDate)),
 });
 export type Expectation = v.InferOutput<typeof Expectation>;
 

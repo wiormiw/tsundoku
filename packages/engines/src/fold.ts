@@ -90,7 +90,10 @@ export function foldGoal(input: FoldInput): GoalStateView {
 			// early here must not change how the days after this one close.
 			const ending = structuredClone(state);
 			applyRatings(ending);
-			input.onDayClosed(buildView(ending, day.add({ days: 1 }), start));
+			const opening = day.add({ days: 1 });
+			input.onDayClosed(
+				buildView(ending, opening, start, openDay(ending, entries.slice(next), opening)),
+			);
 		}
 	}
 
@@ -99,7 +102,25 @@ export function foldGoal(input: FoldInput): GoalStateView {
 	const seen = highestSeq(entries, last === null ? undefined : Temporal.PlainDate.from(last));
 	// A resume only holds the facts after S, so the older ones' highest seq comes from the snapshot.
 	state.carry.lastSeq = compareSeq(seen, state.carry.lastSeq) > 0 ? seen : state.carry.lastSeq;
-	return buildView(state, today, start);
+	return buildView(state, today, start, openDay(state, entries.slice(next), today));
+}
+
+/**
+ * The state the open day reports from: `state` plus the facts dated `today`, which are not
+ * classified yet and so not in `state` (a plan approved today, a mark made today for tomorrow).
+ * They go into a copy, so the carry (and every snapshot made from it) never holds a fact the
+ * next fold will take in again.
+ */
+function openDay(
+	state: FoldState,
+	rest: readonly DatedFact[],
+	today: Temporal.PlainDate,
+): FoldState {
+	const todays = rest.filter(({ date }) => Temporal.PlainDate.compare(date, today) <= 0);
+	if (todays.length === 0) return state;
+	const open = structuredClone(state);
+	for (const entry of todays) ingest(open, entry);
+	return open;
 }
 
 function newState(created: GoalCreated, rules: Rules): FoldState {
@@ -378,6 +399,7 @@ function buildView(
 	state: FoldState,
 	today: Temporal.PlainDate,
 	start: Temporal.PlainDate,
+	open: FoldState = state,
 ): GoalStateView {
 	const { carry } = state;
 	const total = carry.rangeActiveDays + carry.prolongedDays;
@@ -393,8 +415,12 @@ function buildView(
 	const started = Temporal.PlainDate.compare(today, start) >= 0;
 	const required =
 		state.phase === 'running' && started
-			? requiredToday(state, dueOn(state, today, carry.activeDaysUsed))
+			? requiredToday(open, dueOn(open, today, carry.activeDaysUsed))
 			: [];
+	const markedOffline = open.carry.pendingMarks
+		.filter((m) => m.marked && m.date >= today.toString())
+		.map((m) => m.date)
+		.sort();
 	return {
 		phase: state.phase,
 		today: today.toString(),
@@ -403,6 +429,7 @@ function buildView(
 		activeDaysTotal: total,
 		days: state.days,
 		required,
+		markedOffline,
 		debt: debtView(carry),
 		areas: carry.areas.map(({ areaId, multiplier, base, replanScale }) => ({
 			areaId,
