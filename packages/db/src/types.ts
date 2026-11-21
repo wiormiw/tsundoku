@@ -19,6 +19,8 @@ export interface DatabaseOptions extends ConnectionOptions {
 	 * Server-side limits, set on every connection. Postgres cancels the statement and frees the
 	 * connection. Omitted for scripts, which may legitimately run long.
 	 */
+	/** Shown in `pg_stat_activity`, so one process's backends can be found. */
+	applicationName?: string;
 	limits?: {
 		statementTimeoutMs: number;
 		lockTimeoutMs: number;
@@ -52,6 +54,8 @@ export interface AsUserOptions {
 	signal: AbortSignal;
 	/** Names the operation for spans and metrics. */
 	operation: string;
+	/** Told the backend's pid once the transaction has one, so a caller can cancel it from afar. */
+	onBackend?: (pid: number) => void;
 	/** Where a failed cancel request is logged, at debug. */
 	logger?: Logger;
 }
