@@ -144,6 +144,10 @@ export interface WorkerPoolOptions {
 	/** A worker silent this long after a cancel is killed (its backend cancelled first). */
 	killGraceMs: number;
 	startTimeoutMs: number;
+	/** A worker that cannot start is retried this often. */
+	respawnDelayMs: number;
+	/** Bounds the pid-cancel sent through `control` before a worker is killed or stopped. */
+	cancelTimeoutMs: number;
 	/** See `FOLD_SNAPSHOT_STEPS`. */
 	snapshotSteps: number;
 	database: WorkerDatabaseOptions;
@@ -185,7 +189,12 @@ export interface CancelMessage {
 	taskId: number;
 }
 
-export type InboundMessage = InitMessage | FoldMessage | CancelMessage;
+/** Close the worker's database, answer `closed`: the worker's part of a graceful stop. */
+export interface CloseMessage {
+	type: Kind<'close', typeof INBOUND>;
+}
+
+export type InboundMessage = InitMessage | FoldMessage | CancelMessage | CloseMessage;
 
 export interface OnlineMessage {
 	type: Kind<'online', typeof OUTBOUND>;
@@ -226,6 +235,10 @@ export interface ErrorMessage {
 	message: string;
 }
 
+export interface ClosedMessage {
+	type: Kind<'closed', typeof OUTBOUND>;
+}
+
 export type OutboundMessage =
 	| OnlineMessage
 	| ReadyMessage
@@ -233,7 +246,8 @@ export type OutboundMessage =
 	| StartedMessage
 	| UnreadableMessage
 	| DoneMessage
-	| ErrorMessage;
+	| ErrorMessage
+	| ClosedMessage;
 
 /** A fold's result with what the worker measured and the time it queued. */
 export interface FoldCompleted extends FoldRun {

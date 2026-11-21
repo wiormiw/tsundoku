@@ -1,5 +1,5 @@
 /** What the pool sends a worker. Both ends are ours, so messages are typed, not validated. */
-export const INBOUND = ['init', 'fold', 'cancel'] as const;
+export const INBOUND = ['init', 'fold', 'cancel', 'close'] as const;
 
 /** What a worker sends back. `online` means its handler is installed (a message sent before it is lost). */
 export const OUTBOUND = [
@@ -10,4 +10,5 @@ export const OUTBOUND = [
 	'unreadable',
 	'done',
 	'error',
+	'closed',
 ] as const;

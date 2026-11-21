@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { rm } from 'node:fs/promises';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { loadGoalFacts, asUser } from '@tsundoku/db';
 import { foldGoal, DEFAULT_RULES } from '@tsundoku/engines';
@@ -10,9 +11,11 @@ import {
 	WorkerFailed,
 } from '@tsundoku/lib/errors';
 import { httpStatusByKind } from '@tsundoku/lib/problem';
-import { recordSpans } from '@tsundoku/lib/testing';
+import { captureLogger, recordSpans } from '@tsundoku/lib/testing';
+import { WorkerHandle } from '#src/infra/worker-handle.ts';
 import { WorkerPool } from '#src/infra/worker-pool.ts';
 import type { FoldTask } from '#src/infra/types.ts';
+import { hangFlag } from '../support/workers/flaky-flag.ts';
 import { poolOptions, seedGoals, type SeededGoal } from '../support/fold-world.ts';
 import {
 	isMigrated,
@@ -387,5 +390,98 @@ describe.skipIf(!live)('WorkerPool', () => {
 		console.log('crash in query: backend not active after (ms)', freed);
 		expect(freed).toBeDefined();
 		await owner.sql`select pg_terminate_backend(pid) from pg_stat_activity where application_name = 'tsundoku-crash-query'`;
+	}, 20_000);
+
+	test('dispose closes every worker gracefully: no worker backend is left', async () => {
+		const pool = await startPool({ size: 2 });
+		await Promise.all([pool.run(taskFor(goals[14]!), never), pool.run(taskFor(goals[15]!), never)]);
+		const t0 = performance.now();
+		await pool[Symbol.asyncDispose]();
+		const disposeMs = performance.now() - t0;
+		const left = async () =>
+			(
+				await owner.sql`select pid from pg_stat_activity where application_name like 'tsundoku-worker-%'`
+			).length;
+		const gone = await until(async () => (await left()) === 0, 1000);
+		console.log('graceful dispose', { disposeMs, backendsGoneAfterMs: gone });
+		expect(gone).toBeDefined();
+		// Answered by the workers, not waited out to the close bound.
+		expect(disposeMs).toBeLessThan(poolOptions(app.control).database.closeTimeoutS * 1000);
+	}, 20_000);
+
+	test('a worker that never answers close is terminated at the bound', async () => {
+		const options = poolOptions(app.control);
+		const handle = new WorkerHandle({
+			url: new URL('../support/workers/deaf-close.ts', import.meta.url),
+			init: {
+				type: 'init',
+				database: { ...options.database, applicationName: 'tsundoku-worker-deaf-close' },
+				rules: options.rules,
+				snapshotSteps: options.snapshotSteps,
+			},
+			startTimeoutMs: 5000,
+			onMessage: () => {},
+			onCrash: () => {},
+		});
+		await handle.start(AbortSignal.timeout(5000));
+		expect((await backends('tsundoku-worker-deaf-close')).length).toBeGreaterThan(0);
+		const t0 = performance.now();
+		await handle.close(300);
+		const closeMs = performance.now() - t0;
+		expect(closeMs).toBeGreaterThanOrEqual(290);
+		expect(closeMs).toBeLessThan(1000);
+		// Terminated: its connections go with the thread.
+		const gone = await until(
+			async () => (await backends('tsundoku-worker-deaf-close')).length === 0,
+			2000,
+		);
+		expect(gone).toBeDefined();
+	}, 20_000);
+
+	test('a worker that answers close does it well inside the bound', async () => {
+		const options = poolOptions(app.control);
+		const handle = new WorkerHandle({
+			url: new URL('../../src/workers/fold.worker.ts', import.meta.url),
+			init: {
+				type: 'init',
+				database: { ...options.database, applicationName: 'tsundoku-worker-close-ok' },
+				rules: options.rules,
+				snapshotSteps: options.snapshotSteps,
+			},
+			startTimeoutMs: 5000,
+			onMessage: () => {},
+			onCrash: () => {},
+		});
+		await handle.start(AbortSignal.timeout(5000));
+		const t0 = performance.now();
+		await handle.close(3000);
+		expect(performance.now() - t0).toBeLessThan(1000);
+	}, 20_000);
+
+	test('dispose while a slot is respawning logs no failure and returns at once', async () => {
+		const { logger, lines } = captureLogger();
+		await rm(hangFlag, { force: true });
+		const pool = await startPool({
+			size: 1,
+			logger,
+			startTimeoutMs: 3000,
+			respawnDelayMs: 5000,
+			workerUrl: new URL('../support/workers/flaky-start.ts', import.meta.url),
+		});
+		try {
+			await Bun.write(hangFlag, 'hang');
+			const doomed = Bun.randomUUIDv7();
+			const crashed = await pool.run({ userId: doomed, goalId: doomed, today: TODAY }, never);
+			expect(!crashed.ok && crashed.error).toBeInstanceOf(WorkerFailed);
+			// The replacement is starting and will not come online.
+			await Bun.sleep(300);
+			const t0 = performance.now();
+			await pool[Symbol.asyncDispose]();
+			expect(performance.now() - t0).toBeLessThan(1000);
+			await Bun.sleep(300);
+			expect(lines.filter((l) => String(l['msg']).includes('did not start'))).toEqual([]);
+		} finally {
+			await rm(hangFlag, { force: true });
+		}
 	}, 20_000);
 });

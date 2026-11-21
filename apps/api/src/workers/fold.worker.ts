@@ -80,6 +80,17 @@ async function fold(message: FoldMessage): Promise<void> {
 	}
 }
 
+/** Cancels what runs and gives the database's connections back before the thread is ended. */
+async function close(): Promise<void> {
+	for (const controller of running.values()) controller.abort(new Error('closing'));
+	try {
+		await database?.[Symbol.asyncDispose]();
+	} catch {
+		// The parent terminates the thread at its bound either way.
+	}
+	post({ type: 'closed' });
+}
+
 self.onmessage = (event: MessageEvent<InboundMessage>) => {
 	const message = event.data;
 	switch (message.type) {
@@ -91,6 +102,9 @@ self.onmessage = (event: MessageEvent<InboundMessage>) => {
 			break;
 		case 'cancel':
 			running.get(message.taskId)?.abort(new Error('cancelled'));
+			break;
+		case 'close':
+			void close();
 			break;
 	}
 };
