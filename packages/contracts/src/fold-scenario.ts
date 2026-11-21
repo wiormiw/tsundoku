@@ -26,7 +26,7 @@ const keyed = <K extends string>(view: v.ObjectSchema<v.ObjectEntries, undefined
 /**
  * What a check asserts: a subset of `GoalStateView`. Fields left out are not checked; `days`,
  * `required` and `allowance` list the entries of interest, found by `date`, `activityId` and
- * `month`; `absentDays` lists dates that must have no entry in `days`.
+ * `month`; `requiredExactly` and `daysCount` are exact; `absentDays` lists dates that must have no entry in `days`.
  */
 const Expectation = v.strictObject({
 	phase: v.optional(v.picklist(GOAL_PHASES)),
@@ -36,6 +36,10 @@ const Expectation = v.strictObject({
 	days: v.optional(keyed(GoalDay, 'date')),
 	absentDays: v.optional(v.array(IsoDate)),
 	required: v.optional(keyed(RequiredActivity, 'activityId')),
+	/** `required` as the whole list (order aside): `[]` asserts nothing is required. */
+	requiredExactly: v.optional(keyed(RequiredActivity, 'activityId')),
+	/** How many closed days `days` holds. */
+	daysCount: v.optional(Count),
 	allowance: v.optional(keyed(MonthAllowance, 'month')),
 });
 export type Expectation = v.InferOutput<typeof Expectation>;

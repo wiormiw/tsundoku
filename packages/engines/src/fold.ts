@@ -162,6 +162,9 @@ function ingest(state: FoldState, { fact, date }: DatedFact): void {
 			carry.pendingRatings.push(fact.data);
 			break;
 		case 'retro.prolonged':
+			// Ruling E: only meaningful once the retrospective has begun; while running it is ignored
+			// (ingest runs before the fact's day is closed, so the phase is the one in force that day).
+			if (state.phase !== 'retrospective') break;
 			state.controls.push({
 				date: date.toString(),
 				kind: 'prolonged',
@@ -169,6 +172,7 @@ function ingest(state: FoldState, { fact, date }: DatedFact): void {
 			});
 			break;
 		case 'retro.ended':
+			if (state.phase !== 'retrospective') break;
 			state.controls.push({ date: date.toString(), kind: 'ended', extraActiveDays: 0 });
 			break;
 		default:
