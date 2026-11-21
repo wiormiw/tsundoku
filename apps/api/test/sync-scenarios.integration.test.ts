@@ -123,12 +123,38 @@ type Local = SyncScenario['given']['local'];
 /**
  * What the server disagrees with in a client's `local` rows: each row is matched, by the same
  * rules as a response, with the server's row of the same seq (facts), id (goals) or goal (plans,
- * states). A client holds a subset of what the server has, so a row the server lacks is the error.
+ * states). A row the server lacks is always an error. With `exact`, the keys must also be the
+ * same set (a client's end state must hold every row the server does), so a missing row fails;
+ * without it (a starting state, which may be behind) the client may hold fewer.
  */
-function localMismatches(local: Local, pulled: SyncPullView): string[] {
+function localMismatches(local: Local, pulled: SyncPullView, exact = false): string[] {
 	const goals = pulled.goals ?? [];
 	const missing = (what: string) => [`server has no ${what}`];
+	const absent = (what: string, server: readonly string[], client: readonly string[]) =>
+		exact
+			? server.filter((key) => !client.includes(key)).map((key) => `local has no ${what} ${key}`)
+			: [];
 	return [
+		...absent(
+			'fact',
+			pulled.facts.map((f) => f.seq),
+			local.facts.map((f) => f.seq),
+		),
+		...absent(
+			'goal',
+			goals.map((g) => g.id),
+			local.goals.map((g) => g.id),
+		),
+		...absent(
+			'plan of',
+			goals.filter((g) => g.plan !== null && g.plan !== undefined).map((g) => g.id),
+			local.plans.map((p) => p.goalId),
+		),
+		...absent(
+			'state of',
+			(pulled.states ?? []).map((st) => st.goalId),
+			local.states.map((st) => st.goalId),
+		),
 		...local.facts.flatMap((f) => {
 			const server = pulled.facts.find((s) => s.seq === f.seq);
 			return server === undefined
@@ -171,6 +197,36 @@ describe('the fixture files', () => {
 	});
 });
 
+describe('the drift check on local rows', () => {
+	const pulled = {
+		facts: [
+			{ seq: '1', id: 'a', type: 'settings.changed', data: { timezone: 'Asia/Jakarta' } },
+			{ seq: '2', id: 'b', type: 'settings.changed', data: {} },
+		],
+		goals: [],
+		states: [],
+	} as unknown as SyncPullView;
+	const local = (facts: unknown[]) =>
+		({ facts, goals: [], plans: [], states: [] }) as unknown as Local;
+
+	test('reports a mismatched row, and with exact a row the client lacks', () => {
+		const doctored = local([
+			{ seq: '1', id: 'a', type: 'settings.changed', data: { timezone: 'Europe/Paris' } },
+		]);
+		const found = localMismatches(doctored, pulled, true);
+		expect(found.some((m) => m.includes('fact 1'))).toBe(true);
+		expect(found).toContain('local has no fact 2');
+	});
+
+	test('without exact a client that is behind is fine, but a mismatch is not', () => {
+		const behind = local([
+			{ seq: '1', id: 'a', type: 'settings.changed', data: { timezone: 'Asia/Jakarta' } },
+		]);
+		expect(localMismatches(behind, pulled)).toEqual([]);
+		expect(localMismatches(behind, pulled, true)).toEqual(['local has no fact 2']);
+	});
+});
+
 maybe('replaying the server steps of each scenario', () => {
 	for (const file of files) {
 		test(file, async () => {
@@ -199,10 +255,18 @@ maybe('replaying the server steps of each scenario', () => {
 				expect(res.status, label).toBe(response.status);
 				expect(mismatches(response.body, body), label).toEqual([]);
 			}
-			// And the rows it ends with must be ones the server could have handed it.
-			expect(localMismatches(scenario.expect.local, await pullAll(app)), `${file} expect`).toEqual(
-				[],
-			);
+			// And the rows it ends with must be ones the server could have handed it. When the last
+			// server step is a pull the client has caught up, so it must hold every row the server does
+			// (a missing one fails); after a push alone it has not pulled yet and may hold fewer.
+			const lastServer = scenario.steps.findLast((step) => step.kind === 'server');
+			const caughtUp =
+				lastServer?.kind === 'server' &&
+				lastServer.request.method === 'GET' &&
+				lastServer.request.path.startsWith('/sync/pull');
+			expect(
+				localMismatches(scenario.expect.local, await pullAll(app), caughtUp),
+				`${file} expect`,
+			).toEqual([]);
 		});
 	}
 });

@@ -96,11 +96,14 @@ All routes take the bearer token of a signed-in user.
   the state of each running goal, so a client that has caught up needs no more requests.
 
 Nothing is stored for a state: it is folded when asked. Folds are protected against a herd. The
-state is cached in Valkey under a key made of the user, the goal, the goal's last `seq` and the
-date, so a new fact is a new key and an old answer is never served for new facts (entries expire
-after `STATE_CACHE_TTL_S`, with jitter). Requests that miss on the same key share one fold, and
+state is cached in Valkey under a key made of the rules, the user, the goal, the goal's last `seq`
+and the date, so a new fact is a new key, a restart with other `RULE_*` values reaches none of the
+old entries, and an old answer is never served for new facts (entries expire after
+`STATE_CACHE_TTL_S`, with jitter). Requests that miss on the same key share one fold, and
 one that arrives just after it looks in the cache again. In a test, 200 concurrent state requests
-over 10 goals cost at most 10 folds, and a second burst costs none. A cache that is down only
+over 10 goals cost at most 10 folds, and a second burst costs none; that test runs on the
+in-memory cache, so it proves the coalescing and the key, not Valkey itself (the Valkey cache has
+its own contract test). A cache that is down only
 costs the folds.
 
 ## Status

@@ -15,7 +15,8 @@ type Page = Omit<SyncPullView, 'states'>;
  * One keyset page of the user's facts after `since`. One row more than the page is read to know
  * whether another follows. The last page also carries the goals with their current plans and the
  * state of each running or retrospective goal (through the cache, as the state route does), so a
- * client that has caught up holds everything. The facts and goals are one transaction; the states
+ * client that has caught up holds everything. The facts and goals are read in one transaction, not one snapshot (read committed: a
+ * fact may land between the two reads); the states
  * come after and may already include facts past `nextSince`, which the next pull delivers.
  */
 export async function pullFacts(

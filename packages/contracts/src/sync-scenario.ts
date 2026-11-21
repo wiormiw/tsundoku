@@ -11,13 +11,16 @@ import { GoalState } from './sync.ts';
 // checked to survive its schema unchanged.
 //
 // Placeholders. A value the server decides (a `receivedAt`, a goal's `createdAt`, a device's
-// `lastSeenAt`) cannot be written down, so a fixture holds a placeholder string there, and it
-// means the same wherever it appears: in a `server` step's response body and in the `local` rows of
-// `given` and `expect`. `"<instant>"` stands for any ISO instant, `"<uuid>"` for any UUID. A
-// client compares a response body, and its local state against `expect`, with one rule: objects
-// have the same keys, arrays the same length, a literal must be equal, a placeholder accepts any
-// value of its kind. A client feeding a step's body to its sync engine therefore holds whatever
-// instant it was handed, and `expect` is satisfied by it.
+// `lastSeenAt`, an id it makes) cannot be written down, so a fixture holds a placeholder string
+// there. `"<instant>"` stands for any ISO instant, `"<uuid>"` for any UUID. Where they may appear:
+// a `server` step's response body takes both; a `local` row (in `given` and `expect`) takes
+// `"<instant>"` only, and only in `receivedAt` or `createdAt`, and `"<uuid>"` in no row. A client
+// compares a response body, and its local state against `expect`, with one rule: objects have the
+// same keys, arrays the same length, a literal must be equal, a placeholder accepts any value of
+// its kind. To load `given.local` a client replaces each `"<instant>"` with any concrete instant of
+// its choosing (the value is never compared with anything that was written down); a client feeding
+// a step's body to its sync engine holds whatever instant it was handed, and `expect` is satisfied
+// by it.
 
 /** Placeholders and the kind of value each accepts; clients implement the same set. */
 export const INSTANT_PLACEHOLDER = '<instant>';
@@ -88,9 +91,9 @@ const present = v.pipe(
 const integer = v.pipe(v.number(), v.integer());
 
 /**
- * One scenario. `now` fixes the server's clock for the run. A `server` step's response may hold
- * the placeholder strings `"<instant>"` (any ISO instant) and `"<uuid>"` (any UUID) where the
- * server decides the value; everything else must match exactly.
+ * One scenario. `now` fixes the server's clock for the run. Placeholders (see the header) stand
+ * for server-decided values: a `server` step's response takes `"<instant>"` and `"<uuid>"`, a
+ * `local` row only `"<instant>"` in `receivedAt` or `createdAt`; everything else must match exactly.
  */
 export const SyncScenario = v.strictObject({
 	name: v.string(),
