@@ -334,6 +334,73 @@ describe.skipIf(!live)('foldForUser against a fact that commits mid-fold', () =>
 			await seeded.cleanup();
 		}
 	});
+
+	test('a late fact and a newer fact committing after the probe do not leave snapshots wrong forever', async () => {
+		const seeded = await seedGoals(owner, app, 1);
+		const [{ userId, goalId }] = seeded.goals as [SeededGoal];
+		try {
+			const target: SqlTarget = { db: app.db, control: app.control };
+			const fold = (today: string, afterStalenessProbe?: (tx: Tx) => Promise<void>) =>
+				foldForUser(
+					{
+						target,
+						rules: DEFAULT_RULES,
+						snapshotSteps: 8,
+						...(afterStalenessProbe && { afterStalenessProbe }),
+					},
+					{ userId, goalId, today },
+					never,
+				);
+			const commit = async (f: NewFact) => {
+				const appended = await asUser(app, { userId, signal: never, operation: 'test' }, (t) =>
+					appendFacts(t, userId, [f]),
+				);
+				if (!appended.ok) throw appended.error;
+			};
+			await mustFold(fold('2026-03-06'));
+			// M is on a day after the newest snapshot's (2026-03-05); L, committed first, before it.
+			const newer: NewFact = {
+				...lateLog(goalId),
+				id: Bun.randomUUIDv7(),
+				occurredAt: '2026-03-06T05:00:00Z',
+			};
+			let calls = 0;
+			const raced = await mustFold(
+				fold('2026-03-07', async () => {
+					if (calls++ > 0) return;
+					await commit(lateLog(goalId));
+					await commit(newer);
+				}),
+			);
+			const facts = await asUser(app, { userId, signal: never, operation: 'test' }, async (t) =>
+				ok(await loadGoalFacts(t, userId, goalId)),
+			);
+			if (!facts.ok) throw new Error('unreachable');
+			const closed: Array<ReturnType<typeof foldGoal>> = [];
+			const expected = foldGoal({
+				facts: facts.value,
+				today: '2026-03-07',
+				rules: DEFAULT_RULES,
+				onDayClosed: (view) => closed.push(view),
+			});
+			const { closedDays: _closed, ...view } = raced.summary;
+			const { carry: _carry, ...want } = expected;
+			expect(view).toEqual(want);
+			// Every stored snapshot is what a full fold wrote for that day.
+			const stored = await asUser(app, { userId, signal: never, operation: 'test' }, async (t) =>
+				ok(await t.select().from(goalSnapshot).where(eq(goalSnapshot.goalId, goalId))),
+			);
+			if (!stored.ok) throw new Error('unreachable');
+			expect(stored.value.length).toBe(closed.length);
+			for (const row of stored.value) {
+				const full = closed.find((c) => c.carry.lastClosedDate === row.date);
+				expect(row.state).toEqual(JSON.parse(JSON.stringify(full)));
+				expect(String(row.lastSeq)).toBe(full!.carry.lastSeq);
+			}
+		} finally {
+			await seeded.cleanup();
+		}
+	});
 });
 
 describe.skipIf(!live)('foldForUser run twice at once on one goal', () => {
