@@ -13,6 +13,12 @@ export interface FoldInput {
 	/** The open day, ISO date: earlier days are closed and classified, this one only reports. */
 	today: string;
 	rules: Rules;
+	/**
+	 * Called after each day this fold closes with the state a fold ending the next day would give
+	 * (what a snapshot of that day stores). The view is a copy the caller may keep. A resume that
+	 * closes nothing never calls it.
+	 */
+	onDayClosed?: (view: GoalStateView) => void;
 }
 
 interface DatedFact {
@@ -53,9 +59,13 @@ export function foldGoal(input: FoldInput): GoalStateView {
 		resumedAfter === null ? start : Temporal.PlainDate.from(resumedAfter).add({ days: 1 });
 
 	let next = 0;
+	// The highest seq ingested so far: every fact ingested by the end of day D is on a day <= D.
+	let ingestedMax = 0n;
 	const ingestThrough = (limit: Temporal.PlainDate) => {
 		while (next < entries.length && Temporal.PlainDate.compare(entries[next]!.date, limit) <= 0) {
 			ingest(state, entries[next]!);
+			const seq = BigInt(entries[next]!.fact.seq);
+			if (seq > ingestedMax) ingestedMax = seq;
 			next++;
 		}
 	};
@@ -73,6 +83,15 @@ export function foldGoal(input: FoldInput): GoalStateView {
 		stepDebt(state, closed);
 		applyBankruptcies(state, closed);
 		applyControls(state, day);
+		if (input.onDayClosed !== undefined) {
+			const carried = BigInt(state.carry.lastSeq);
+			state.carry.lastSeq = (ingestedMax > carried ? ingestedMax : carried).toString();
+			// On a copy: the closing fold applies ratings once it has no more days, and applying them
+			// early here must not change how the days after this one close.
+			const ending = structuredClone(state);
+			applyRatings(ending);
+			input.onDayClosed(buildView(ending, day.add({ days: 1 }), start));
+		}
 	}
 
 	applyRatings(state);
