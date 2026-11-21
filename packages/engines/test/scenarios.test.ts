@@ -65,6 +65,7 @@ function mismatches(expectation: Expectation, view: GoalStateView): string[] {
 		['days', 'date', view.days],
 		['required', 'activityId', view.required],
 		['allowance', 'month', view.allowance],
+		['areas', 'areaId', view.areas],
 	] as const;
 	for (const [name, key, actual] of keyed) {
 		for (const want of expectation[name] ?? []) {
@@ -87,6 +88,16 @@ function mismatches(expectation: Expectation, view: GoalStateView): string[] {
 			if (got === undefined) diffs.push(`requiredExactly[${entry.activityId}]: missing`);
 			else diffs.push(...subsetDiff(`requiredExactly[${entry.activityId}]`, entry, got));
 		}
+	}
+	if (expectation.debtExactly !== undefined) {
+		const want = expectation.debtExactly;
+		if (want.length !== view.debt.length) {
+			diffs.push(`debtExactly: want ${want.length} items, got ${view.debt.length}`);
+		}
+		want.forEach((item, i) => {
+			const got = view.debt[i];
+			if (got !== undefined) diffs.push(...subsetDiff(`debtExactly[${i}]`, item, got));
+		});
 	}
 	for (const date of expectation.absentDays ?? []) {
 		if (view.days.some((d) => d.date === date)) diffs.push(`days[${date}]: should be absent`);

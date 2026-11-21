@@ -1,6 +1,13 @@
 import * as v from 'valibot';
 import { FACT_TYPES, Instant, IsoDate } from './facts.ts';
-import { MonthAllowance, GoalDay, GOAL_PHASES, RequiredActivity } from './goal-state.ts';
+import {
+	AreaSummary,
+	DebtSummary,
+	MonthAllowance,
+	GoalDay,
+	GOAL_PHASES,
+	RequiredActivity,
+} from './goal-state.ts';
 import { Count, Seq } from './primitives.ts';
 
 // A day-by-day fixture for the fold, read by the engines' tests and later by the Rust and Kotlin
@@ -26,7 +33,8 @@ const keyed = <K extends string>(view: v.ObjectSchema<v.ObjectEntries, undefined
 /**
  * What a check asserts: a subset of `GoalStateView`. Fields left out are not checked; `days`,
  * `required` and `allowance` list the entries of interest, found by `date`, `activityId` and
- * `month`; `requiredExactly` and `daysCount` are exact; `absentDays` lists dates that must have no
+ * `month`; `areas` are found by `areaId`; `requiredExactly`, `debtExactly` (in order) and `daysCount`
+ * are exact; `absentDays` lists dates that must have no
  * entry in `days`.
  */
 const Expectation = v.strictObject({
@@ -39,6 +47,9 @@ const Expectation = v.strictObject({
 	required: v.optional(keyed(RequiredActivity, 'activityId')),
 	/** `required` as the whole list (order aside): `[]` asserts nothing is required. */
 	requiredExactly: v.optional(keyed(RequiredActivity, 'activityId')),
+	areas: v.optional(keyed(AreaSummary, 'areaId')),
+	/** The whole outstanding debt list, oldest item first: `[]` asserts there is none. */
+	debtExactly: v.optional(v.array(v.partial(DebtSummary))),
 	/** How many closed days `days` holds. */
 	daysCount: v.optional(Count),
 	allowance: v.optional(keyed(MonthAllowance, 'month')),

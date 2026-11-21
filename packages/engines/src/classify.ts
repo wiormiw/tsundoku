@@ -2,6 +2,7 @@ import type { DayStatus } from '@tsundoku/contracts';
 
 /** A due activity's floor on a day, already scaled by its area's replan scale. */
 export interface DueFloor {
+	areaId: string;
 	activityId: string;
 	floor: number;
 }

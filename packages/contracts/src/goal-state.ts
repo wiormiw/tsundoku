@@ -110,6 +110,17 @@ export type RequiredActivity = v.InferOutput<typeof RequiredActivity>;
 export const MonthAllowance = v.object({ month: Month, used: Count, cap: Count });
 export type MonthAllowance = v.InferOutput<typeof MonthAllowance>;
 
+/** An outstanding debt item as the view lists it. */
+export const DebtSummary = v.object({
+	...v.pick(DebtItem, ['activityId', 'amount']).entries,
+	overdue: v.boolean(),
+});
+export type DebtSummary = v.InferOutput<typeof DebtSummary>;
+
+/** An area's multiplier, base and replan scale as the view reports them. */
+export const AreaSummary = v.pick(AreaCarry, ['areaId', 'multiplier', 'base', 'replanScale']);
+export type AreaSummary = v.InferOutput<typeof AreaSummary>;
+
 /** The fold's output and a snapshot's `state`; plain JSON (dates are ISO text). */
 export const GoalStateView = v.object({
 	phase: v.picklist(GOAL_PHASES),
@@ -120,13 +131,8 @@ export const GoalStateView = v.object({
 	/** One entry per closed day. */
 	days: v.array(GoalDay),
 	required: v.array(RequiredActivity),
-	debt: v.array(
-		v.object({
-			...v.pick(DebtItem, ['activityId', 'amount']).entries,
-			overdue: v.boolean(),
-		}),
-	),
-	areas: v.array(v.pick(AreaCarry, ['areaId', 'multiplier', 'base', 'replanScale'])),
+	debt: v.array(DebtSummary),
+	areas: v.array(AreaSummary),
 	allowance: v.array(MonthAllowance),
 	bankruptcies: v.array(v.object({ areaId: Uuid, date: IsoDate })),
 	// `lastSeq` and `activeDaysUsed` repeat the carry's: the fold sets both from the same value.
