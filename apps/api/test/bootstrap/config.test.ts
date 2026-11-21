@@ -39,7 +39,7 @@ describe('Env', () => {
 			REQUEST_TIMEOUT_MS: 10_000,
 			DRAIN_TIMEOUT_MS: 10_000,
 			PRE_STOP_DELAY_MS: 3000,
-			SHUTDOWN_TIMEOUT_MS: 20_000,
+			SHUTDOWN_TIMEOUT_MS: 30_000,
 			OTEL_SERVICE_NAME: 'tsundoku-api',
 			OTEL_EXPORTER_OTLP_ENDPOINT: 'http://localhost:4617',
 			OTEL_EXPORTER_OTLP_PROTOCOL: 'grpc',
@@ -81,13 +81,34 @@ describe('Env', () => {
 		);
 	});
 
-	test('the pool close time counts against the shutdown deadline too', () => {
+	test('the workers stop and both pool closes count against the shutdown deadline too', () => {
 		const env = loadEnv(Env, required);
-		// 3000 + 10000 fits in 17000; adding the 5 s close does not.
-		expect(() => assertEnvBudgets({ ...env, SHUTDOWN_TIMEOUT_MS: 17_000 })).toThrow(
-			'DB_CLOSE_TIMEOUT_S',
+		const used =
+			env.PRE_STOP_DELAY_MS +
+			env.DRAIN_TIMEOUT_MS +
+			env.WORKER_CANCEL_TIMEOUT_MS +
+			2 * env.DB_CLOSE_TIMEOUT_S * 1000;
+		// The first sum (pre-stop + drain) fits in 17000; adding the stop and the closes does not.
+		const tooShort = assertEnvBudgets.bind(null, { ...env, SHUTDOWN_TIMEOUT_MS: 17_000 });
+		expect(tooShort).toThrow('DB_CLOSE_TIMEOUT_S');
+		expect(tooShort).toThrow('WORKER_CANCEL_TIMEOUT_MS');
+		expect(() => assertEnvBudgets({ ...env, SHUTDOWN_TIMEOUT_MS: used })).toThrow();
+		expect(() => assertEnvBudgets({ ...env, SHUTDOWN_TIMEOUT_MS: used + 1 })).not.toThrow();
+		// A longer cancel bound alone can push the sum over.
+		expect(() =>
+			assertEnvBudgets({ ...env, WORKER_CANCEL_TIMEOUT_MS: env.WORKER_CANCEL_TIMEOUT_MS + 6000 }),
+		).toThrow('WORKER_CANCEL_TIMEOUT_MS');
+	});
+
+	test('the respawn delay and the cancel timeout are config with defaults', () => {
+		const env = loadEnv(Env, required);
+		expect(env).toMatchObject({ WORKER_RESPAWN_DELAY_MS: 1000, WORKER_CANCEL_TIMEOUT_MS: 1000 });
+		expect(() => loadEnv(Env, { ...required, WORKER_RESPAWN_DELAY_MS: '5' })).toThrow(
+			'WORKER_RESPAWN_DELAY_MS',
 		);
-		expect(() => assertEnvBudgets({ ...env, SHUTDOWN_TIMEOUT_MS: 18_001 })).not.toThrow();
+		expect(() => loadEnv(Env, { ...required, WORKER_CANCEL_TIMEOUT_MS: '0' })).toThrow(
+			'WORKER_CANCEL_TIMEOUT_MS',
+		);
 	});
 
 	test('CACHE_TTL_JITTER_RATIO defaults to 0.15 and must be in [0, 1)', () => {

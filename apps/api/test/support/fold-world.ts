@@ -77,6 +77,8 @@ export const poolOptions = (
 	foldTimeoutMs: 3000,
 	killGraceMs: 500,
 	startTimeoutMs: 5000,
+	respawnDelayMs: defaults.WORKER_RESPAWN_DELAY_MS,
+	cancelTimeoutMs: defaults.WORKER_CANCEL_TIMEOUT_MS,
 	snapshotSteps: defaults.FOLD_SNAPSHOT_STEPS,
 	database: {
 		url: appDatabaseUrl,

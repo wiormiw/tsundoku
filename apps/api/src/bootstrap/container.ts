@@ -124,6 +124,8 @@ export function buildContainer(env: Env, clock: Clock = systemClock) {
 						foldTimeoutMs: env.FOLD_TIMEOUT_MS,
 						killGraceMs: env.WORKER_KILL_GRACE_MS,
 						startTimeoutMs: env.WORKER_START_TIMEOUT_MS,
+						respawnDelayMs: env.WORKER_RESPAWN_DELAY_MS,
+						cancelTimeoutMs: env.WORKER_CANCEL_TIMEOUT_MS,
 						snapshotSteps: env.FOLD_SNAPSHOT_STEPS,
 						// A worker reads nothing from the parent's environment: everything is passed.
 						database: {

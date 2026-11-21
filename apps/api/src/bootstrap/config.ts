@@ -18,24 +18,14 @@ import {
 	OTLP_PROTOCOLS,
 } from '@tsundoku/lib/observability';
 
-// A share between 0 and 1, which `int` can't express.
-const ratio = (fallback: number) =>
+// A share between 0 and `max` (1 unless given), which `int` can't express.
+const ratio = (fallback: number, max = 1) =>
 	v.pipe(
 		v.optional(v.string(), String(fallback)),
 		v.transform(Number),
 		v.number('must be a number'),
 		v.minValue(0, 'must be at least 0'),
-		v.maxValue(1, 'must be at most 1'),
-	);
-
-// A share in [0, 1).
-const ratioBelowOne = (fallback: number) =>
-	v.pipe(
-		v.optional(v.string(), String(fallback)),
-		v.transform(Number),
-		v.number('must be a number'),
-		v.minValue(0, 'must be at least 0'),
-		v.maxValue(0.999999, 'must be below 1'),
+		v.maxValue(max, `must be at most ${max}`),
 	);
 
 // A non-negative decimal, for the engine's rule numbers (`int` can't express 1.25).
@@ -59,7 +49,7 @@ export const Env = v.object({
 	// grpc on 4617 by default; the HTTP flavours are on 4618 (the benchmark in B10 picks the default).
 	OTEL_EXPORTER_OTLP_PROTOCOL: oneOfEnv(OTLP_PROTOCOLS, 'grpc'),
 	OTEL_EXPORTER_OTLP_ENDPOINT: url('http://localhost:4617'),
-	SHUTDOWN_TIMEOUT_MS: int({ min: 0, default: 20_000 }),
+	SHUTDOWN_TIMEOUT_MS: int({ min: 0, default: 30_000 }),
 	// Retry-After on a request cut off by shutdown: by then another instance takes it.
 	SHUTDOWN_RETRY_AFTER_S: int({ min: 1, default: 5 }),
 	PRE_STOP_DELAY_MS: int({ min: 0, default: 3000 }),
@@ -104,6 +94,10 @@ export const Env = v.object({
 	FOLD_TIMEOUT_MS: int({ min: 100, default: 5000 }),
 	WORKER_KILL_GRACE_MS: int({ min: 10, default: 2000 }),
 	WORKER_START_TIMEOUT_MS: int({ min: 100, default: 5000 }),
+	// A worker that cannot start is retried this often, so a database outage does not spin.
+	WORKER_RESPAWN_DELAY_MS: int({ min: 10, default: 1000 }),
+	// Bounds the pid-cancel sent through the control pool before a worker is killed or stopped.
+	WORKER_CANCEL_TIMEOUT_MS: int({ min: 10, default: 1000 }),
 	// A late fact makes a snapshot stale; the fold steps back this many snapshots, then from scratch.
 	FOLD_SNAPSHOT_STEPS: int({ min: 1, default: 8 }),
 
@@ -148,8 +142,9 @@ export const Env = v.object({
 	RATE_LIMIT_TIMEOUT_MS: int({ min: 10, default: 500 }),
 	// A goal's computed state is cached under its last fact seq; the jitter keeps entries written
 	// together from expiring together. A cache call slower than the timeout is skipped (fails open).
-	// The spread of a cache entry's lifetime: 0.15 is +-15 %. Below 1, so a ttl never reaches 0.
-	CACHE_TTL_JITTER_RATIO: ratioBelowOne(0.15),
+	// How far a cache entry's lifetime may stray from the ttl, as a share either way. Under 1, so a
+	// ttl never reaches 0.
+	CACHE_TTL_JITTER_RATIO: ratio(0.15, 0.999999),
 	STATE_CACHE_TTL_S: int({ min: 1, default: 3600 }),
 	STATE_CACHE_TIMEOUT_MS: int({ min: 10, default: 500 }),
 	MAIL_TRANSPORT: oneOfEnv(MAIL_TRANSPORTS, 'log'),
@@ -173,8 +168,8 @@ export const Env = v.object({
 export type Env = v.InferOutput<typeof Env>;
 
 /**
- * Startup check: the pre-stop wait, the one drain window and the pool's close must all fit inside
- * the shutdown deadline, since `stop` runs them one after another; and a request's own waits (a
+ * Startup check: the pre-stop wait, the one drain window, the workers' stop and the pools' close
+ * must all fit inside the shutdown deadline, since `stop` runs them one after another; and a request's own waits (a
  * readiness probe, a rate-limit decision) must fit inside the request's deadline.
  */
 export function assertEnvBudgets(env: Env): void {
@@ -183,9 +178,14 @@ export function assertEnvBudgets(env: Env): void {
 		env.DRAIN_TIMEOUT_MS + env.PRE_STOP_DELAY_MS,
 		env.SHUTDOWN_TIMEOUT_MS,
 	);
+	// The workers close their pools before the API's own database closes, each bounded by
+	// DB_CLOSE_TIMEOUT_S, so it counts twice; their backends are cancelled first.
 	assertNestedBudget(
-		'PRE_STOP_DELAY_MS + DRAIN_TIMEOUT_MS + DB_CLOSE_TIMEOUT_S * 1000',
-		env.PRE_STOP_DELAY_MS + env.DRAIN_TIMEOUT_MS + env.DB_CLOSE_TIMEOUT_S * 1000,
+		'PRE_STOP_DELAY_MS + DRAIN_TIMEOUT_MS + WORKER_CANCEL_TIMEOUT_MS + 2 * DB_CLOSE_TIMEOUT_S * 1000',
+		env.PRE_STOP_DELAY_MS +
+			env.DRAIN_TIMEOUT_MS +
+			env.WORKER_CANCEL_TIMEOUT_MS +
+			2 * env.DB_CLOSE_TIMEOUT_S * 1000,
 		env.SHUTDOWN_TIMEOUT_MS,
 	);
 	assertNestedBudget(

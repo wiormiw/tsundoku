@@ -28,10 +28,6 @@ import type {
 } from '#src/infra/types.ts';
 
 const FOLD_WORKER = new URL('../workers/fold.worker.ts', import.meta.url);
-// A worker that cannot start is retried this often, so a database outage does not spin.
-const RESPAWN_DELAY_MS = 1000;
-// Bounds the pid-cancel sent through the control pool before a worker is killed.
-const CANCEL_BACKEND_TIMEOUT_MS = 1000;
 
 const toAppError = ({ kind, code, message }: ErrorMessage): AppError =>
 	code === GoalNotFound.code ? new GoalNotFound(message) : new AppError(kind, code, message);
@@ -42,7 +38,8 @@ const toAppError = ({ kind, code, message }: ErrorMessage): AppError =>
  * throughput with a 2 ms p99 loop delay). One task per worker at a time; others queue, up to
  * `queueMax`. Cancellation is a message the worker turns into a server-side query cancel, because
  * `terminate()` leaves a running query running (trap 38); only a worker that stays silent for
- * `killGraceMs` after a cancel is killed, its backend cancelled from here first.
+ * `killGraceMs` after a cancel is killed, its backend cancelled from here first. Disposing asks each
+ * worker to close its database before its thread is ended.
  */
 export class WorkerPool implements Resource {
 	readonly name = 'worker-pool';
@@ -52,6 +49,8 @@ export class WorkerPool implements Resource {
 	#queue: PoolEntry[] = [];
 	#accepting = true;
 	#disposed = false;
+	// Aborted first thing in dispose: ends a respawn's wait and a spawn in flight.
+	#stop = new AbortController();
 	#nextTask = 0;
 	#idleWaiters: Array<() => void> = [];
 	#detachGauge: (() => void) | undefined;
@@ -241,7 +240,7 @@ export class WorkerPool implements Resource {
 		try {
 			await untilAborted(
 				Promise.resolve(this.#options.control.execute(sql`select pg_cancel_backend(${pid})`)),
-				AbortSignal.timeout(CANCEL_BACKEND_TIMEOUT_MS),
+				AbortSignal.timeout(this.#options.cancelTimeoutMs),
 			);
 		} catch (error) {
 			// statement_timeout is the backstop.
@@ -262,6 +261,8 @@ export class WorkerPool implements Resource {
 		await this.#cancelBackend(running?.pid);
 		handle?.terminate();
 		this.#notifyIdle();
+		// Disposed while the cancel was out: nothing to replace.
+		if (this.#disposed) return;
 		countRestart();
 		void this.#respawn(slot);
 	}
@@ -269,11 +270,18 @@ export class WorkerPool implements Resource {
 	async #respawn(slot: PoolSlot): Promise<void> {
 		while (!this.#disposed) {
 			try {
-				await this.#spawn(slot, AbortSignal.timeout(this.#options.startTimeoutMs));
+				await this.#spawn(
+					slot,
+					AbortSignal.any([AbortSignal.timeout(this.#options.startTimeoutMs), this.#stop.signal]),
+				);
 				return;
 			} catch (error) {
+				// A spawn cut short by dispose is not a failure to report.
+				if (this.#disposed) return;
 				this.#log.error({ err: error, worker: slot.index }, 'worker did not start; retrying');
-				await Bun.sleep(RESPAWN_DELAY_MS);
+				await untilAborted(Bun.sleep(this.#options.respawnDelayMs), this.#stop.signal).catch(
+					() => undefined,
+				);
 			}
 		}
 	}
@@ -340,6 +348,7 @@ export class WorkerPool implements Resource {
 	async [Symbol.asyncDispose](): Promise<void> {
 		if (this.#disposed) return;
 		this.#disposed = true;
+		this.#stop.abort();
 		this.#accepting = false;
 		this.#detachGauge?.();
 		for (const entry of this.#queue.splice(0)) entry.resolve(err(new ServiceUnavailable()));
@@ -355,11 +364,16 @@ export class WorkerPool implements Resource {
 		}
 		// A query still running would outlive its worker: cancel the backends, then terminate.
 		await Promise.all(pids.map((pid) => this.#cancelBackend(pid)));
+		const handles = this.#slots.flatMap((slot) => (slot.handle ? [slot.handle] : []));
 		for (const slot of this.#slots) {
-			slot.handle?.terminate();
 			slot.handle = undefined;
 			slot.state = 'dead';
 		}
+		// Each worker closes its own pool (a terminated thread leaves connections to the server's
+		// timeouts); one that does not answer by the bound is terminated.
+		await Promise.all(
+			handles.map((handle) => handle.close(this.#options.database.closeTimeoutS * 1000)),
+		);
 		this.#notifyIdle();
 	}
 }

@@ -161,7 +161,8 @@ Valkey 4679, OTLP/gRPC 4617, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki
   unit conversions, key namespaces, regexes. Tests read defaults from `test/support/env.ts`
   (`defaults`), not by repeating the number.
 - **Timeouts are ordered.** Startup asserts `PRE_STOP_DELAY_MS + DRAIN_TIMEOUT_MS +
-  DB_CLOSE_TIMEOUT_S * 1000 < SHUTDOWN_TIMEOUT_MS`, and that a request's own waits
+  WORKER_CANCEL_TIMEOUT_MS + 2 * DB_CLOSE_TIMEOUT_S * 1000 < SHUTDOWN_TIMEOUT_MS` (the workers close their
+  pools before the API's database, so the close counts twice), and that a request's own waits
   (`HEALTH_CHECK_TIMEOUT_MS`, `RATE_LIMIT_TIMEOUT_MS`) fit inside `REQUEST_TIMEOUT_MS`. Every await
   on I/O takes an `AbortSignal`.
 - **Comments say why, briefly.**
