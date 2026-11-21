@@ -31,7 +31,13 @@ describe.skipIf(!migrated)('the catalog', () => {
 			[`{${AUTH_OWNED.join(',')}}`],
 		)) as { name: string; rls: boolean; forced: boolean; policies: number }[];
 		// The rule is vacuous on an empty set, so name the tables it must see.
-		expect(rows.map((r) => r.name)).toEqual(['audit', 'user_settings']);
+		expect(rows.map((r) => r.name)).toEqual([
+			'audit',
+			'fact',
+			'goal_snapshot',
+			'user_seq',
+			'user_settings',
+		]);
 		for (const r of rows) {
 			expect({ table: r.name, rls: r.rls, forced: r.forced, policy: r.policies > 0 }).toEqual({
 				table: r.name,
