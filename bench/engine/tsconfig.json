@@ -1,0 +1,14 @@
+{
+	"extends": "../../tsconfig.base.json",
+	"compilerOptions": {
+		"noEmit": true,
+		"rewriteRelativeImportExtensions": false,
+		"paths": {
+			"@tsundoku/db": ["../../packages/db/src/index.ts"],
+			"@tsundoku/engines": ["../../packages/engines/src/index.ts"],
+			"@tsundoku/contracts": ["../../packages/contracts/src/index.ts"],
+			"@tsundoku/lib/*": ["../../packages/lib/src/*.ts"]
+		}
+	},
+	"include": ["*.ts"]
+}

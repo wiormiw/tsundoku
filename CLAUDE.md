@@ -4,7 +4,8 @@ A goal tracker (the improvement of rnd) in a Bun monorepo: Bun 1.4, Hono, Valibo
 Postgres 18, Valkey 8, InferDI, OpenTelemetry, better-auth. Done: slice 1, the backend skeleton
 (`apps/api`: HTTP shell, config, lifecycle, health, telemetry; `packages/{lib,db,contracts}`), and
 slice 2, auth and row-level security (better-auth with bearer sessions, native Google sign-in,
-`/me`, `asUser`, migrations). The design lives in `docs/specs/` (local, gitignored; read it if
+`/me`, `asUser`, migrations), and slice 3, the engine (`packages/engines`: the fold, 30 scenario
+tables; `WorkerPool` and the fold worker in `apps/api`). The design lives in `docs/specs/` (local, gitignored; read it if
 present).
 
 Bun is usually off PATH here: `export PATH="$HOME/.bun/bin:$PATH"`.
@@ -21,6 +22,13 @@ bun run check          format:check, lint, typecheck, test: what CI runs
 bun run format         oxfmt apps packages
 ```
 
+The engine benchmark (`bench/engine/`, in git) runs against a throwaway database, never the dev one:
+create it as the owner (`create database tsundoku_bench` in compose Postgres), `db:migrate` with
+`DATABASE_MIGRATION_URL`/`DATABASE_URL` pointing at it, then from `bench/engine` with those two
+variables set: `bun seed.ts 2000`, `bun inline.ts`, `bun burst.ts 2000`; drop the database after.
+`bench/` is in the user's `.gitignore`, so a change there is staged with `git add -f bench/engine`
+(never `bench/json`).
+
 ## Layout (`apps/api/src`)
 
 ```
@@ -36,6 +44,10 @@ modules/<m>/     <m>.module.ts, <m>.types.ts, router/<m>.router.ts, use-cases/<v
                  repository/<m>.repository.ts (if it has tables), consumers/<m>.consumer.ts
 ```
 
+`workers/` (`apps/api/src/workers/`) holds what runs inside a fold worker thread (`fold.worker.ts`,
+`fold-task.ts`, `protocol.ts`); `infra/worker-pool.ts` and `worker-handle.ts` are the main-thread
+side. `packages/engines` is the fold (`foldGoal`, `DEFAULT_RULES`) with `scenarios/*.json` tables.
+
 Tests mirror it under `apps/api/test/` (`bootstrap/`, `middleware/`, `modules/<m>/`, `infra/`);
 shared helpers (`testApp`, `recordMetrics`, the Valkey/Postgres probes, `openDatabase`,
 `testAuth`, `testUsers`, the memory fakes) are in `test/support/`. The modules are `health` and
@@ -48,6 +60,13 @@ Valkey 4679, OTLP/gRPC 4617, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki
 
 ## Rules
 
+- **Engines are pure.** `packages/engines` does no I/O, reads no clock (`today` is an input), uses no
+  randomness, and imports only `valibot`, `@tsundoku/contracts` and `Temporal`; a structure test
+  enforces it. Its tunables are `Env` keys (`RULE_*`) defaulting to `DEFAULT_RULES`.
+- **Ids go to the worker, small summaries come back.** A fold task is `{ userId, goalId, today }`: the
+  worker loads facts and snapshots itself under `asUser` and writes the snapshots; the main thread
+  never ships facts through `postMessage` (cloning costs the sender more than the fold) and gets a
+  `FoldSummary`. Small folds (`FOLD_INLINE_MAX_FACTS`) may run inline.
 - **Nothing runs on import.** Files export factories; `bootstrap/container.ts` constructs
   everything and `main.ts` alone starts the process (`Bun.serve`, `handleSignals`). Only
   `container.ts` imports InferDI. `apps/api/test/structure.test.ts` enforces these and the syntax
