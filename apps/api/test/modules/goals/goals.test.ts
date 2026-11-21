@@ -39,10 +39,28 @@ maybe('goals use cases', () => {
 			});
 			const facts = await loadGoalFacts(tx, userId, made.value.id);
 			expect(facts.map((f) => f.type)).toEqual(['goal.created']);
+			// The fact and the projection say the same thing.
 			expect(facts[0]).toMatchObject({
 				goalId: made.value.id,
-				data: { timezone: 'Europe/Berlin' },
+				occurredAt: '2026-11-21T10:00:00.000Z',
+				data: {
+					title: made.value.title,
+					areas: made.value.areas,
+					rangeActiveDays: made.value.rangeActiveDays,
+					startDate: made.value.startDate,
+					timezone: made.value.timezone,
+					caps: {},
+				},
 			});
+			const capped = await createGoal(
+				goalsDeps(deps.database),
+				{ userId, body: createBody(1, { offlineCapPerMonth: 4 }) },
+				signal(),
+			);
+			if (!capped.ok) throw capped.error;
+			expect(capped.value.offlineCapPerMonth).toBe(4);
+			const [cappedFact] = await loadGoalFacts(tx, userId, capped.value.id);
+			expect(cappedFact?.data).toMatchObject({ caps: { offlinePerMonth: 4 } });
 		});
 	});
 
@@ -101,8 +119,21 @@ maybe('goals use cases', () => {
 
 			const facts = await loadGoalFacts(tx, userId, made.value.id);
 			expect(facts.map((f) => f.type)).toEqual(['goal.created', 'plan.approved']);
-			const state = foldGoal({ facts, today: '2026-11-21', rules: DEFAULT_RULES });
+			const state = foldGoal({ facts, today: '2026-11-23', rules: DEFAULT_RULES });
+			expect(facts[1]).toMatchObject({
+				goalId: made.value.id,
+				data: { planVersion: 1, curriculum },
+			});
 			expect(state.phase).toBe('running');
+			expect(state.carry).toMatchObject({
+				startDate: made.value.startDate,
+				timezone: made.value.timezone,
+				rangeActiveDays: made.value.rangeActiveDays,
+				offlinePerMonthCap: null,
+			});
+			expect(state.carry.areas.map((a) => a.areaId)).toEqual(made.value.areas.map((a) => a.id));
+			expect(state.carry.plans).toHaveLength(1);
+			expect(state.carry.plans[0]?.curriculum).toEqual(curriculum);
 		});
 	});
 
