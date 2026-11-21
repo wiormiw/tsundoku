@@ -59,14 +59,59 @@ Postgres:
 - A cold fold is write-bound (it writes a snapshot for each of the 90 closed days): about 43 ms a
   request at low load, against 1.4 ms warm. Snapshots make the difference.
 
+## Goals, journal, sync
+
+All routes take the bearer token of a signed-in user.
+
+- `POST /goals` creates a goal in `drafting` (title, one to three areas, the range in active days,
+  a start date not in the past); its days run in the timezone your settings had at that moment.
+  At most three areas can be open across all your goals that are drafting, running or in
+  retrospective, otherwise the answer is `goals.combination_locked`. `GET /goals` and
+  `GET /goals/:id` read them back.
+- `POST /goals/:id/plan` approves a hand-written curriculum as plan version 1 and starts the goal.
+  A curriculum that does not cover the range or the goal's areas is refused with its issues listed.
+- `POST /devices` registers a device by the id it made for itself (repeating it is harmless).
+- `POST /facts` takes a device id and up to `FACTS_PUSH_MAX` (500) facts that device made:
+  `activity.logged`, `day.marked_offline`, `day.unmarked_offline`, `debt.rated`,
+  `settings.changed`. Facts the server alone writes (`goal.created`, `plan.approved`, the
+  revision and retrospective ones) are never accepted. Each fact is answered separately:
+  - `stored`: written, and it now has a `seq`;
+  - `duplicate`: a fact with that id is already stored, nothing changes (pushing again after a
+    lost answer is safe);
+  - `rejected`, with a `reason` a client can switch on: `type_not_allowed`, `goal_not_found`,
+    `goal_not_running`, `activity_not_in_plan`, `area_not_in_goal`, `offline_mark_too_late`,
+    `unmark_too_late`, `id_taken`. A rejection reads the fact and the goal only, never the rest of
+    the batch, so the order of a batch does not matter. A day can be marked offline only before
+    the local midnight that starts it, in the goal's timezone (23:59:59 of the day before).
+
+  The answer also carries `lastSeq`; a client that pushed knows to refresh its state.
+- `GET /goals/:id/state` is the folded state as of today in the goal's timezone (days closed so
+  far, debt, what is required today, offline allowance). `GET /today` lists every running goal
+  with today's date, what each activity asks (floor plus the debt due, capped), and how much is
+  logged.
+- `GET /sync/pull?since=<seq>&limit=<n>` returns the user's facts after `since` in ascending `seq`
+  (`since` defaults to `0`; `limit` is capped at `SYNC_PULL_PAGE_MAX`). The paging is keyset:
+  the next request starts at the answer's `nextSince`, so a fact written meanwhile is never
+  skipped or repeated. Only the last page (`hasMore: false`) carries every goal with its plan and
+  the state of each running goal, so a client that has caught up needs no more requests.
+
+Nothing is stored for a state: it is folded when asked. Folds are protected against a herd. The
+state is cached in Valkey under a key made of the user, the goal, the goal's last `seq` and the
+date, so a new fact is a new key and an old answer is never served for new facts (entries expire
+after `STATE_CACHE_TTL_S`, with jitter). Requests that miss on the same key share one fold, and
+one that arrives just after it looks in the cache again. In a test, 200 concurrent state requests
+over 10 goals cost at most 10 folds, and a second burst costs none. A cache that is down only
+costs the folds.
+
 ## Status
 
-Two backend slices exist. The skeleton: the HTTP shell (`/healthz`, `/readyz`), config and
+Four backend slices exist. The skeleton: the HTTP shell (`/healthz`, `/readyz`), config and
 graceful shutdown, Postgres and Valkey connections, and logs, metrics and traces into a local
 Grafana stack. Accounts: email and password or Google sign-in, bearer sessions for the apps,
 `/me` with your settings, sign out everywhere, account deletion, and row-level security on every
-table that holds your data. Goals, the daily plan and the rest arrive in later slices; this README
-grows with them. The desktop and Android app sections will be added when those apps exist.
+table that holds your data. The engine, and goals with a hand-written curriculum, the journal of
+facts, progress state, Today and sync pull (above). The AI drafting, realtime updates and the rest
+arrive in later slices; this README grows with them. The desktop and Android app sections will be added when those apps exist.
 
 ## Run the backend locally
 
