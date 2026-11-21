@@ -1,7 +1,7 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import * as v from 'valibot';
 import { Uuid, type GoalView } from '@tsundoku/contracts';
-import { area, goal, userSettings, type GoalRow, type Tx } from '@tsundoku/db';
+import { DEFAULT_TIMEZONE, area, goal, userSettings, type GoalRow, type Tx } from '@tsundoku/db';
 
 /**
  * Serialises a user's goal creation: the count of active areas and the insert that follows it must
@@ -18,7 +18,7 @@ export async function readTimezone(tx: Tx, userId: string): Promise<string> {
 		.select({ timezone: userSettings.timezone })
 		.from(userSettings)
 		.where(eq(userSettings.userId, userId));
-	return row?.timezone ?? 'Asia/Jakarta';
+	return row?.timezone ?? DEFAULT_TIMEZONE;
 }
 
 /**
