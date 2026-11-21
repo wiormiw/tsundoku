@@ -4,6 +4,7 @@
  */
 export type ErrorKind =
 	| 'validation'
+	| 'unprocessable'
 	| 'payload_too_large'
 	| 'not_found'
 	| 'conflict'
@@ -35,6 +36,10 @@ export const ErrorCode = {
 	},
 	goals: {
 		notFound: 'goals.not_found',
+		combinationLocked: 'goals.combination_locked',
+		startInPast: 'goals.start_date_in_past',
+		notDrafting: 'goals.not_drafting',
+		invalidCurriculum: 'goals.invalid_curriculum',
 	},
 	common: {
 		poolSaturated: 'common.pool.saturated',
@@ -144,6 +149,38 @@ export type FactIdTaken = InstanceType<typeof FactIdTaken>;
 /** No goal of that id for this user: a goal that is not theirs reads the same as one that is not there. */
 export const GoalNotFound = defineError('not_found', ErrorCode.goals.notFound, 'No such goal.');
 export type GoalNotFound = InstanceType<typeof GoalNotFound>;
+
+/** The user's open goals already hold areas, and these would take them past three. */
+export const CombinationLocked = defineError(
+	'conflict',
+	ErrorCode.goals.combinationLocked,
+	'At most 3 areas can be active at once, across all goals.',
+);
+export type CombinationLocked = InstanceType<typeof CombinationLocked>;
+
+/** A goal cannot start before the user's local today. */
+export const StartDateInPast = defineError(
+	'validation',
+	ErrorCode.goals.startInPast,
+	'The start date is before today.',
+);
+export type StartDateInPast = InstanceType<typeof StartDateInPast>;
+
+/** A first plan is approved only while the goal is drafting. */
+export const GoalNotDrafting = defineError(
+	'conflict',
+	ErrorCode.goals.notDrafting,
+	'This goal is not drafting, so it has no first plan to approve.',
+);
+export type GoalNotDrafting = InstanceType<typeof GoalNotDrafting>;
+
+/** The curriculum parses but breaks a rule; `details.issues` lists each one. */
+export const InvalidCurriculum = defineError(
+	'unprocessable',
+	ErrorCode.goals.invalidCurriculum,
+	'The curriculum does not fit the goal.',
+);
+export type InvalidCurriculum = InstanceType<typeof InvalidCurriculum>;
 
 /** Every worker is busy and the queue is full: shed the request, the client retries. */
 export const PoolSaturated = defineError(

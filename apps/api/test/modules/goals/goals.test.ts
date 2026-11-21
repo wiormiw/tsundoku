@@ -1,0 +1,184 @@
+import { describe, expect, test } from 'bun:test';
+import { foldGoal } from '@tsundoku/engines';
+import { loadGoalFacts, setGoalStatus } from '@tsundoku/db';
+import { DEFAULT_RULES } from '@tsundoku/engines/rules';
+import { approvePlan } from '#src/modules/goals/use-cases/approve-plan.ts';
+import { createGoal } from '#src/modules/goals/use-cases/create-goal.ts';
+import { getGoal } from '#src/modules/goals/use-cases/get-goal.ts';
+import { listGoals } from '#src/modules/goals/use-cases/list-goals.ts';
+import {
+	createBody,
+	curriculumFor,
+	goalsDeps,
+	inRollback,
+	insertUser,
+	live,
+	setTimezone,
+} from './support.ts';
+
+const maybe = live ? describe : describe.skip;
+const signal = () => AbortSignal.timeout(5000);
+
+maybe('goals use cases', () => {
+	test('create makes a drafting goal in the settings timezone, with its goal.created fact', async () => {
+		await inRollback(async (deps, tx) => {
+			const userId = await insertUser(tx);
+			await setTimezone(tx, userId, 'Europe/Berlin');
+			const made = await createGoal(
+				goalsDeps(deps.database),
+				{ userId, body: createBody(2) },
+				signal(),
+			);
+			if (!made.ok) throw made.error;
+			expect(made.value).toMatchObject({
+				status: 'drafting',
+				timezone: 'Europe/Berlin',
+				rangeActiveDays: 30,
+				offlineCapPerMonth: null,
+				areas: [{ name: 'Area 1' }, { name: 'Area 2' }],
+			});
+			const facts = await loadGoalFacts(tx, userId, made.value.id);
+			expect(facts.map((f) => f.type)).toEqual(['goal.created']);
+			expect(facts[0]).toMatchObject({
+				goalId: made.value.id,
+				data: { timezone: 'Europe/Berlin' },
+			});
+		});
+	});
+
+	test('a start date before the local today is refused, today and later are fine', async () => {
+		await inRollback(async (deps, tx) => {
+			const userId = await insertUser(tx);
+			// 10:00 UTC is already the 22nd in Kiritimati.
+			await setTimezone(tx, userId, 'Pacific/Kiritimati');
+			const d = goalsDeps(deps.database);
+			const late = await createGoal(
+				d,
+				{ userId, body: createBody(1, { startDate: '2026-11-21' }) },
+				signal(),
+			);
+			expect(late).toMatchObject({ ok: false, error: { code: 'goals.start_date_in_past' } });
+			const today = await createGoal(
+				d,
+				{ userId, body: createBody(1, { startDate: '2026-11-22' }) },
+				signal(),
+			);
+			expect(today.ok).toBe(true);
+		});
+	});
+
+	test('a 4th active area is refused as combination_locked; an ended goal frees its areas', async () => {
+		await inRollback(async (deps, tx) => {
+			const userId = await insertUser(tx);
+			const d = goalsDeps(deps.database);
+			const three = await createGoal(d, { userId, body: createBody(3) }, signal());
+			if (!three.ok) throw three.error;
+			const fourth = await createGoal(d, { userId, body: createBody(1) }, signal());
+			expect(fourth).toMatchObject({ ok: false, error: { code: 'goals.combination_locked' } });
+			await setGoalStatus(tx, userId, three.value.id, 'ended');
+			expect((await createGoal(d, { userId, body: createBody(1) }, signal())).ok).toBe(true);
+		});
+	});
+
+	test('create, approve and the facts fold to a running goal', async () => {
+		await inRollback(async (deps, tx) => {
+			const userId = await insertUser(tx);
+			const d = goalsDeps(deps.database);
+			const made = await createGoal(d, { userId, body: createBody(2) }, signal());
+			if (!made.ok) throw made.error;
+			const curriculum = curriculumFor(made.value);
+			const approved = await approvePlan(
+				d,
+				{ userId, goalId: made.value.id, body: { curriculum } },
+				signal(),
+			);
+			if (!approved.ok) throw approved.error;
+			expect(approved.value.status).toBe('running');
+			expect(approved.value.plan).toMatchObject({ version: 1, curriculum });
+
+			const read = await getGoal(deps, { userId, goalId: made.value.id }, signal());
+			expect(read.ok && read.value.plan?.version).toBe(1);
+
+			const facts = await loadGoalFacts(tx, userId, made.value.id);
+			expect(facts.map((f) => f.type)).toEqual(['goal.created', 'plan.approved']);
+			const state = foldGoal({ facts, today: '2026-11-21', rules: DEFAULT_RULES });
+			expect(state.phase).toBe('running');
+		});
+	});
+
+	test('an invalid curriculum is a 422 with its issues and leaves the goal drafting', async () => {
+		await inRollback(async (deps, tx) => {
+			const userId = await insertUser(tx);
+			const d = goalsDeps(deps.database);
+			const made = await createGoal(d, { userId, body: createBody(1) }, signal());
+			if (!made.ok) throw made.error;
+			const curriculum = curriculumFor(made.value);
+			curriculum.areas[0]!.milestones[0]!.days = 5;
+			const refused = await approvePlan(
+				d,
+				{ userId, goalId: made.value.id, body: { curriculum } },
+				signal(),
+			);
+			expect(refused).toMatchObject({
+				ok: false,
+				error: {
+					code: 'goals.invalid_curriculum',
+					kind: 'unprocessable',
+					details: {
+						issues: [{ code: 'curriculum.range_not_covered', areaId: made.value.areas[0]!.id }],
+					},
+				},
+			});
+			const read = await getGoal(deps, { userId, goalId: made.value.id }, signal());
+			expect(read.ok && [read.value.status, read.value.plan]).toEqual(['drafting', null]);
+			expect(await loadGoalFacts(tx, userId, made.value.id)).toHaveLength(1);
+		});
+	});
+
+	test('approving twice is not_drafting', async () => {
+		await inRollback(async (deps, tx) => {
+			const userId = await insertUser(tx);
+			const d = goalsDeps(deps.database);
+			const made = await createGoal(d, { userId, body: createBody(1) }, signal());
+			if (!made.ok) throw made.error;
+			const input = {
+				userId,
+				goalId: made.value.id,
+				body: { curriculum: curriculumFor(made.value) },
+			};
+			expect((await approvePlan(d, input, signal())).ok).toBe(true);
+			expect(await approvePlan(d, input, signal())).toMatchObject({
+				ok: false,
+				error: { code: 'goals.not_drafting' },
+			});
+		});
+	});
+
+	test("another user's goal is not found, and is not listed", async () => {
+		await inRollback(async (deps, tx) => {
+			const owner = await insertUser(tx);
+			const other = await insertUser(tx);
+			const d = goalsDeps(deps.database);
+			const made = await createGoal(d, { userId: owner, body: createBody(1) }, signal());
+			if (!made.ok) throw made.error;
+			const notFound = { ok: false, error: { code: 'goals.not_found' } };
+			expect(await getGoal(deps, { userId: other, goalId: made.value.id }, signal())).toMatchObject(
+				notFound,
+			);
+			expect(
+				await approvePlan(
+					d,
+					{ userId: other, goalId: made.value.id, body: { curriculum: curriculumFor(made.value) } },
+					signal(),
+				),
+			).toMatchObject(notFound);
+			expect(await getGoal(deps, { userId: owner, goalId: 'not-an-id' }, signal())).toMatchObject(
+				notFound,
+			);
+			const theirs = await listGoals(deps, other, signal());
+			expect(theirs).toEqual({ ok: true, value: [] });
+			const mine = await listGoals(deps, owner, signal());
+			expect(mine.ok && mine.value.map((g) => g.id)).toEqual([made.value.id]);
+		});
+	});
+});
