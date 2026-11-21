@@ -1,11 +1,21 @@
 import * as v from 'valibot';
 import { StateView } from '@tsundoku/contracts';
+import { rulesKey, type Rules } from '@tsundoku/engines/rules';
 import { untilAborted } from '@tsundoku/lib/abort';
 import type { FailOpenOptions, FoldTask, StateCache } from '#src/infra/types.ts';
 import type { Valkey } from '#src/infra/valkey.ts';
 
 /** The key namespace of cached goal states. */
 export const STATE_CACHE_PREFIX = 'state:';
+
+/**
+ * The namespace of a cache whose states were folded under `rules`: entries under other rules sit
+ * under another prefix and are unreachable, so a restart with changed `RULE_*` values never serves
+ * a state the old rules computed.
+ */
+export function stateCachePrefix(rules: Readonly<Rules>): string {
+	return `${STATE_CACHE_PREFIX}${rulesKey(rules)}:`;
+}
 
 interface StateCacheOptions extends FailOpenOptions {
 	/** `STATE_CACHE_TTL_S`; each entry lives this long, give or take the jitter. */
