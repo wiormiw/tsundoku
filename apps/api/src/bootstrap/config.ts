@@ -9,6 +9,7 @@ import {
 	str,
 	url,
 } from '@tsundoku/lib/config';
+import { DEFAULT_RULES, type Rules } from '@tsundoku/engines/rules';
 import { MAIL_TRANSPORTS } from '#src/infra/mailer.ts';
 import {
 	DEFAULT_OBSERVABILITY_LEVEL,
@@ -26,6 +27,18 @@ const ratio = (fallback: number) =>
 		v.minValue(0, 'must be at least 0'),
 		v.maxValue(1, 'must be at most 1'),
 	);
+
+// A non-negative decimal, for the engine's rule numbers (`int` can't express 1.25).
+const decimal = (fallback: number) =>
+	v.pipe(
+		v.optional(v.string(), String(fallback)),
+		v.transform(Number),
+		v.number('must be a number'),
+		v.minValue(0, 'must be at least 0'),
+	);
+
+// Folds run on every core but two (the loop and Postgres's own client work keep the rest).
+const defaultWorkerPoolSize = Math.max(1, (navigator.hardwareConcurrency || 1) - 2);
 
 /** Deployment settings: what legitimately differs between a laptop and production. */
 export const Env = v.object({
@@ -66,6 +79,32 @@ export const Env = v.object({
 	DB_LOCK_TIMEOUT_MS: int({ min: 0, default: 2000 }),
 	DB_IDLE_IN_TRANSACTION_TIMEOUT_MS: int({ min: 0, default: 10_000 }),
 	DB_SLOW_QUERY_MS: int({ min: 0, default: 200 }),
+
+	// What the server may open in all: the API's pool and every worker's must fit under it.
+	DB_MAX_CONNECTIONS: int({ min: 1, default: 90 }),
+
+	// The fold workers. Each owns a small database pool, so size x pool is a budget (assertEnvBudgets).
+	WORKER_POOL_SIZE: int({ min: 1, max: 256, default: defaultWorkerPoolSize }),
+	WORKER_DB_POOL_MAX: int({ min: 1, max: 20, default: 2 }),
+	// Folds waiting for a worker; past it a request is refused with a 503.
+	WORKER_QUEUE_MAX: int({ min: 0, default: 1000 }),
+	// A fold running longer is cancelled; one that ignores the cancel for as long again is killed.
+	FOLD_TIMEOUT_MS: int({ min: 100, default: 5000 }),
+	WORKER_START_TIMEOUT_MS: int({ min: 100, default: 5000 }),
+	// A late fact makes a snapshot stale; the fold steps back this many snapshots, then from scratch.
+	FOLD_SNAPSHOT_STEPS: int({ min: 1, default: 8 }),
+
+	// The engine's rules (packages/engines/src/rules.ts says what each means).
+	RULE_BASE_MULTIPLIER: decimal(DEFAULT_RULES.baseMultiplier),
+	RULE_DUE_WINDOW_DAYS: int({ min: 0, default: DEFAULT_RULES.dueWindowDays }),
+	RULE_DAILY_CAP_RATIO: decimal(DEFAULT_RULES.dailyCapRatio),
+	RULE_ESCALATION_STEP: decimal(DEFAULT_RULES.escalationStep),
+	RULE_MULTIPLIER_MAX: decimal(DEFAULT_RULES.multiplierMax),
+	RULE_BASE_MIN: decimal(DEFAULT_RULES.baseMin),
+	RULE_BASE_MAX: decimal(DEFAULT_RULES.baseMax),
+	RULE_TUNE_STEP: decimal(DEFAULT_RULES.tuneStep),
+	RULE_BANKRUPTCY_FLOOR_RATIO: decimal(DEFAULT_RULES.bankruptcyFloorRatio),
+	RULE_BANKRUPTCY_REPLAN_SCALE: decimal(DEFAULT_RULES.bankruptcyReplanScale),
 
 	VALKEY_URL: url(),
 	VALKEY_CONNECT_TIMEOUT_MS: int({ min: 100, default: 2000 }),
@@ -131,6 +170,33 @@ export function assertEnvBudgets(env: Env): void {
 		env.REQUEST_TIMEOUT_MS,
 	);
 	assertNestedBudget('RATE_LIMIT_TIMEOUT_MS', env.RATE_LIMIT_TIMEOUT_MS, env.REQUEST_TIMEOUT_MS);
+	assertNestedBudget('FOLD_TIMEOUT_MS', env.FOLD_TIMEOUT_MS, env.REQUEST_TIMEOUT_MS);
+	// Worst case: every pool full, plus a control connection (it carries cancels) for the API and
+	// for each worker.
+	const connections = env.WORKER_POOL_SIZE * (env.WORKER_DB_POOL_MAX + 1) + env.DB_POOL_MAX + 2;
+	if (connections > env.DB_MAX_CONNECTIONS) {
+		throw new Error(
+			'Invalid environment configuration:\n  ' +
+				`WORKER_POOL_SIZE * (WORKER_DB_POOL_MAX + 1) + DB_POOL_MAX + 2 = ${connections} ` +
+				`is more than DB_MAX_CONNECTIONS=${env.DB_MAX_CONNECTIONS}.`,
+		);
+	}
+}
+
+/** The engine's rules as configured: each `RULE_*` key, defaulting to `DEFAULT_RULES`. */
+export function rulesFromEnv(env: Env): Rules {
+	return {
+		baseMultiplier: env.RULE_BASE_MULTIPLIER,
+		dueWindowDays: env.RULE_DUE_WINDOW_DAYS,
+		dailyCapRatio: env.RULE_DAILY_CAP_RATIO,
+		escalationStep: env.RULE_ESCALATION_STEP,
+		multiplierMax: env.RULE_MULTIPLIER_MAX,
+		baseMin: env.RULE_BASE_MIN,
+		baseMax: env.RULE_BASE_MAX,
+		tuneStep: env.RULE_TUNE_STEP,
+		bankruptcyFloorRatio: env.RULE_BANKRUPTCY_FLOOR_RATIO,
+		bankruptcyReplanScale: env.RULE_BANKRUPTCY_REPLAN_SCALE,
+	};
 }
 
 /** Startup check: settings that are fine on a laptop and wrong in production. */

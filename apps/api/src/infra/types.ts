@@ -1,4 +1,12 @@
+import type { GoalStateView } from '@tsundoku/contracts';
+import type { Db, DatabaseOptions, SqlTarget } from '@tsundoku/db';
+import type { Rules } from '@tsundoku/engines/rules';
+import type { AppError, ErrorKind } from '@tsundoku/lib/errors';
+import type { Result } from '@tsundoku/lib/result';
+import type { WorkerHandle } from '#src/infra/worker-handle.ts';
+import type { Logger } from '@tsundoku/lib/log';
 import type { createAuth } from '#src/infra/auth.ts';
+import type { INBOUND, OUTBOUND } from '#src/workers/protocol.ts';
 
 export interface MailMessage {
 	to: string;
@@ -52,4 +60,185 @@ export interface AuthCodeStore {
 	takeFlow(id: string, signal: AbortSignal): Promise<NativeFlow | undefined>;
 	putCode(code: string, grant: NativeGrant, ttlS: number, signal: AbortSignal): Promise<void>;
 	takeCode(code: string, signal: AbortSignal): Promise<NativeGrant | undefined>;
+}
+
+/** What a fold needs: ids only, so the main thread never clones facts (trap 39). */
+export interface FoldTask {
+	userId: string;
+	goalId: string;
+	/** The open day, `YYYY-MM-DD` in the goal's timezone. */
+	today: string;
+}
+
+/** What a fold answers: small on purpose; the days and the carry stay in the snapshots. */
+export interface FoldSummary extends Pick<
+	GoalStateView,
+	'phase' | 'endDate' | 'today' | 'required' | 'lastSeq'
+> {
+	/** How many days this fold closed and wrote a snapshot for. */
+	closedDays: number;
+}
+
+/** Where each part of a fold spent its time, in milliseconds. */
+export interface WorkerTimings {
+	loadMs: number;
+	foldMs: number;
+	writeMs: number;
+}
+
+export interface FoldTimings extends WorkerTimings {
+	/** In the pool's queue, before a worker took it. */
+	queuedMs: number;
+}
+
+/** A fold's result with what the worker measured of it. */
+export interface FoldRun {
+	summary: FoldSummary;
+	factCount: number;
+	timings: WorkerTimings;
+}
+
+/** How a worker opens its database; a worker reads none of the parent's environment. */
+export interface WorkerDatabaseOptions extends Pick<
+	DatabaseOptions,
+	'url' | 'poolMax' | 'idleTimeoutS' | 'connectTimeoutS' | 'closeTimeoutS' | 'maxLifetimeS'
+> {
+	limits: NonNullable<DatabaseOptions['limits']>;
+}
+
+export interface FoldTaskDeps {
+	/** The worker's database, with the pool that carries its cancels. */
+	target: SqlTarget;
+	rules: Rules;
+	/** How many stale snapshots to step back over before folding from scratch. */
+	snapshotSteps: number;
+	/** Reports the backend's pid once the transaction has one. */
+	onBackend?: (pid: number) => void;
+}
+
+export interface WorkerPoolOptions {
+	size: number;
+	queueMax: number;
+	/** A fold may run this long; cancelled then, and killed if still silent this long after. */
+	foldTimeoutMs: number;
+	startTimeoutMs: number;
+	/** See `FOLD_SNAPSHOT_STEPS`. */
+	snapshotSteps: number;
+	database: WorkerDatabaseOptions;
+	rules: Rules;
+	/** The API database's control pool: a hard kill cancels the worker's backend through it. */
+	control: Db;
+	logger: Logger;
+	/** The worker's module; the fold worker unless a test substitutes one. */
+	workerUrl?: URL;
+}
+
+export interface WorkerHandleOptions {
+	url: URL;
+	/** Sent when the worker comes online. */
+	init: InitMessage;
+	startTimeoutMs: number;
+	/** Every message after the handshake. */
+	onMessage: (message: OutboundMessage) => void;
+	/** The worker threw and is gone. */
+	onCrash: (error: unknown) => void;
+}
+
+type Kind<K extends string, Of extends readonly string[]> = K extends Of[number] ? K : never;
+
+export interface InitMessage {
+	type: Kind<'init', typeof INBOUND>;
+	database: WorkerDatabaseOptions & { applicationName: string };
+	rules: Rules;
+	snapshotSteps: number;
+}
+
+export interface FoldMessage extends FoldTask {
+	type: Kind<'fold', typeof INBOUND>;
+	taskId: number;
+}
+
+export interface CancelMessage {
+	type: Kind<'cancel', typeof INBOUND>;
+	taskId: number;
+}
+
+export type InboundMessage = InitMessage | FoldMessage | CancelMessage;
+
+export interface OnlineMessage {
+	type: Kind<'online', typeof OUTBOUND>;
+}
+
+export interface ReadyMessage {
+	type: Kind<'ready', typeof OUTBOUND>;
+}
+
+export interface FailedMessage {
+	type: Kind<'failed', typeof OUTBOUND>;
+	message: string;
+}
+
+/** The task has its transaction: `pid` is the backend to cancel if the worker will not answer. */
+export interface StartedMessage {
+	type: Kind<'started', typeof OUTBOUND>;
+	taskId: number;
+	pid: number;
+}
+
+export interface DoneMessage extends FoldRun {
+	type: Kind<'done', typeof OUTBOUND>;
+	taskId: number;
+}
+
+/** An error as plain data: a class does not survive `postMessage`. */
+export interface ErrorMessage {
+	type: Kind<'error', typeof OUTBOUND>;
+	taskId: number;
+	kind: ErrorKind;
+	code: string;
+	message: string;
+}
+
+export type OutboundMessage =
+	| OnlineMessage
+	| ReadyMessage
+	| FailedMessage
+	| StartedMessage
+	| DoneMessage
+	| ErrorMessage;
+
+/** A fold's result with what the worker measured and the time it queued. */
+export interface FoldCompleted extends FoldRun {
+	queuedMs: number;
+}
+
+/** A fold the pool has accepted and not yet given to a worker. */
+export interface PoolEntry {
+	task: FoldTask;
+	signal: AbortSignal;
+	enqueuedAt: number;
+	resolve: (result: Result<FoldCompleted, AppError>) => void;
+	reject: (reason: unknown) => void;
+}
+
+/** A fold a worker is running, with what the pool armed around it. */
+export interface PoolRunning {
+	taskId: number;
+	entry: PoolEntry;
+	queuedMs: number;
+	/** The backend the worker's transaction runs on, once it has said. */
+	pid?: number;
+	/** The caller has been answered; the worker may still be unwinding. */
+	settled: boolean;
+	cancelled: boolean;
+	deadline: Timer | undefined;
+	kill: Timer | undefined;
+	onAbort: () => void;
+}
+
+export interface PoolSlot {
+	index: number;
+	state: 'starting' | 'idle' | 'busy' | 'dead';
+	handle?: WorkerHandle | undefined;
+	running?: PoolRunning | undefined;
 }
