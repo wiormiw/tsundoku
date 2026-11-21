@@ -39,3 +39,12 @@ describe('mismatches', () => {
 		expect(mismatches({ a: '<other>' }, { a: 'x' })).toEqual(['$.a: expected "<other>", got "x"']);
 	});
 });
+
+describe('localMismatches-style row checks', () => {
+	test('an instant placeholder accepts a real instant in a local row and rejects a non-instant', () => {
+		expect(
+			mismatches({ receivedAt: '<instant>' }, { receivedAt: '2026-11-21T10:00:00.123Z' }),
+		).toEqual([]);
+		expect(mismatches({ receivedAt: '<instant>' }, { receivedAt: 'soon' })).toHaveLength(1);
+	});
+});

@@ -49,4 +49,19 @@ describe('sync scenarios', () => {
 			expect(scenario.expect, file).toEqual(scenario.given);
 		}
 	});
+
+	test('a placeholder instant is accepted in receivedAt and createdAt only, and a typo in a row fails', async () => {
+		const fixture = (await load('007-offline-queue.json')) as {
+			expect: { local: { facts: Record<string, unknown>[]; goals: Record<string, unknown>[] } };
+		};
+		const edit = (change: (local: typeof fixture.expect.local) => void) => {
+			const copy = structuredClone(fixture);
+			change(copy.expect.local);
+			return v.safeParse(SyncScenario, copy).success;
+		};
+		expect(edit(() => {})).toBe(true);
+		expect(edit((l) => (l.facts[0]!['occurredAt'] = '<instant>'))).toBe(false);
+		expect(edit((l) => (l.goals[0]!['createdAt'] = 'soon'))).toBe(false);
+		expect(edit((l) => (l.facts[0]!['recievedAt'] = 'x'))).toBe(false);
+	});
 });
