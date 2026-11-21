@@ -2,4 +2,12 @@
 export const INBOUND = ['init', 'fold', 'cancel'] as const;
 
 /** What a worker sends back. `online` means its handler is installed (a message sent before it is lost). */
-export const OUTBOUND = ['online', 'ready', 'failed', 'started', 'done', 'error'] as const;
+export const OUTBOUND = [
+	'online',
+	'ready',
+	'failed',
+	'started',
+	'unreadable',
+	'done',
+	'error',
+] as const;

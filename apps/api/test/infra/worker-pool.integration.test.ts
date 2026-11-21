@@ -120,14 +120,8 @@ describe.skipIf(!live)('WorkerPool', () => {
 		const result = await pool.run(taskFor(goal), never);
 		if (!result.ok) throw result.error;
 		const expected = await inline(goal);
-		expect(result.value).toEqual({
-			phase: expected.phase,
-			endDate: expected.endDate,
-			today: expected.today,
-			required: expected.required,
-			lastSeq: expected.lastSeq,
-			closedDays: expected.days.length,
-		});
+		const { carry: _carry, ...view } = expected;
+		expect(result.value).toEqual({ ...view, closedDays: expected.days.length });
 		expect(result.value.closedDays).toBeGreaterThan(0);
 
 		const span = spans.spans().find((s) => s.name === 'fold');

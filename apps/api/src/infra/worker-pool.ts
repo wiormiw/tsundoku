@@ -201,6 +201,13 @@ export class WorkerPool implements Resource {
 			case 'started':
 				if (running?.taskId === message.taskId) running.pid = message.pid;
 				return;
+			case 'unreadable':
+				// Ids and a date, never the state: a snapshot is a cache the next fold rewrites.
+				this.#log.warn(
+					{ goalId: message.goalId, date: message.date },
+					'unreadable snapshot skipped',
+				);
+				return;
 			case 'done':
 			case 'error': {
 				if (running?.taskId !== message.taskId) return;

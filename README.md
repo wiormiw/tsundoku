@@ -52,8 +52,10 @@ Postgres:
 - Past 4 workers warm throughput did not grow measurably (cold still rose, 99 to 114/s); Postgres is
   the suspected limit, not cores.
 - A warm fold costs about 1.4 ms end to end through a worker; the fold itself is about 2.6 microseconds
-  a fact, so 500 facts cost the same inline. Below that (`FOLD_INLINE_MAX_FACTS`, unused until
-  the goal API reads it) a fold will stay inline; 10,000 facts take about 28 ms, which would stall the event loop.
+  a fact, so a fold of up to about 500 facts would be cheaper inline than through the pool;
+  10,000 facts take about 28 ms, which would stall the event loop. The API always uses the pool,
+  since counting the facts first costs about what inlining saves. Folds of one goal take an advisory
+  lock, so concurrent requests for it run one after the other.
 - A cold fold is write-bound (it writes a snapshot for each of the 90 closed days): about 43 ms a
   request at low load, against 1.4 ms warm. Snapshots make the difference.
 

@@ -10,12 +10,14 @@ export type {
 	AppendResult,
 	GoalSnapshotRow,
 	NewFact,
+	UnreadableSnapshot,
 } from './types.ts';
 export { inTransaction } from './transaction.ts';
 export { asUser } from './rls.ts';
 export { eraseAudit, recordAudit } from './audit.ts';
 export {
 	appendFacts,
+	latestReadableSnapshotBefore,
 	latestSnapshotBefore,
 	lateFactExists,
 	loadGoalFacts,

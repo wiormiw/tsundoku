@@ -65,6 +65,7 @@ async function fold(message: FoldMessage): Promise<void> {
 				...deps,
 				target: database,
 				onBackend: (pid) => post({ type: 'started', taskId, pid }),
+				onUnreadableSnapshot: (found) => post({ type: 'unreadable', taskId, ...found }),
 			},
 			message,
 			controller.signal,
