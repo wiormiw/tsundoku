@@ -29,12 +29,14 @@ export {
 	knownFactIds,
 	lastSeqOf,
 	lateFactExists,
+	factsAfter,
 	loadGoalFacts,
 	upsertSnapshots,
 } from './facts.ts';
 export {
 	activeAreaCount,
 	currentPlan,
+	goalViews,
 	goalsOf,
 	insertGoal,
 	insertPlan,

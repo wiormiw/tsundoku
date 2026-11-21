@@ -6,6 +6,9 @@ import type { ListenOptions, Served, Started, StopOptions } from '#src/bootstrap
 import { createAuthModule } from '#src/modules/auth/auth.module.ts';
 import { createJournalModule } from '#src/modules/journal/journal.module.ts';
 import { createProgressModule } from '#src/modules/progress/progress.module.ts';
+import type { ProgressModuleDeps } from '#src/modules/progress/progress.types.ts';
+import { loadState } from '#src/modules/progress/use-cases/load-state.ts';
+import { createSyncModule } from '#src/modules/sync/sync.module.ts';
 import { createGoalsModule } from '#src/modules/goals/goals.module.ts';
 import { createHealthModule } from '#src/modules/health/health.module.ts';
 import { createAuthenticate } from '#src/infra/auth.ts';
@@ -60,6 +63,17 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 		const auth = container.get('auth');
 		const authenticate = createAuthenticate(auth);
 
+		// Progress and sync share one cache, one pool and one set of flights, so a pull and a state
+		// request for the same goal cost one fold.
+		const progress: ProgressModuleDeps = {
+			database: container.get('database'),
+			logger,
+			clock: container.get('clock'),
+			pool: container.get('workerPool'),
+			cache: container.get('stateCache'),
+			flights: container.get('flights'),
+		};
+
 		const app = createApp({
 			logger,
 			lifecycle,
@@ -89,13 +103,13 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 					logger,
 					factsPushMax: env.FACTS_PUSH_MAX,
 				}),
-				createProgressModule({
+				createProgressModule(progress),
+				createSyncModule({
 					database: container.get('database'),
 					logger,
 					clock: container.get('clock'),
-					pool: container.get('workerPool'),
-					cache: container.get('stateCache'),
-					flights: container.get('flights'),
+					pullPageMax: env.SYNC_PULL_PAGE_MAX,
+					loadState: (input, signal) => loadState(progress, input, signal),
 				}),
 			],
 			authenticate,

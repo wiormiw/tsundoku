@@ -14,14 +14,11 @@ import { mutableClock } from '@tsundoku/lib/time';
 import { WorkerPool } from '#src/infra/worker-pool.ts';
 import type { FoldTask } from '#src/infra/types.ts';
 import type { ProgressModuleDeps } from '#src/modules/progress/progress.types.ts';
-import { poolOptions } from '../../support/fold-world.ts';
-import { memoryStateCache } from '../../support/state-cache.ts';
-import {
-	isMigrated,
-	isPostgresReachable,
-	openDatabase,
-	ownerDatabaseUrl,
-} from '../../support/infra.ts';
+import { loadState } from '#src/modules/progress/use-cases/load-state.ts';
+import type { StateLoader } from '#src/modules/sync/sync.types.ts';
+import { poolOptions } from './fold-world.ts';
+import { memoryStateCache } from './state-cache.ts';
+import { isMigrated, isPostgresReachable, openDatabase, ownerDatabaseUrl } from './infra.ts';
 
 export const live = (await isPostgresReachable()) && (await isMigrated(ownerDatabaseUrl));
 export const owner = openDatabase(ownerDatabaseUrl, 2);
@@ -189,3 +186,9 @@ export async function removeUsers(): Promise<void> {
 	if (ids.length === 0) return;
 	await owner.sql.unsafe(`delete from "user" where id = any($1::uuid[])`, [`{${ids.join(',')}}`]);
 }
+
+/** What bootstrap hands the sync module: the progress use case over the same deps. */
+export const stateLoader =
+	(deps: ProgressModuleDeps): StateLoader =>
+	(input, signal) =>
+		loadState(deps, input, signal);

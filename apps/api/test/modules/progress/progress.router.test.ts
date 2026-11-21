@@ -17,7 +17,7 @@ import {
 	progressDeps,
 	removeUsers,
 	startPool,
-} from './support.ts';
+} from '../../support/progress-world.ts';
 
 const maybe = live ? describe : describe.skip;
 // 10:00 UTC: the 21st in Jakarta (17:00) and in New York (05:00), the 22nd in Kiritimati.

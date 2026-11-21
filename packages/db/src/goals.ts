@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import * as v from 'valibot';
-import { Curriculum, type GoalStatus } from '@tsundoku/contracts';
+import { Curriculum, type GoalStatus, type GoalView } from '@tsundoku/contracts';
 import { area, device, goal, plan } from './schema/goals.ts';
 import { first, one } from './sql.ts';
 import type { CurrentPlan, DeviceRow, GoalRow, NewDevice, NewGoal, NewPlan, Tx } from './types.ts';
@@ -112,4 +112,37 @@ export async function currentPlan(
 		curriculum: v.parse(Curriculum, row.curriculum),
 		approvedAt: row.approvedAt.toISOString(),
 	};
+}
+
+/** Goals as clients see them, each with its areas in order. */
+export async function goalViews(
+	tx: Tx,
+	userId: string,
+	rows: readonly GoalRow[],
+): Promise<GoalView[]> {
+	if (rows.length === 0) return [];
+	const areas = await tx
+		.select({ id: area.id, goalId: area.goalId, name: area.name })
+		.from(area)
+		.where(
+			and(
+				eq(area.userId, userId),
+				inArray(
+					area.goalId,
+					rows.map((r) => r.id),
+				),
+			),
+		)
+		.orderBy(area.position);
+	return rows.map((row) => ({
+		id: row.id,
+		title: row.title,
+		status: row.status,
+		rangeActiveDays: row.rangeActiveDays,
+		startDate: row.startDate,
+		timezone: row.timezone,
+		offlineCapPerMonth: row.offlineCapPerMonth,
+		areas: areas.filter((a) => a.goalId === row.id).map(({ id, name }) => ({ id, name })),
+		createdAt: row.createdAt.toISOString(),
+	}));
 }

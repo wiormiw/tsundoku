@@ -1,6 +1,6 @@
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import * as v from 'valibot';
-import { Uuid, type GoalView } from '@tsundoku/contracts';
+import { Uuid } from '@tsundoku/contracts';
 import { DEFAULT_TIMEZONE, area, goal, userSettings, type GoalRow, type Tx } from '@tsundoku/db';
 
 /**
@@ -48,37 +48,4 @@ export async function areaIdsOf(tx: Tx, userId: string, goalId: string): Promise
 		.where(and(eq(area.userId, userId), eq(area.goalId, goalId)))
 		.orderBy(area.position);
 	return rows.map((r) => r.id);
-}
-
-/** Goals as clients see them, each with its areas in order. */
-export async function goalViews(
-	tx: Tx,
-	userId: string,
-	rows: readonly GoalRow[],
-): Promise<GoalView[]> {
-	if (rows.length === 0) return [];
-	const areas = await tx
-		.select({ id: area.id, goalId: area.goalId, name: area.name })
-		.from(area)
-		.where(
-			and(
-				eq(area.userId, userId),
-				inArray(
-					area.goalId,
-					rows.map((r) => r.id),
-				),
-			),
-		)
-		.orderBy(area.position);
-	return rows.map((row) => ({
-		id: row.id,
-		title: row.title,
-		status: row.status,
-		rangeActiveDays: row.rangeActiveDays,
-		startDate: row.startDate,
-		timezone: row.timezone,
-		offlineCapPerMonth: row.offlineCapPerMonth,
-		areas: areas.filter((a) => a.goalId === row.id).map(({ id, name }) => ({ id, name })),
-		createdAt: row.createdAt.toISOString(),
-	}));
 }
