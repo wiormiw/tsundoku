@@ -4,13 +4,14 @@ import { Lifecycle } from '@tsundoku/lib/lifecycle';
 import { createLogger } from '@tsundoku/lib/log';
 import { Telemetry } from '@tsundoku/lib/telemetry';
 import { systemClock, type Clock } from '@tsundoku/lib/time';
-import type { Env } from '#src/bootstrap/config.ts';
+import { rulesFromEnv, type Env } from '#src/bootstrap/config.ts';
 import { createAuth } from '#src/infra/auth.ts';
 import { createAuthCodeStore } from '#src/infra/auth-codes.ts';
 import { createLogMailer } from '#src/infra/mailer.ts';
 import { AUTH_RATE_LIMIT_PREFIX, createRateLimitStore } from '#src/infra/rate-limit.ts';
 import { RuntimeMetrics } from '#src/infra/runtime-metrics.ts';
 import { Valkey } from '#src/infra/valkey.ts';
+import { WorkerPool } from '#src/infra/worker-pool.ts';
 
 /**
  * The composition root: the only place that constructs things, and the only file that imports
@@ -97,6 +98,34 @@ export function buildContainer(env: Env) {
 					logger: c.get('logger'),
 					shutdown: c.get('lifecycle').signal,
 				}),
+			)
+			.registerFactory(
+				'workerPool',
+				(c) =>
+					new WorkerPool({
+						size: env.WORKER_POOL_SIZE,
+						queueMax: env.WORKER_QUEUE_MAX,
+						foldTimeoutMs: env.FOLD_TIMEOUT_MS,
+						startTimeoutMs: env.WORKER_START_TIMEOUT_MS,
+						snapshotSteps: env.FOLD_SNAPSHOT_STEPS,
+						// A worker reads nothing from the parent's environment: everything is passed.
+						database: {
+							url: env.DATABASE_URL,
+							poolMax: env.WORKER_DB_POOL_MAX,
+							idleTimeoutS: env.DB_IDLE_TIMEOUT_S,
+							connectTimeoutS: env.DB_CONNECT_TIMEOUT_S,
+							closeTimeoutS: env.DB_CLOSE_TIMEOUT_S,
+							maxLifetimeS: env.DB_MAX_LIFETIME_S,
+							limits: {
+								statementTimeoutMs: env.DB_STATEMENT_TIMEOUT_MS,
+								lockTimeoutMs: env.DB_LOCK_TIMEOUT_MS,
+								idleInTransactionTimeoutMs: env.DB_IDLE_IN_TRANSACTION_TIMEOUT_MS,
+							},
+						},
+						rules: rulesFromEnv(env),
+						control: c.get('database').control,
+						logger: c.get('logger'),
+					}),
 			)
 			.registerFactory('runtimeMetrics', () => new RuntimeMetrics())
 	);

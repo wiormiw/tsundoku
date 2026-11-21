@@ -1,0 +1,316 @@
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { monitorEventLoopDelay } from 'node:perf_hooks';
+import { loadGoalFacts, asUser } from '@tsundoku/db';
+import { foldGoal, DEFAULT_RULES } from '@tsundoku/engines';
+import {
+	GoalNotFound,
+	PoolSaturated,
+	RequestTimeout,
+	ServiceUnavailable,
+	WorkerFailed,
+} from '@tsundoku/lib/errors';
+import { httpStatusByKind } from '@tsundoku/lib/problem';
+import { recordSpans } from '@tsundoku/lib/testing';
+import { WorkerPool } from '#src/infra/worker-pool.ts';
+import type { FoldTask } from '#src/infra/types.ts';
+import { poolOptions, seedGoals, type SeededGoal } from '../support/fold-world.ts';
+import {
+	isMigrated,
+	isPostgresReachable,
+	openDatabase,
+	ownerDatabaseUrl,
+} from '../support/infra.ts';
+import { recordMetrics } from '../support/metrics.ts';
+
+const live = (await isPostgresReachable()) && (await isMigrated(ownerDatabaseUrl));
+const owner = openDatabase(ownerDatabaseUrl, 2);
+const app = openDatabase();
+const meters = recordMetrics();
+const spans = recordSpans();
+const never = new AbortController().signal;
+const TODAY = '2026-03-06';
+
+let goals: SeededGoal[] = [];
+let cleanup = async () => {};
+const pools: WorkerPool[] = [];
+
+const startPool = async (overrides: Parameters<typeof poolOptions>[1] = {}) => {
+	const pool = new WorkerPool(poolOptions(app.control, overrides));
+	pools.push(pool);
+	await pool.start(AbortSignal.timeout(10_000));
+	return pool;
+};
+const taskFor = (goal: SeededGoal, today = TODAY): FoldTask => ({ ...goal, today });
+
+/** The fold done inline on the facts the database holds: what the pool's answer must equal. */
+async function inline(goal: SeededGoal, today = TODAY) {
+	const result = await asUser(
+		app,
+		{ userId: goal.userId, signal: never, operation: 'test' },
+		async (tx) => ({ ok: true as const, value: await loadGoalFacts(tx, goal.userId, goal.goalId) }),
+	);
+	if (!result.ok) throw new Error('unreachable');
+	return foldGoal({ facts: result.value, today, rules: DEFAULT_RULES });
+}
+
+/** Holds an exclusive lock on `fact` so a worker's load blocks, until `release()`. */
+async function lockFacts() {
+	let release!: () => void;
+	const held = new Promise<void>((resolve) => (release = resolve));
+	let locked!: () => void;
+	const lockedNow = new Promise<void>((resolve) => (locked = resolve));
+	const transaction = owner.sql.begin(async (tx) => {
+		await tx`lock table fact in access exclusive mode`;
+		locked();
+		await held;
+	});
+	await lockedNow;
+	return { release: () => (release(), transaction) };
+}
+
+const backends = async (appName: string) =>
+	(await owner.sql`select pid, state, wait_event_type from pg_stat_activity where application_name = ${appName}`) as Array<{
+		pid: number;
+		state: string;
+		wait_event_type: string | null;
+	}>;
+
+async function until(check: () => Promise<boolean>, ms: number): Promise<number | undefined> {
+	const t0 = performance.now();
+	while (performance.now() - t0 < ms) {
+		if (await check()) return performance.now() - t0;
+		await Bun.sleep(10);
+	}
+	return undefined;
+}
+
+beforeAll(async () => {
+	if (!live) return;
+	const seeded = await seedGoals(owner, app, 20);
+	goals = seeded.goals;
+	cleanup = seeded.cleanup;
+});
+afterEach(async () => {
+	for (const pool of pools.splice(0)) await pool[Symbol.asyncDispose]();
+});
+afterAll(async () => {
+	await cleanup();
+	await app[Symbol.asyncDispose]();
+	await owner[Symbol.asyncDispose]();
+});
+
+describe.skipIf(!live)('WorkerPool', () => {
+	test('start waits for every worker, which name their backends; dispose frees them', async () => {
+		const pool = await startPool({ size: 3 });
+		expect(await pool.check()).toMatchObject({ ok: true, detail: '3/3 workers alive' });
+		// Warm the connection: a worker's pool is lazy beyond the start ping.
+		await pool.run(taskFor(goals[0]!), never);
+		const [first] = await backends('tsundoku-worker-0');
+		expect(first).toBeDefined();
+		await pool[Symbol.asyncDispose]();
+		const gone = await until(async () => (await backends('tsundoku-worker-0')).length === 0, 3000);
+		console.log('workers dispose: backends gone after (ms)', gone);
+		expect(gone).toBeDefined();
+	});
+
+	test('a fold through the pool answers what foldGoal gives inline, and writes snapshots', async () => {
+		const pool = await startPool();
+		spans.reset();
+		const goal = goals[1]!;
+		const result = await pool.run(taskFor(goal), never);
+		if (!result.ok) throw result.error;
+		const expected = await inline(goal);
+		expect(result.value).toEqual({
+			phase: expected.phase,
+			endDate: expected.endDate,
+			today: expected.today,
+			required: expected.required,
+			lastSeq: expected.lastSeq,
+			closedDays: expected.days.length,
+		});
+		expect(result.value.closedDays).toBeGreaterThan(0);
+
+		const span = spans.spans().find((s) => s.name === 'fold');
+		expect(span?.attributes['tsundoku.fold.facts']).toBe(4);
+		expect(span?.attributes['tsundoku.fold.closed_days']).toBe(expected.days.length);
+		for (const key of ['queued_ms', 'load_ms', 'fold_ms', 'write_ms']) {
+			expect(typeof span?.attributes[`tsundoku.fold.${key}`]).toBe('number');
+		}
+		const metric = (await meters.collect()).find(
+			(m) => m.descriptor.name === 'worker_pool.task.duration',
+		);
+		const phases = metric!.dataPoints.map((p) => p.attributes['phase']);
+		expect(phases.toSorted()).toEqual(['fold', 'load', 'queued', 'write']);
+	});
+
+	test('200 concurrent folds over 20 goals finish and keep the main loop under 20 ms (p99)', async () => {
+		const pool = await startPool({ size: 8, queueMax: 300 });
+		// Workers connect lazily: warm each, so the run measures folds and not connections.
+		await Promise.all(goals.slice(0, 8).map((g) => pool.run(taskFor(g, '2026-03-04'), never)));
+		const loop = monitorEventLoopDelay({ resolution: 1 });
+		loop.enable();
+		const began = performance.now();
+		const tasks = Array.from({ length: 200 }, (_, i) =>
+			pool.run(taskFor(goals[i % goals.length]!, i % 2 === 0 ? TODAY : '2026-03-05'), never),
+		);
+		const results = await Promise.all(tasks);
+		const wallMs = performance.now() - began;
+		loop.disable();
+		const p99 = loop.percentile(99) / 1e6;
+		console.log('200 folds / 20 goals', {
+			wallMs: Math.round(wallMs),
+			perSecond: Math.round(200 / (wallMs / 1000)),
+			p99DelayMs: p99,
+			maxDelayMs: loop.max / 1e6,
+		});
+		expect(results.every((r) => r.ok)).toBe(true);
+		expect(p99).toBeLessThan(20);
+	}, 30_000);
+
+	test('aborting a task stuck in a slow query rejects with the reason at once and frees its backend', async () => {
+		const pool = await startPool({ size: 1 });
+		await pool.run(taskFor(goals[2]!), never); // warm
+		const lock = await lockFacts();
+		try {
+			const controller = new AbortController();
+			const running = pool.run(taskFor(goals[2]!, '2026-03-09'), controller.signal);
+			const settled = running.then(
+				() => 'resolved',
+				(error: unknown) => error,
+			);
+			const blocked = await until(
+				async () =>
+					(await backends('tsundoku-worker-0')).some(
+						(b) => b.state === 'active' && b.wait_event_type === 'Lock',
+					),
+				3000,
+			);
+			expect(blocked).toBeDefined();
+
+			const reason = new Error('client went away');
+			const t0 = performance.now();
+			controller.abort(reason);
+			expect(await settled).toBe(reason);
+			const rejectMs = performance.now() - t0;
+			// The worker turned the cancel message into pg_cancel_backend: nothing active any more.
+			const freed = await until(
+				async () => (await backends('tsundoku-worker-0')).every((b) => b.state !== 'active'),
+				1000,
+			);
+			console.log('abort in a blocked query', { rejectMs, freedAfterMs: freed });
+			expect(rejectMs).toBeLessThan(200);
+			expect(freed).toBeDefined();
+			expect(freed!).toBeLessThan(200);
+		} finally {
+			await lock.release();
+		}
+		// The worker survived the cancel and serves the next fold.
+		const next = await pool.run(taskFor(goals[2]!), never);
+		expect(next.ok).toBe(true);
+	}, 20_000);
+
+	test('a worker that crashes is replaced and the next task succeeds', async () => {
+		await meters.collect();
+		const pool = await startPool({
+			size: 1,
+			workerUrl: new URL('../support/workers/crashing-fold.ts', import.meta.url),
+		});
+		const doomed = Bun.randomUUIDv7();
+		const crashed = await pool.run({ userId: doomed, goalId: doomed, today: TODAY }, never);
+		expect(!crashed.ok && crashed.error).toBeInstanceOf(WorkerFailed);
+		const next = await pool.run(taskFor(goals[3]!), never);
+		expect(next.ok).toBe(true);
+		const restarts = (await meters.collect()).find(
+			(m) => m.descriptor.name === 'worker_pool.restarts',
+		);
+		expect(restarts?.dataPoints.map((p) => p.value)).toEqual([1]);
+		expect(await pool.check()).toMatchObject({ ok: true });
+	}, 20_000);
+
+	test('a worker that ignores the cancel is killed after the deadline, its backend cancelled first', async () => {
+		await meters.collect();
+		const pool = await startPool({
+			size: 1,
+			foldTimeoutMs: 400,
+			workerUrl: new URL('../support/workers/deaf-fold.ts', import.meta.url),
+		});
+		const t0 = performance.now();
+		const result = await pool.run(taskFor(goals[4]!), never);
+		const timeoutMs = performance.now() - t0;
+		expect(!result.ok && result.error).toBeInstanceOf(RequestTimeout);
+		expect(timeoutMs).toBeLessThan(900);
+		// Cancel at 400 ms (ignored), kill at 800 ms: the 60 s query is cancelled, not left running.
+		const freed = await until(
+			async () => (await backends('tsundoku-deaf-fold')).every((b) => b.state !== 'active'),
+			3000,
+		);
+		console.log('deaf worker: timeoutMs', timeoutMs, 'backend not active after (ms)', freed);
+		expect(freed).toBeDefined();
+		let restarts = 0;
+		const counted = await until(async () => {
+			const m = (await meters.collect()).find((x) => x.descriptor.name === 'worker_pool.restarts');
+			restarts += m?.dataPoints.reduce((sum, p) => sum + Number(p.value), 0) ?? 0;
+			return restarts > 0;
+		}, 1000);
+		expect(counted).toBeDefined();
+		expect(restarts).toBe(1);
+	}, 20_000);
+
+	test('a full queue is refused with a 503', async () => {
+		const pool = await startPool({ size: 1, queueMax: 1 });
+		await pool.run(taskFor(goals[5]!), never); // warm
+		const lock = await lockFacts();
+		try {
+			const first = pool.run(taskFor(goals[5]!, '2026-03-10'), never);
+			await Bun.sleep(100);
+			const queued = pool.run(taskFor(goals[5]!, '2026-03-11'), never);
+			const refused = await pool.run(taskFor(goals[5]!, '2026-03-12'), never);
+			expect(!refused.ok && refused.error).toBeInstanceOf(PoolSaturated);
+			expect(!refused.ok && httpStatusByKind[refused.error.kind]).toBe(503);
+			await lock.release();
+			expect((await first).ok).toBe(true);
+			expect((await queued).ok).toBe(true);
+		} finally {
+			await lock.release().catch(() => undefined);
+		}
+	}, 20_000);
+
+	test('drain lets a running task finish and refuses new ones', async () => {
+		const pool = await startPool({ size: 1 });
+		await pool.run(taskFor(goals[6]!), never); // warm
+		const lock = await lockFacts();
+		const running = pool.run(taskFor(goals[6]!, '2026-03-10'), never);
+		await Bun.sleep(100);
+		let drained = false;
+		const draining = pool.drain(AbortSignal.timeout(10_000)).then(() => (drained = true));
+		await Bun.sleep(50);
+		const refused = await pool.run(taskFor(goals[6]!), never);
+		expect(!refused.ok && refused.error).toBeInstanceOf(ServiceUnavailable);
+		expect(drained).toBe(false);
+		await lock.release();
+		expect((await running).ok).toBe(true);
+		await draining;
+		expect(drained).toBe(true);
+	}, 20_000);
+
+	test("a task for user A over user B's goal gets nothing (RLS)", async () => {
+		const pool = await startPool();
+		const snapshotsOf = async (goalId: string) =>
+			(await owner.sql`select count(*)::int as n from goal_snapshot where goal_id = ${goalId}`)[0]
+				.n as number;
+		const before = await snapshotsOf(goals[8]!.goalId);
+		const result = await pool.run(
+			{ userId: goals[7]!.userId, goalId: goals[8]!.goalId, today: TODAY },
+			never,
+		);
+		expect(!result.ok && result.error).toBeInstanceOf(GoalNotFound);
+		// Nothing was written for B's goal on A's behalf.
+		expect(await snapshotsOf(goals[8]!.goalId)).toBe(before);
+	});
+
+	test('a signal already aborted rejects without reaching a worker', async () => {
+		const pool = await startPool({ size: 1 });
+		const reason = new Error('gone');
+		await expect(pool.run(taskFor(goals[9]!), AbortSignal.abort(reason))).rejects.toBe(reason);
+	});
+});

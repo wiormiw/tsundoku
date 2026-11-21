@@ -121,7 +121,7 @@ Valkey 4679, OTLP/gRPC 4617, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki
   to be built; there is none today, and a `create` that only calls `new` is noise. `Telemetry` is the one lifetime outside the `ResourceStack`: the logger needs its log provider
   before the stack exists and it is disposed after the stack, so the container calls its `start()`.
 - **A class holds state across calls; everything else is a function.** `Lifecycle` (phase and the
-  root signal), `ResourceStack`, `BunSqlDatabase`, `Valkey`, `Telemetry` (the SDK and its log
+  root signal), `ResourceStack`, `WorkerPool` (queue and slots), `WorkerHandle` (one thread), `BunSqlDatabase`, `Valkey`, `Telemetry` (the SDK and its log
   provider) and `ExportFailureWarner` (when it last warned) are classes with `#private` fields; use
   cases, mappers, route handlers and pure construction (`otlpUrls`, `sdkConfiguration`) are plain
   functions. A test fakes a class with
@@ -318,3 +318,7 @@ exactly those.
     the parent's recorder). A throw fires one `error` event on the parent (message intact) and the
     worker stops answering; `terminate()` of a spinning worker returns in under 1 s and a
     replacement answers. Consequence for the pool: report spans back by message.
+41. **A message posted to a Worker before its script has installed `onmessage` is lost**, silently
+    (observed: a 300 ms top-level await in the worker, `postMessage` right after `new Worker`, the
+    message never arrived; the `open` event fires at once and does not help). The worker posts
+    `online` when its handler is installed and the pool sends `init` only then (`WorkerHandle`).

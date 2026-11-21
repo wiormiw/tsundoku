@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { loadEnv } from '@tsundoku/lib/config';
-import { assertEnvBudgets, assertEnvSafe, Env } from '#src/bootstrap/config.ts';
+import { DEFAULT_RULES } from '@tsundoku/engines/rules';
+import { assertEnvBudgets, assertEnvSafe, Env, rulesFromEnv } from '#src/bootstrap/config.ts';
 
 const required = {
 	DATABASE_URL: 'postgres://u:p@127.0.0.1:4632/db',
@@ -98,6 +99,52 @@ describe('Env', () => {
 			expect(() => assertEnvBudgets({ ...env, [key]: deadline - 1 })).not.toThrow();
 		},
 	);
+
+	test('FOLD_TIMEOUT_MS must fit inside the request deadline', () => {
+		const env = loadEnv(Env, required);
+		expect(() => assertEnvBudgets({ ...env, FOLD_TIMEOUT_MS: env.REQUEST_TIMEOUT_MS })).toThrow(
+			'FOLD_TIMEOUT_MS',
+		);
+	});
+
+	test('the workers pools, the API pool and the control pools must fit in DB_MAX_CONNECTIONS', () => {
+		const env = loadEnv(Env, required);
+		expect(env.DB_MAX_CONNECTIONS).toBe(90);
+		expect(() => assertEnvBudgets(env)).not.toThrow();
+		// 20 workers x (2 + 1) + 10 + 2 = 72 fits in 90; 30 x 3 + 12 = 102 does not.
+		expect(() => assertEnvBudgets({ ...env, WORKER_POOL_SIZE: 20 })).not.toThrow();
+		expect(() => assertEnvBudgets({ ...env, WORKER_POOL_SIZE: 30 })).toThrow('DB_MAX_CONNECTIONS');
+		expect(() =>
+			assertEnvBudgets({ ...env, WORKER_POOL_SIZE: 20, DB_MAX_CONNECTIONS: 71 }),
+		).toThrow('72');
+	});
+
+	test('the worker pool defaults to the cores minus two, at least one', () => {
+		const env = loadEnv(Env, required);
+		expect(env.WORKER_POOL_SIZE).toBe(Math.max(1, navigator.hardwareConcurrency - 2));
+		expect(loadEnv(Env, { ...required, WORKER_POOL_SIZE: '3' }).WORKER_POOL_SIZE).toBe(3);
+		expect(env).toMatchObject({
+			WORKER_DB_POOL_MAX: 2,
+			WORKER_QUEUE_MAX: 1000,
+			FOLD_TIMEOUT_MS: 5000,
+			WORKER_START_TIMEOUT_MS: 5000,
+		});
+	});
+
+	test("the rules default to the engine's and each key overrides one", () => {
+		expect(rulesFromEnv(loadEnv(Env, required))).toEqual(DEFAULT_RULES);
+		const tuned = loadEnv(Env, {
+			...required,
+			RULE_BASE_MULTIPLIER: '1.4',
+			RULE_DUE_WINDOW_DAYS: '3',
+		});
+		expect(rulesFromEnv(tuned)).toEqual({
+			...DEFAULT_RULES,
+			baseMultiplier: 1.4,
+			dueWindowDays: 3,
+		});
+		expect(() => loadEnv(Env, { ...required, RULE_TUNE_STEP: 'x' })).toThrow('RULE_TUNE_STEP');
+	});
 
 	test('debug routes are refused in production', () => {
 		const prod = loadEnv(Env, { ...required, NODE_ENV: 'production', DEBUG_ROUTES: 'true' });

@@ -118,6 +118,12 @@ const rawResponse = (src: string) => {
 /** Code that starts the process (`Bun.serve`, spaced or generic) or installs its signal handlers. */
 const mainOnly = (src: string) => /\bBun\s*\.\s*serve\b|\bhandleSignals\b/.test(strip(src));
 
+/** Code that installs a Worker's message handler (what makes a file a worker's entry point). */
+const workerEntry = (src: string) => /\bself\s*\.\s*onmessage\b/.test(strip(src));
+
+/** Code that starts a Worker thread. */
+const spawnsWorker = (src: string) => /\bnew\s+Worker\s*\(/.test(strip(src));
+
 /**
  * Declarations that belong in a types file: `export interface`, `export type X =`, `export declare`.
  * A class-companion type (`export type X = InstanceType<typeof X>`, `v.InferOutput<typeof X>`)
@@ -822,5 +828,28 @@ describe('structure', () => {
 			if (objectSchema(await read(f))) bad.push(f);
 		}
 		expect(bad).toEqual([]);
+	});
+
+	test('the worker detectors catch the handler and the spawn and ignore look-alikes', () => {
+		expect(workerEntry('self.onmessage = (e) => {};')).toBe(true);
+		expect(workerEntry('self . onmessage = f')).toBe(true);
+		expect(workerEntry('worker.onmessage = f; // self.onmessage')).toBe(false);
+		expect(spawnsWorker('new Worker(new URL("./w.ts", import.meta.url))')).toBe(true);
+		expect(spawnsWorker('const s = "new Worker("; // new Worker(')).toBe(false);
+		expect(spawnsWorker('new WorkerPool({})')).toBe(false);
+	});
+
+	// A worker's module runs on load, so it lives where that is expected: src/workers/ is the
+	// entry-point folder beside main.ts, and the worker handle is the one place that spawns it.
+	test('only src/workers installs a worker handler, and only the worker handle spawns one', async () => {
+		const handlers: string[] = [];
+		const spawners: string[] = [];
+		for (const f of scan('apps/api/src/**/*.ts')) {
+			const src = await read(f);
+			if (workerEntry(src) && !f.startsWith('apps/api/src/workers/')) handlers.push(f);
+			if (spawnsWorker(src) && f !== 'apps/api/src/infra/worker-handle.ts') spawners.push(f);
+		}
+		expect(handlers).toEqual([]);
+		expect(spawners).toEqual([]);
 	});
 });
