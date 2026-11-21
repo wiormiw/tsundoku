@@ -300,3 +300,19 @@ exactly those.
 37. **better-auth 1.7 rate-limit storage is one atomic `consume(key, { window, max })`**
     (`customStorage`); the separate get/set shape is gone. `infra/rate-limit.ts` implements it as a
     Lua token bucket on Valkey's clock and fails open after 500 ms.
+38. **`Worker.terminate()` does not stop a query in flight.** A worker killed mid `pg_sleep(60)`
+    leaves its backend `active` for the whole query (still there after 4 s); only the server frees
+    it (`pg_cancel_backend`, then the socket's close ends the backend). An idle connection is gone in
+    ~25 ms, and cancelling first (`query.cancel()`, errno `57014`, ~2 ms) then terminating frees the
+    backend at once: the pool cancels by message, waits for the answer, and terminates only past a
+    hard deadline, with `statement_timeout` as the backstop. Set `connection: { application_name }`
+    per worker so `pg_stat_activity` can find it. `worker.traps.integration.test.ts` pins this.
+39. **`postMessage` clones twice, and the parent pays the second half.** A worker posting 100k
+    small objects blocks the parent loop ~24 ms in one block (deserialise), not under 5 ms; 50 rows
+    cost 0.4-0.7 ms. Return ids and summaries, never row sets. An `AbortSignal` cannot be posted
+    (`DataCloneError`), so cancellation is a message and the worker owns its own controller.
+40. **A worker has no OpenTelemetry provider and an uncaught throw kills it.** The parent's global
+    provider is invisible there (`startSpan()` is non-recording, trace id all zeros), so spans are
+    reported back by message and recorded in the parent. A throw fires one `error` event on the
+    parent (message intact) and the worker stops answering; a synchronous spin never reads another
+    message but `terminate()` returns at once and a replacement starts clean.
