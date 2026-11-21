@@ -2,7 +2,7 @@ import * as v from 'valibot';
 import { TimeZone } from './auth.ts';
 import { Curriculum } from './curriculum.ts';
 import { DEBT_RATINGS, IsoDate } from './facts.ts';
-import { Count, PositiveInt, Uuid } from './primitives.ts';
+import { Count, PositiveInt, Seq, Uuid } from './primitives.ts';
 
 export const GOAL_PHASES = ['running', 'retrospective', 'ended'] as const;
 export type GoalPhase = (typeof GOAL_PHASES)[number];
@@ -18,7 +18,6 @@ export const DAY_STATUSES = [
 export type DayStatus = (typeof DAY_STATUSES)[number];
 
 const Month = v.pipe(v.string(), v.regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'YYYY-MM'));
-const Seq = v.pipe(v.string(), v.regex(/^\d+$/));
 
 /**
  * A debt item: owed in the activity's unit until paid, flagged overdue past `dueByK`. `FoldCarry.debt`
