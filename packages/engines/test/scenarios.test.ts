@@ -78,7 +78,7 @@ function mismatches(expectation: Expectation, view: GoalStateView): string[] {
 		diffs.push(`daysCount: want ${expectation.daysCount}, got ${view.days.length}`);
 	}
 	if (expectation.requiredExactly !== undefined) {
-		const want = expectation.requiredExactly;
+		const want = expectation.requiredExactly as unknown as readonly { activityId: string }[];
 		if (want.length !== view.required.length) {
 			diffs.push(`requiredExactly: want ${want.length} entries, got ${view.required.length}`);
 		}
