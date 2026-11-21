@@ -301,18 +301,20 @@ exactly those.
     (`customStorage`); the separate get/set shape is gone. `infra/rate-limit.ts` implements it as a
     Lua token bucket on Valkey's clock and fails open after 500 ms.
 38. **`Worker.terminate()` does not stop a query in flight.** A worker killed mid `pg_sleep(60)`
-    leaves its backend `active` for the whole query (still there after 4 s); only the server frees
-    it (`pg_cancel_backend`, then the socket's close ends the backend). An idle connection is gone in
-    within one 25 ms poll (0.4-26 ms), and cancelling first (`query.cancel()`, errno `57014`,
-    ~2 ms) then terminating likewise (0.5-26 ms); both are pinned under 2 s: the pool cancels by message, waits for the answer, and terminates only past a
-    hard deadline, with `statement_timeout` as the backstop. Set `connection: { application_name }`
+    leaves its backend `active` (still there after a 4 s deadline); `pg_cancel_backend` from the
+    server ends the query. An idle connection, or one whose query was cancelled first
+    (`query.cancel()` raises `57014`, the connection stays usable), is gone well under 2 s after
+    `terminate()` (a few tens of ms locally; the tests bound it at 2 s). Consequence for the pool,
+    not an observation: cancel by message, wait for the answer, terminate only past a hard
+    deadline, with `statement_timeout` as the backstop. Set `connection: { application_name }`
     per worker so `pg_stat_activity` can find it. `worker.traps.integration.test.ts` pins this.
-39. **`postMessage` clones twice, and the parent pays the second half.** A worker posting 100k
-    small objects blocks the parent loop ~24 ms in one block (deserialise), not under 5 ms; 50 rows
-    cost 0.4-0.7 ms (the test asserts the 100k max exceeds 5x the 50-row max). Return ids and summaries, never row sets. An `AbortSignal` cannot be posted
-    (`DataCloneError`), so cancellation is a message and the worker owns its own controller.
+39. **`postMessage` clones twice, and the parent pays the second half.** The parent's loop stalls
+    when a worker posts 100k small objects (deserialise): the test asserts that stall is more than
+    5x the one for a 50-row result (observed tens of ms against about 1 ms; the small one is
+    bounded under 20 ms). Return ids and summaries, never row sets. An `AbortSignal` cannot be
+    posted (`DataCloneError`), so cancellation is a message and the worker owns its controller.
 40. **A worker has no OpenTelemetry provider and an uncaught throw kills it.** The parent's global
-    provider is invisible there (`startSpan()` is non-recording, trace id all zeros), so spans are
-    reported back by message and recorded in the parent. A throw fires one `error` event on the
-    parent (message intact) and the worker stops answering; a synchronous spin never reads another
-    message but `terminate()` returns at once and a replacement starts clean.
+    provider is invisible there (`startSpan()` is non-recording, trace id 32 zeros, no span reaches
+    the parent's recorder). A throw fires one `error` event on the parent (message intact) and the
+    worker stops answering; `terminate()` of a spinning worker returns in under 1 s and a
+    replacement answers. Consequence for the pool: report spans back by message.
