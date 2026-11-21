@@ -74,6 +74,20 @@ function mismatches(expectation: Expectation, view: GoalStateView): string[] {
 			else diffs.push(...subsetDiff(`${name}[${id}]`, want, got));
 		}
 	}
+	if (expectation.daysCount !== undefined && view.days.length !== expectation.daysCount) {
+		diffs.push(`daysCount: want ${expectation.daysCount}, got ${view.days.length}`);
+	}
+	if (expectation.requiredExactly !== undefined) {
+		const want = expectation.requiredExactly;
+		if (want.length !== view.required.length) {
+			diffs.push(`requiredExactly: want ${want.length} entries, got ${view.required.length}`);
+		}
+		for (const entry of want) {
+			const got = view.required.find((r) => r.activityId === entry.activityId);
+			if (got === undefined) diffs.push(`requiredExactly[${entry.activityId}]: missing`);
+			else diffs.push(...subsetDiff(`requiredExactly[${entry.activityId}]`, entry, got));
+		}
+	}
 	for (const date of expectation.absentDays ?? []) {
 		if (view.days.some((d) => d.date === date)) diffs.push(`days[${date}]: should be absent`);
 	}

@@ -156,7 +156,8 @@
 						"k": 4
 					}
 				],
-				"required": []
+				"daysCount": 5,
+				"requiredExactly": []
 			}
 		},
 		{

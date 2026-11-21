@@ -114,7 +114,9 @@
 			"expect": {
 				"phase": "retrospective",
 				"endDate": "2026-03-04",
-				"activeDaysUsed": 3
+				"activeDaysUsed": 3,
+				"daysCount": 3,
+				"requiredExactly": []
 			}
 		},
 		{
