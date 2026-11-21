@@ -97,6 +97,9 @@ export const Env = v.object({
 	// A late fact makes a snapshot stale; the fold steps back this many snapshots, then from scratch.
 	FOLD_SNAPSHOT_STEPS: int({ min: 1, default: 8 }),
 
+	// Facts one POST /facts may carry; more is a 400 and the client sends them in batches.
+	FACTS_PUSH_MAX: int({ min: 1, default: 500 }),
+
 	// The engine's rules (packages/engines/src/rules.ts says what each means).
 	RULE_BASE_MULTIPLIER: decimal(DEFAULT_RULES.baseMultiplier),
 	RULE_DUE_WINDOW_DAYS: int({ min: 0, default: DEFAULT_RULES.dueWindowDays }),

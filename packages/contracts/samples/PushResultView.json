@@ -1,0 +1,12 @@
+{
+	"results": [
+		{ "id": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61", "outcome": "stored" },
+		{ "id": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a62", "outcome": "duplicate" },
+		{
+			"id": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a63",
+			"outcome": "rejected",
+			"reason": "offline_mark_too_late"
+		}
+	],
+	"lastSeq": "42"
+}

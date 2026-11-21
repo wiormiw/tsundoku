@@ -35,6 +35,8 @@ const catalogue: Record<string, readonly [code: string, status: number]> = {
 	GoalNotDrafting: ['goals.not_drafting', 409],
 	InvalidCurriculum: ['goals.invalid_curriculum', 422],
 	StartDateInPast: ['goals.start_date_in_past', 400],
+	UnknownDevice: ['journal.unknown_device', 400],
+	TooManyFacts: ['journal.too_many_facts', 400],
 	ContentTooLarge: ['common.request.payload_too_large', 400],
 	// The route-level ceiling on uploads answers 413 with the same code (Task 6 of Plan 3).
 	PayloadTooLarge: ['common.request.payload_too_large', 413],

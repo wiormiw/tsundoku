@@ -1,0 +1,36 @@
+import type { SqlTarget } from '@tsundoku/db';
+import type { PushFactsBody, RegisterDeviceBody, RejectionReason } from '@tsundoku/contracts';
+import type { Logger } from '@tsundoku/lib/log';
+
+export interface JournalModuleDeps {
+	/** `asUser` runs on it and cancels through it; a `BunSqlDatabase` satisfies it. */
+	database: SqlTarget;
+	logger: Logger;
+	/** `FACTS_PUSH_MAX`: the most facts one push may carry. */
+	factsPushMax: number;
+}
+
+export interface RegisterDeviceInput {
+	userId: string;
+	body: RegisterDeviceBody;
+}
+
+export interface PushFactsInput {
+	userId: string;
+	body: PushFactsBody;
+}
+
+/** What the rules need to know about one goal of the user. */
+export interface GoalFacts {
+	status: string;
+	timezone: string;
+	/** Activities of the current plan; empty before one is approved. */
+	activityIds: ReadonlySet<string>;
+	areaIds: ReadonlySet<string>;
+}
+
+/** The user's goals by id, as `classifyFact` reads them. */
+export type GoalsById = ReadonlyMap<string, GoalFacts>;
+
+/** `undefined` accepts the fact. */
+export type Verdict = RejectionReason | undefined;
