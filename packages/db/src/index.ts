@@ -24,6 +24,7 @@ export { asUser } from './rls.ts';
 export { eraseAudit, recordAudit } from './audit.ts';
 export {
 	appendFacts,
+	lockUserLog,
 	latestReadableSnapshotBefore,
 	latestSnapshotBefore,
 	knownFactIds,

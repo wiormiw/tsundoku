@@ -1,4 +1,12 @@
-import { appendFacts, asUser, knownFactIds, lastSeqOf, touchDevice, type Tx } from '@tsundoku/db';
+import {
+	appendFacts,
+	asUser,
+	knownFactIds,
+	lastSeqOf,
+	lockUserLog,
+	touchDevice,
+	type Tx,
+} from '@tsundoku/db';
 import { isClientFact, type PushResultView, type PushedFact } from '@tsundoku/contracts';
 import { FactIdTaken, TooManyFacts, UnknownDevice, type AppError } from '@tsundoku/lib/errors';
 import { err, ok, type Result } from '@tsundoku/lib/result';
@@ -9,8 +17,8 @@ import { classifyFact } from '#src/modules/journal/use-cases/classify-fact.ts';
 type PushResult = PushResultView['results'][number];
 
 /**
- * Takes the facts a device made. Each is classified against its goal first, then the accepted ones
- * are appended in one transaction, so a failure leaves nothing. An id that belongs to another user
+ * Takes the facts a device made. The user's log is locked first, then each fact is classified against
+ * its goal and the accepted ones are appended in one transaction, so a failure leaves nothing. An id that belongs to another user
  * rolls that append back whole; those ids are answered `id_taken` and the push runs once more
  * without them, in a fresh transaction. Results come in input order.
  */
@@ -41,12 +49,16 @@ function pushOnce(
 		{ userId, signal, operation: 'journal.push_facts', logger: deps.logger },
 		async (tx: Tx) => {
 			if (!(await touchDevice(tx, userId, body.deviceId))) return err(new UnknownDevice());
+			// Before anything is read: a concurrent push of the same fact then finishes first, so this
+			// one sees it as known and answers duplicate whatever the goal has become (Ruling X).
+			await lockUserLog(tx, userId);
 			const goalIds = body.facts.flatMap((f) => (f.goalId === null ? [] : [f.goalId]));
 			const goals = await goalsForPush(tx, userId, goalIds);
 
 			// Idempotency first: a fact this user already has is a duplicate whatever the rules say now.
 			const known = await knownFactIds(
 				tx,
+				userId,
 				body.facts.map((f) => f.id),
 			);
 			// One verdict per fact; a taken id is refused whatever else is true of it.
@@ -69,7 +81,8 @@ function pushOnce(
 			const results: PushResult[] = body.facts.map((f, i) => {
 				const reason = verdicts[i];
 				if (reason !== undefined) return { id: f.id, outcome: 'rejected', reason };
-				// The same id twice in one push: the first is stored, a repeat is a duplicate.
+				// The same id twice in one push: the first accepted copy is stored and later copies are
+				// duplicates (the first copy may itself have been rejected).
 				const repeat = seen.has(f.id);
 				seen.add(f.id);
 				return {

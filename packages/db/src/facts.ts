@@ -8,6 +8,18 @@ import { first, one, pgArray } from './sql.ts';
 import type { AppendResult, GoalSnapshotRow, NewFact, Tx, UnreadableSnapshot } from './types.ts';
 
 /**
+ * Takes the user's log lock: a no-op bump of the `user_seq` row, held to the end of the
+ * transaction. Whoever holds it is the only writer of the user's log, so what a transaction reads
+ * after taking it cannot change under it. Idempotent, and creates the row for a new user.
+ */
+export async function lockUserLog(tx: Tx, userId: string): Promise<void> {
+	await tx
+		.insert(userSeq)
+		.values({ userId, lastSeq: 0n })
+		.onConflictDoUpdate({ target: userSeq.userId, set: { lastSeq: sql`${userSeq.lastSeq} + 0` } });
+}
+
+/**
  * Appends facts for one user, giving each the next `seq` in input order. Idempotent by id: a known
  * id is skipped and reported. The no-op bump of `user_seq` takes its row lock first, so two
  * concurrent appends are serialized and neither sees a stale view of what is already logged.
@@ -20,14 +32,12 @@ export async function appendFacts(
 	userId: string,
 	facts: readonly NewFact[],
 ): Promise<Result<AppendResult, FactIdTaken>> {
-	await tx
-		.insert(userSeq)
-		.values({ userId, lastSeq: 0n })
-		.onConflictDoUpdate({ target: userSeq.userId, set: { lastSeq: sql`${userSeq.lastSeq} + 0` } });
+	await lockUserLog(tx, userId);
 	const existing = new Set(
 		(
 			await tx.execute<{ id: string }>(
-				sql`select id from fact where id = any(${pgArray(facts.map((f) => f.id))}::uuid[])`,
+				sql`select id from fact where user_id = ${userId}::uuid
+					and id = any(${pgArray(facts.map((f) => f.id))}::uuid[])`,
 			)
 		).map((r) => r.id),
 	);
@@ -74,11 +84,15 @@ export async function appendFacts(
 	return ok({ appended, duplicates });
 }
 
-/** Which of `ids` the user already has as facts; another user's are hidden by row-level security. */
-export async function knownFactIds(tx: Tx, ids: readonly string[]): Promise<Set<string>> {
+/** Which of `ids` the user already has as facts (filtered by user, and hidden by row-level security besides). */
+export async function knownFactIds(
+	tx: Tx,
+	userId: string,
+	ids: readonly string[],
+): Promise<Set<string>> {
 	if (ids.length === 0) return new Set();
 	const rows = await tx.execute<{ id: string }>(
-		sql`select id from fact where id = any(${pgArray(ids)}::uuid[])`,
+		sql`select id from fact where user_id = ${userId}::uuid and id = any(${pgArray(ids)}::uuid[])`,
 	);
 	return new Set(rows.map((r) => r.id));
 }
