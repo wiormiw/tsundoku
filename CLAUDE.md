@@ -5,7 +5,9 @@ Postgres 18, Valkey 8, InferDI, OpenTelemetry, better-auth. Done: slice 1, the b
 (`apps/api`: HTTP shell, config, lifecycle, health, telemetry; `packages/{lib,db,contracts}`), and
 slice 2, auth and row-level security (better-auth with bearer sessions, native Google sign-in,
 `/me`, `asUser`, migrations), and slice 3, the engine (`packages/engines`: the fold, 30 scenario
-tables; `WorkerPool` and the fold worker in `apps/api`). The design lives in `docs/specs/` (local, gitignored; read it if
+tables; `WorkerPool` and the fold worker in `apps/api`), and slice 4, goals, journal and sync
+(`POST /goals`, plan approval, `POST /devices`, `POST /facts`, state, Today, `GET /sync/pull`, the
+cached and coalesced state). The design lives in `docs/specs/` (local, gitignored; read it if
 present).
 
 Bun is usually off PATH here: `export PATH="$HOME/.bun/bin:$PATH"`.
@@ -43,8 +45,8 @@ side. `packages/engines` is the fold (`foldGoal`, `DEFAULT_RULES`) with `scenari
 
 Tests mirror it under `apps/api/test/` (`bootstrap/`, `middleware/`, `modules/<m>/`, `infra/`);
 shared helpers (`testApp`, `recordMetrics`, the Valkey/Postgres probes, `openDatabase`,
-`testAuth`, `testUsers`, the memory fakes) are in `test/support/`. The modules are `health` and
-`auth`. A module is `createXModule(deps): Module`, and `bootstrap/app.ts`
+`testAuth`, `testUsers`, the memory fakes) are in `test/support/`. The modules are `health`, `auth`,
+`goals`, `journal`, `progress` and `sync`. A module is `createXModule(deps): Module`, and `bootstrap/app.ts`
 mounts every module's `routes`; routers translate a use case's result through `reply`, use cases
 hold the logic.
 
@@ -123,6 +125,12 @@ Valkey 4679, OTLP/gRPC 4617, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki
   and `v.objectWithRest` appear only in `packages/contracts/src/**` and `bootstrap/config.ts`; a
   route's query or body schema is a contract export (`*Query`, with a sample in `samples/`). The
   structure test enforces both rules (it is a text heuristic: see its comment for the gaps).
+- **State is cached by `lastSeq` and coalesced.** `loadState` reads the goal's last `seq`, looks in
+  the Valkey cache under `state:<user>:<goal>:<lastSeq>:<today>` (a new fact is a new key, so
+  nothing is invalidated), and on a miss shares one pool fold per key through a `Singleflight`
+  that re-checks the cache. Clients push only `CLIENT_FACT_TYPES`; `goal.created` and
+  `plan.approved` are written by the goals use cases. A push rejection reads the fact and its
+  goal, never another fact of the batch.
 - **Everything with a lifetime is a `Resource`** (`@tsundoku/lib`: `name`, optional `start`,
   `drain`, `check`, and `Symbol.asyncDispose`) added to a `ResourceStack` in startup order. Drain
   and disposal run in reverse and keep going past a failure. Constructors are sync and
@@ -334,3 +342,7 @@ exactly those.
     (observed: a 300 ms top-level await in the worker, `postMessage` right after `new Worker`, the
     message never arrived; the `open` event fires at once and does not help). The worker posts
     `online` when its handler is installed and the pool sends `init` only then (`WorkerHandle`).
+42. **InferDI `override` refuses a `registerValue` key** (`clock`, `env`): values are cached when
+    registered, so it throws "already been resolved". `buildContainer(env, clock)` takes the clock as
+    a parameter; a test that must count pool runs reads `container.get('workerPool')` once, before
+    `start`, and wraps its `run` on the instance (`goals.integration.test.ts`).
