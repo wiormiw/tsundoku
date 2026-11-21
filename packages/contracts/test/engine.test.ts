@@ -103,10 +103,33 @@ describe('Curriculum', () => {
 });
 
 describe('GoalStateView', () => {
+	const sample = async (): Promise<any> =>
+		Bun.file(new URL('../samples/GoalStateView.json', import.meta.url)).json();
+
 	test('parses an empty running state', async () => {
-		const sample: unknown = await Bun.file(
-			new URL('../samples/GoalStateView.json', import.meta.url),
-		).json();
-		expect(v.safeParse(GoalStateView, sample).success).toBe(true);
+		expect(v.safeParse(GoalStateView, await sample()).success).toBe(true);
+	});
+
+	test('parses a retrospective state with plans and debt', async () => {
+		const state = await sample();
+		const item = { activityId: id(1), areaId: id(2), amount: 4, createdK: 3, dueByK: 5 };
+		state.phase = 'retrospective';
+		state.days.push({ date: '2026-01-03', status: 'retrospective', k: null });
+		state.debt = [{ activityId: id(1), amount: 4, overdue: true }];
+		state.carry.plans = [{ effectiveFrom: '2026-01-01', curriculum }];
+		state.carry.debt = [item];
+		state.carry.pendingMarks = [{ date: '2026-01-09', marked: true }];
+		const parsed = v.safeParse(GoalStateView, state);
+		expect(parsed.success).toBe(true);
+		expect(JSON.parse(JSON.stringify(state))).toEqual(state);
+	});
+
+	test('rejects a debt item with a negative amount', async () => {
+		const state = await sample();
+		state.carry.debt = [{ activityId: id(1), areaId: id(2), amount: -1, createdK: 0, dueByK: 2 }];
+		expect(v.safeParse(GoalStateView, state).success).toBe(false);
+		const view = await sample();
+		view.debt = [{ activityId: id(1), amount: -1, overdue: false }];
+		expect(v.safeParse(GoalStateView, view).success).toBe(false);
 	});
 });

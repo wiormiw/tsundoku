@@ -708,8 +708,8 @@ describe('structure', () => {
 		expect(isTypesFile('packages/lib/src/mytypes.ts')).toBe(false);
 	});
 
-	// lib, contracts and engines are libraries: a module declares the types it offers (contracts infer them
-	// beside their schemas). Classes are values and stay put.
+	// lib, contracts and engines are libraries: a module declares the types it offers (contracts
+	// infer them beside their schemas). Classes are values and stay put.
 	test('exported types live in types files', async () => {
 		const bad: string[] = [];
 		for (const f of scan('apps/api/src/**/*.ts', 'packages/*/src/**/*.ts')) {

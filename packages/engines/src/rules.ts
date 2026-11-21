@@ -19,7 +19,7 @@ export interface Rules {
 	bankruptcyReplanScale: number;
 }
 
-export const DEFAULT_RULES: Rules = {
+export const DEFAULT_RULES: Readonly<Rules> = {
 	baseMultiplier: 1.25,
 	dueWindowDays: 2,
 	dailyCapRatio: 1.5,
