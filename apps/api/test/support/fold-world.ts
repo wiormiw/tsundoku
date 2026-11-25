@@ -4,7 +4,7 @@ import type { WorkerPoolOptions } from '#src/infra/types.ts';
 import { appDatabaseUrl } from './infra.ts';
 import { defaults } from './env.ts';
 import { silentLogger } from '@tsundoku/lib/log';
-import { DEFAULT_RULES } from '@tsundoku/engines/rules';
+import { DEFAULT_RULES } from '#src/engine/rules.ts';
 
 export interface SeededGoal {
 	userId: string;
@@ -13,10 +13,7 @@ export interface SeededGoal {
 
 const scenario = JSON.parse(
 	readFileSync(
-		new URL(
-			'../../../../packages/engines/scenarios/debt-shortfall-then-payment.json',
-			import.meta.url,
-		),
+		new URL('../engine/scenarios/debt-shortfall-then-payment.json', import.meta.url),
 		'utf8',
 	),
 ) as { facts: Array<{ type: string; occurredAt: string; data: unknown }> };

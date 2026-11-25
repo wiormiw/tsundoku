@@ -714,12 +714,13 @@ describe('structure', () => {
 		expect(isTypesFile('packages/lib/src/mytypes.ts')).toBe(false);
 	});
 
-	// lib, contracts and engines are libraries: a module declares the types it offers (contracts
+	// lib, contracts and the engine are libraries: a module declares the types it offers (contracts
 	// infer them beside their schemas). Classes are values and stay put.
 	test('exported types live in types files', async () => {
 		const bad: string[] = [];
 		for (const f of scan('apps/api/src/**/*.ts', 'packages/*/src/**/*.ts')) {
-			if (isTypesFile(f) || /^packages\/(?:lib|contracts|engines)\/src\//.test(f)) continue;
+			if (isTypesFile(f) || /^(?:packages\/(?:lib|contracts)|apps\/api\/src\/engine)\//.test(f))
+				continue;
 			for (const d of exportedTypeDecls(await read(f))) bad.push(`${f}: ${d}`);
 		}
 		expect(bad).toEqual([]);
@@ -779,31 +780,33 @@ describe('structure', () => {
 		expect(bad).toEqual([]);
 	});
 
-	// The engines are pure rules: no runtime, I/O or workspace dependency but the contracts, so a fold
+	// The engine is pure rules: no runtime, I/O or workspace dependency but the contracts, so a fold
 	// can run in a worker, a test or a client without dragging anything in.
 	const leavesEngines = (file: string, src: string) =>
 		specifiers(src).filter((s) => {
 			if (s === 'valibot' || s === '@tsundoku/contracts') return false;
 			const to = resolveSpec(file, s);
-			return to === undefined || !to.startsWith('packages/engines/src/');
+			return to === undefined || !to.startsWith('apps/api/src/engine/');
 		});
 
-	test('the engines-purity detector flags runtime, node, workspace and out-of-package imports', () => {
-		const from = 'packages/engines/src/rules.ts';
+	test('the engine-purity detector flags runtime, node, workspace and out-of-engine imports', () => {
+		const from = 'apps/api/src/engine/rules.ts';
 		expect(leavesEngines(from, "import { x } from 'bun';")).toHaveLength(1);
 		expect(leavesEngines(from, "import { readFile } from 'node:fs';")).toHaveLength(1);
 		expect(leavesEngines(from, "import { Db } from '@tsundoku/db';")).toHaveLength(1);
 		expect(leavesEngines(from, "import { x } from '@tsundoku/lib/errors';")).toHaveLength(1);
 		expect(leavesEngines(from, "import { x } from '../../lib/src/errors.ts';")).toHaveLength(1);
+		expect(leavesEngines(from, "import { x } from '#src/infra/valkey.ts';")).toHaveLength(1);
+		expect(leavesEngines(from, "import { x } from '#src/engine/fold.ts';")).toEqual([]);
 		expect(leavesEngines(from, "import * as v from 'valibot';")).toEqual([]);
 		expect(leavesEngines(from, "import { Fact } from '@tsundoku/contracts';")).toEqual([]);
 		expect(leavesEngines(from, "import { x } from './rules.ts';")).toEqual([]);
 		expect(leavesEngines(from, "export * from './fold/day.ts';")).toEqual([]);
 	});
 
-	test('engines import only valibot, contracts and their own files', async () => {
+	test('the engine imports only valibot, contracts and its own files', async () => {
 		const bad: string[] = [];
-		for (const f of scan('packages/engines/src/**/*.ts')) {
+		for (const f of scan('apps/api/src/engine/**/*.ts')) {
 			for (const s of leavesEngines(f, await read(f))) bad.push(`${f} -> ${s}`);
 		}
 		expect(bad).toEqual([]);

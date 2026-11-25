@@ -1,6 +1,6 @@
 import * as v from 'valibot';
 import { StateView } from '@tsundoku/contracts';
-import { rulesKey, type Rules } from '@tsundoku/engines/rules';
+import { rulesKey, type Rules } from '#src/engine/rules.ts';
 import { untilAborted } from '@tsundoku/lib/abort';
 import type { FailOpenOptions, FoldTask, StateCache } from '#src/infra/types.ts';
 import type { Valkey } from '#src/infra/valkey.ts';

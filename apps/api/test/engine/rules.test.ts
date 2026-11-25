@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { DEFAULT_RULES } from '@tsundoku/engines';
+import { DEFAULT_RULES } from '#src/engine/index.ts';
 
 test('DEFAULT_RULES holds the spec values exactly', () => {
 	expect(DEFAULT_RULES).toEqual({

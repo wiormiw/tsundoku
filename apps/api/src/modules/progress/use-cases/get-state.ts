@@ -1,4 +1,4 @@
-import { localDate } from '@tsundoku/engines';
+import { localDate } from '#src/engine/index.ts';
 import { asUser } from '@tsundoku/db';
 import type { StateView } from '@tsundoku/contracts';
 import { GoalNotFound, type AppError } from '@tsundoku/lib/errors';

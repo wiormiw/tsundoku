@@ -9,7 +9,7 @@ import {
 	str,
 	url,
 } from '@tsundoku/lib/config';
-import { DEFAULT_RULES, type Rules } from '@tsundoku/engines/rules';
+import { DEFAULT_RULES, type Rules } from '#src/engine/rules.ts';
 import { MAIL_TRANSPORTS } from '#src/infra/mailer.ts';
 import {
 	DEFAULT_OBSERVABILITY_LEVEL,
@@ -106,7 +106,7 @@ export const Env = v.object({
 	// Facts one GET /sync/pull page carries at most, and the size of a page when none is asked.
 	SYNC_PULL_PAGE_MAX: int({ min: 1, default: 500 }),
 
-	// The engine's rules (packages/engines/src/rules.ts says what each means).
+	// The engine's rules (apps/api/src/engine/rules.ts says what each means).
 	RULE_BASE_MULTIPLIER: decimal(DEFAULT_RULES.baseMultiplier),
 	RULE_DUE_WINDOW_DAYS: int({ min: 0, default: DEFAULT_RULES.dueWindowDays }),
 	RULE_DAILY_CAP_RATIO: decimal(DEFAULT_RULES.dailyCapRatio),

@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import * as v from 'valibot';
 import { StateView } from '@tsundoku/contracts';
 import { captureLogger } from '@tsundoku/lib/testing';
-import { DEFAULT_RULES } from '@tsundoku/engines/rules';
+import { DEFAULT_RULES } from '#src/engine/rules.ts';
 import { createStateCache, stateCachePrefix } from '#src/infra/state-cache.ts';
 import { isValkeyReachable, openValkey } from '../support/infra.ts';
 import { stateCacheContract } from './state-cache.contract.ts';

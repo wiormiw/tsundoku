@@ -5,7 +5,7 @@ import {
 	type GoalStateView,
 	GoalStateView as GoalStateViewSchema,
 } from '@tsundoku/contracts';
-import { foldGoal } from '@tsundoku/engines';
+import { foldGoal } from '#src/engine/index.ts';
 import { expandFacts, loadScenario, rulesOf, scenarioFiles } from './support/scenarios.ts';
 
 /** Whether `expected` (a subset) holds in `actual`: a key present in `expected` must be equal. */

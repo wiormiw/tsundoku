@@ -27,10 +27,10 @@ off or out of quota: you write the curriculum yourself. Prompts will not be logg
 
 A goal's state is not stored; it is **folded** from an append-only log of facts (`goal.created`,
 `plan.approved`, `activity.logged`, OFFLINE marks, ratings, retrospective decisions). `foldGoal`
-in `packages/engines` is a pure function: facts, today's date and the rules in, the goal's state
+in `apps/api/src/engine` is a pure function: facts, today's date and the rules in, the goal's state
 out (each day met, short, skipped, offline or missed; the debt and its multiplier; what is required
 today; bankruptcy and the retrospective phase). It is specified by 30 scenario tables
-(`packages/engines/scenarios`), each a list of facts and the state expected on given days, plus a
+(`apps/api/test/engine/scenarios`), each a list of facts and the state expected on given days, plus a
 property test that resuming from a snapshot equals a full fold.
 
 Folding runs in a `WorkerPool` of Bun workers. A task carries ids, not data: the worker reads the
