@@ -4,7 +4,7 @@ A goal tracker (the improvement of rnd) in a Bun monorepo: Bun 1.4, Hono, Valibo
 Postgres 18, Valkey 8, InferDI, OpenTelemetry, better-auth. Done: slice 1, the backend skeleton
 (`apps/api`: HTTP shell, config, lifecycle, health, telemetry; `packages/{lib,db,contracts}`), and
 slice 2, auth and row-level security (better-auth with bearer sessions, native Google sign-in,
-`/me`, `asUser`, migrations), and slice 3, the engine (`packages/engines`: the fold, 30 scenario
+`/me`, `asUser`, migrations), and slice 3, the engine (`apps/api/src/engine`: the fold, 30 scenario
 tables; `WorkerPool` and the fold worker in `apps/api`), and slice 4, goals, journal and sync
 (`POST /goals`, plan approval, `POST /devices`, `POST /facts`, state, Today, `GET /sync/pull`, the
 cached and coalesced state). The design lives in `docs/specs/` (local, gitignored; read it if
@@ -41,7 +41,8 @@ modules/<m>/     <m>.module.ts, <m>.types.ts, router/<m>.router.ts, use-cases/<v
 
 `workers/` (`apps/api/src/workers/`) holds what runs inside a fold worker thread (`fold.worker.ts`,
 `fold-task.ts`, `protocol.ts`); `infra/worker-pool.ts` and `worker-handle.ts` are the main-thread
-side. `packages/engines` is the fold (`foldGoal`, `DEFAULT_RULES`) with `scenarios/*.json` tables.
+side. `engine/` is the fold (`foldGoal`, `DEFAULT_RULES`); its tests and the
+`scenarios/*.json` tables are in `test/engine/`.
 
 Tests mirror it under `apps/api/test/` (`bootstrap/`, `middleware/`, `modules/<m>/`, `infra/`);
 shared helpers (`testApp`, `recordMetrics`, the Valkey/Postgres probes, `openDatabase`,
@@ -55,9 +56,9 @@ Valkey 4679, OTLP/gRPC 4617, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki
 
 ## Rules
 
-- **Engines are pure.** `packages/engines` does no I/O, reads no clock (`today` is an input), uses no
-  randomness, and imports only `valibot`, `@tsundoku/contracts` and `Temporal`; a structure test
-  enforces it. Its tunables are `Env` keys (`RULE_*`) defaulting to `DEFAULT_RULES`.
+- **The engine is pure.** `apps/api/src/engine` does no I/O, reads no clock (`today` is an input), uses no
+  randomness, and imports only `valibot`, `@tsundoku/contracts`, `Temporal` and files inside `src/engine/`; a
+  structure test enforces it. Its tunables are `Env` keys (`RULE_*`) defaulting to `DEFAULT_RULES`.
 - **Ids go to the worker, small summaries come back.** A fold task is `{ userId, goalId, today }`: the
   worker loads facts and snapshots itself under `asUser` and writes the snapshots; the main thread
   never ships facts through `postMessage` (cloning costs the sender more than the fold) and gets a
@@ -86,7 +87,7 @@ Valkey 4679, OTLP/gRPC 4617, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki
 - **Exported types live in types files.** In `apps/api/src` and `packages/db`, every *exported*
   `interface` and `type` alias is declared in a `types.ts` (`<m>.types.ts`, `<area>.types.ts`); an
   unexported one stays in the file that uses it. Not covered: `packages/lib/src/**`,
-  `packages/contracts/src/**` and `packages/engines/src/**` (all libraries, above), and class-companion types
+  `packages/contracts/src/**` and `apps/api/src/engine/**` (libraries, above), and class-companion types
   (`export type X = InstanceType<typeof X>`, `v.InferOutput<typeof X>`), which stay beside their
   value. A module may re-export a moved type (`export type { X } from './types.ts'`) to keep its
   public import path. Derived types (`ReturnType<typeof f>`) go in `types.ts` through

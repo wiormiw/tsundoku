@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { GoalStateView } from '@tsundoku/contracts';
-import { foldGoal } from '@tsundoku/engines';
+import { foldGoal } from '#src/engine/index.ts';
 import { expandFacts, loadScenario, rulesOf, scenarioFiles } from './support/scenarios.ts';
 
 const nextDay = (date: string) => Temporal.PlainDate.from(date).add({ days: 1 }).toString();

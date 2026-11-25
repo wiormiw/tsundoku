@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import * as v from 'valibot';
 import { Fact, type GoalStateView } from '@tsundoku/contracts';
-import { foldGoal, rulesKey } from '@tsundoku/engines';
+import { foldGoal, rulesKey } from '#src/engine/index.ts';
 import { expandFacts, loadScenario, rulesOf, scenarioFiles } from './support/scenarios.ts';
 
 const timezoneOf = (facts: readonly Fact[]): string => {

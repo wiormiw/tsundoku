@@ -10,7 +10,7 @@ import {
 } from './goal-state.ts';
 import { Count, Seq, Uuid } from './primitives.ts';
 
-// A day-by-day fixture for the fold, read by the engines' tests and later by the Rust and Kotlin
+// A day-by-day fixture for the fold, read by the engine's tests and later by the Rust and Kotlin
 // clients, so every object is strict. A fact is the Fact envelope without the fields a scenario has
 // no use for: `id`, `goalId` and `receivedAt` are filled in when the test expands it into a Fact
 // (which then validates `data`), and `seq` defaults to the fact's position, starting at 1.

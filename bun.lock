@@ -20,7 +20,6 @@
         "@opentelemetry/api": "~1.10.0",
         "@tsundoku/contracts": "workspace:*",
         "@tsundoku/db": "workspace:*",
-        "@tsundoku/engines": "workspace:*",
         "@tsundoku/lib": "workspace:*",
         "better-auth": "1.7.18",
         "drizzle-orm": "1.0.0-rc.5",
@@ -48,13 +47,6 @@
       },
       "devDependencies": {
         "drizzle-kit": "1.0.0-rc.5",
-      },
-    },
-    "packages/engines": {
-      "name": "@tsundoku/engines",
-      "dependencies": {
-        "@tsundoku/contracts": "workspace:*",
-        "valibot": "1.5.0",
       },
     },
     "packages/lib": {
@@ -275,8 +267,6 @@
     "@tsundoku/contracts": ["@tsundoku/contracts@workspace:packages/contracts"],
 
     "@tsundoku/db": ["@tsundoku/db@workspace:packages/db"],
-
-    "@tsundoku/engines": ["@tsundoku/engines@workspace:packages/engines"],
 
     "@tsundoku/lib": ["@tsundoku/lib@workspace:packages/lib"],
 

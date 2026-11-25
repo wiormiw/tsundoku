@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { Activity, Area, Curriculum, Milestone } from '@tsundoku/contracts';
-import { validateCurriculum, type GoalHeader } from '@tsundoku/engines';
+import { validateCurriculum, type GoalHeader } from '#src/engine/index.ts';
 
 const id = () => Bun.randomUUIDv7();
 

@@ -7,7 +7,7 @@ import {
 	upsertSnapshots,
 	type GoalSnapshotRow,
 } from '@tsundoku/db';
-import { foldGoal, rulesKey } from '@tsundoku/engines';
+import { foldGoal, rulesKey } from '#src/engine/index.ts';
 import { GoalNotFound } from '@tsundoku/lib/errors';
 import { err, ok, type Result } from '@tsundoku/lib/result';
 import type { GoalStateView, StateView } from '@tsundoku/contracts';

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { loadEnv } from '@tsundoku/lib/config';
-import { DEFAULT_RULES } from '@tsundoku/engines/rules';
+import { DEFAULT_RULES } from '#src/engine/rules.ts';
 import { assertEnvBudgets, assertEnvSafe, Env, rulesFromEnv } from '#src/bootstrap/config.ts';
 
 const required = {

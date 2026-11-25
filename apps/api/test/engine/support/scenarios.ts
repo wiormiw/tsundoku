@@ -1,9 +1,9 @@
 import { readdirSync } from 'node:fs';
 import * as v from 'valibot';
 import { Fact, FoldScenario } from '@tsundoku/contracts';
-import { DEFAULT_RULES, type Rules } from '@tsundoku/engines';
+import { DEFAULT_RULES, type Rules } from '#src/engine/index.ts';
 
-const dir = new URL('../../scenarios/', import.meta.url);
+const dir = new URL('../scenarios/', import.meta.url);
 
 export const scenarioFiles: string[] = readdirSync(dir)
 	.filter((file) => file.endsWith('.json'))

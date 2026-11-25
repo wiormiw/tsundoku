@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { allowanceCap, isBeforeLocalMidnight, localDate, monthKey } from '../src/calendar.ts';
+import { allowanceCap, isBeforeLocalMidnight, localDate, monthKey } from '#src/engine/calendar.ts';
 
 const JAKARTA = 'Asia/Jakarta';
 

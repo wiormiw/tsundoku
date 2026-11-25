@@ -1,6 +1,6 @@
 import { asUser, currentPlan, factsAfter, goalViews, goalsOf } from '@tsundoku/db';
 import type { GoalDetailView, GoalState, SyncPullView } from '@tsundoku/contracts';
-import { localDate } from '@tsundoku/engines';
+import { localDate } from '#src/engine/index.ts';
 import type { AppError } from '@tsundoku/lib/errors';
 import { err, ok, type Result } from '@tsundoku/lib/result';
 import type { PullInput, SyncModuleDeps } from '#src/modules/sync/sync.types.ts';

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { foldGoal } from '@tsundoku/engines';
+import { foldGoal } from '#src/engine/index.ts';
 import { loadGoalFacts, setGoalStatus } from '@tsundoku/db';
-import { DEFAULT_RULES } from '@tsundoku/engines/rules';
+import { DEFAULT_RULES } from '#src/engine/rules.ts';
 import { approvePlan } from '#src/modules/goals/use-cases/approve-plan.ts';
 import { createGoal } from '#src/modules/goals/use-cases/create-goal.ts';
 import { getGoal } from '#src/modules/goals/use-cases/get-goal.ts';

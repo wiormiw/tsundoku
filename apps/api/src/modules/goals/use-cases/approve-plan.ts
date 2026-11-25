@@ -1,4 +1,4 @@
-import { validateCurriculum } from '@tsundoku/engines';
+import { validateCurriculum } from '#src/engine/index.ts';
 import {
 	appendFacts,
 	asUser,

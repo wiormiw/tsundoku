@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { rm } from 'node:fs/promises';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { loadGoalFacts, asUser } from '@tsundoku/db';
-import { foldGoal, DEFAULT_RULES } from '@tsundoku/engines';
+import { foldGoal, DEFAULT_RULES } from '#src/engine/index.ts';
 import {
 	GoalNotFound,
 	PoolSaturated,

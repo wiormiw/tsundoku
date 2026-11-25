@@ -11,7 +11,7 @@ import {
 	type Tx,
 } from '@tsundoku/db';
 import { withRollback } from '@tsundoku/db/testing';
-import { DEFAULT_RULES, foldGoal } from '@tsundoku/engines';
+import { DEFAULT_RULES, foldGoal } from '#src/engine/index.ts';
 import { GoalNotFound } from '@tsundoku/lib/errors';
 import { ok } from '@tsundoku/lib/result';
 import { foldForUser } from '#src/workers/fold-task.ts';

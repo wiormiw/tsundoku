@@ -1,6 +1,6 @@
 import type { StateView } from '@tsundoku/contracts';
 import type { Db, DatabaseOptions, SqlTarget, Tx, UnreadableSnapshot } from '@tsundoku/db';
-import type { Rules } from '@tsundoku/engines/rules';
+import type { Rules } from '#src/engine/rules.ts';
 import type { AppError, ErrorKind } from '@tsundoku/lib/errors';
 import type { Result } from '@tsundoku/lib/result';
 import type { WorkerHandle } from '#src/infra/worker-handle.ts';
