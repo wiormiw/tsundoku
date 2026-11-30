@@ -12,6 +12,14 @@ present).
 
 Bun is usually off PATH here: `export PATH="$HOME/.bun/bin:$PATH"`.
 
+## The .NET engine (`engine/`)
+
+The fold also exists as a pure C# engine (`engine/`, .NET 11 / C# 15, `Tsundoku.Engine.slnx`), checked against the same
+`apps/api/test/engine/scenarios` tables and benchmarked with BenchmarkDotNet (a goal-year folds in about 350 µs).
+Plan: compile it with Native AOT to a shared library and call it in-process from `bun:ffi` inside the existing
+`WorkerPool` workers (they keep loading facts under `asUser`; only the fold call changes). Not wired yet.
+Test: `export PATH="$HOME/dotnet:$PATH"; cd engine && dotnet test --solution Tsundoku.Engine.slnx` (from `engine/`, where its global.json picks the test runner).
+
 ## Commands (from the repository root)
 
 ```

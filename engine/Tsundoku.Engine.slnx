@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Tsundoku.Engine/Tsundoku.Engine.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Tsundoku.Engine.Tests/Tsundoku.Engine.Tests.csproj" />
+  </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/Tsundoku.Benchmarks/Tsundoku.Benchmarks.csproj" />
+  </Folder>
+</Solution>
