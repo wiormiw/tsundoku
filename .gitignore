@@ -5,6 +5,10 @@ docs/
 
 # Dependencies and build output
 node_modules/
+bin/
+obj/
+TestResults/
+BenchmarkDotNet.Artifacts/
 dist/
 target/
 build/
