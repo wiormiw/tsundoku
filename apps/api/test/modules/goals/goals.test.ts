@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { foldGoal } from '#src/engine/index.ts';
 import { loadGoalFacts, setGoalStatus } from '@tsundoku/db';
-import { DEFAULT_RULES } from '#src/engine/rules.ts';
+import { engine } from '../../support/engine.ts';
 import { approvePlan } from '#src/modules/goals/use-cases/approve-plan.ts';
 import { createGoal } from '#src/modules/goals/use-cases/create-goal.ts';
 import { getGoal } from '#src/modules/goals/use-cases/get-goal.ts';
@@ -119,7 +118,7 @@ maybe('goals use cases', () => {
 
 			const facts = await loadGoalFacts(tx, userId, made.value.id);
 			expect(facts.map((f) => f.type)).toEqual(['goal.created', 'plan.approved']);
-			const state = foldGoal({ facts, today: '2026-11-23', rules: DEFAULT_RULES });
+			const { state } = engine.fold({ facts, today: '2026-11-23', rules: {}, keepClosed: 0 });
 			expect(facts[1]).toMatchObject({
 				goalId: made.value.id,
 				data: { planVersion: 1, curriculum },
@@ -134,6 +133,26 @@ maybe('goals use cases', () => {
 			expect(state.carry.areas.map((a) => a.areaId)).toEqual(made.value.areas.map((a) => a.id));
 			expect(state.carry.plans).toHaveLength(1);
 			expect(state.carry.plans[0]?.curriculum).toEqual(curriculum);
+		});
+	});
+
+	test('create and approve each publish facts.appended with the seq they wrote, after commit', async () => {
+		await inRollback(async (deps, tx) => {
+			const userId = await insertUser(tx);
+			const sent: unknown[] = [];
+			const d = { ...goalsDeps(deps.database), publish: (...args: unknown[]) => sent.push(args) };
+			const made = await createGoal(d, { userId, body: createBody(1) }, signal());
+			if (!made.ok) throw made.error;
+			const curriculum = curriculumFor(made.value);
+			await approvePlan(d, { userId, goalId: made.value.id, body: { curriculum } }, signal());
+			const seqs = (await loadGoalFacts(tx, userId, made.value.id)).map((f) => f.seq);
+			expect(sent).toEqual(
+				seqs.map((lastSeq) => [userId, { type: 'facts.appended', v: 1, data: { lastSeq } }]),
+			);
+			// A refused create writes nothing and tells nobody.
+			sent.length = 0;
+			await createGoal(d, { userId, body: createBody(1, { startDate: '2000-01-01' }) }, signal());
+			expect(sent).toEqual([]);
 		});
 	});
 

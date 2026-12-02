@@ -9,7 +9,8 @@ import {
 	str,
 	url,
 } from '@tsundoku/lib/config';
-import { DEFAULT_RULES, type Rules } from '#src/engine/rules.ts';
+import { ENGINE_LIBRARY } from '#src/infra/engine.ts';
+import type { RuleOverrides } from '#src/infra/types.ts';
 import { MAIL_TRANSPORTS } from '#src/infra/mailer.ts';
 import {
 	DEFAULT_OBSERVABILITY_LEVEL,
@@ -28,13 +29,17 @@ const ratio = (fallback: number, max = 1) =>
 		v.maxValue(max, `must be at most ${max}`),
 	);
 
-// A non-negative decimal, for the engine's rule numbers (`int` can't express 1.25).
-const decimal = (fallback: number) =>
-	v.pipe(
-		v.optional(v.string(), String(fallback)),
-		v.transform(Number),
-		v.number('must be a number'),
-		v.minValue(0, 'must be at least 0'),
+// One of the engine's rule numbers, unset unless the deployment overrides it: the defaults live in
+// the .NET engine (Rules.cs), which also checks a value's type (an integer rule refuses 2.5) and
+// that the rules cohere, when the API starts.
+const rule = () =>
+	v.optional(
+		v.pipe(
+			v.string(),
+			v.transform(Number),
+			v.number('must be a number'),
+			v.minValue(0, 'must be at least 0'),
+		),
 	);
 
 // Every core but two, at most 4: warm throughput did not grow measurably past 4 workers on a
@@ -106,17 +111,30 @@ export const Env = v.object({
 	// Facts one GET /sync/pull page carries at most, and the size of a page when none is asked.
 	SYNC_PULL_PAGE_MAX: int({ min: 1, default: 500 }),
 
-	// The engine's rules (apps/api/src/engine/rules.ts says what each means).
-	RULE_BASE_MULTIPLIER: decimal(DEFAULT_RULES.baseMultiplier),
-	RULE_DUE_WINDOW_DAYS: int({ min: 0, default: DEFAULT_RULES.dueWindowDays }),
-	RULE_DAILY_CAP_RATIO: decimal(DEFAULT_RULES.dailyCapRatio),
-	RULE_ESCALATION_STEP: decimal(DEFAULT_RULES.escalationStep),
-	RULE_MULTIPLIER_MAX: decimal(DEFAULT_RULES.multiplierMax),
-	RULE_BASE_MIN: decimal(DEFAULT_RULES.baseMin),
-	RULE_BASE_MAX: decimal(DEFAULT_RULES.baseMax),
-	RULE_TUNE_STEP: decimal(DEFAULT_RULES.tuneStep),
-	RULE_BANKRUPTCY_FLOOR_RATIO: decimal(DEFAULT_RULES.bankruptcyFloorRatio),
-	RULE_BANKRUPTCY_REPLAN_SCALE: decimal(DEFAULT_RULES.bankruptcyReplanScale),
+	// Sockets. A ticket waits this long for its upgrade, and is good for one.
+	REALTIME_TICKET_TTL_S: int({ min: 5, max: 300, default: 30 }),
+	// A user's next socket past this closes their oldest.
+	WS_MAX_PER_USER: int({ min: 1, default: 5 }),
+	// Bun pings a quiet socket before this and closes one that stays silent past it.
+	WS_IDLE_TIMEOUT_S: int({ min: 8, max: 960, default: 120 }),
+	// A larger frame closes the socket (Bun enforces it).
+	WS_MAX_MESSAGE_BYTES: int({ min: 1024, default: 65_536 }),
+	// A slow consumer whose unsent output passes this is closed, instead of buffering without end.
+	WS_BACKPRESSURE_LIMIT_BYTES: int({ min: 65_536, default: 1_048_576 }),
+
+	// The .NET engine's shared library; by default where `bun run engine:build` puts it.
+	ENGINE_LIBRARY_PATH: str({ default: ENGINE_LIBRARY }),
+	// The engine's rules (engine/src/Tsundoku.Engine/Rules.cs says what each means and holds the defaults).
+	RULE_BASE_MULTIPLIER: rule(),
+	RULE_DUE_WINDOW_DAYS: rule(),
+	RULE_DAILY_CAP_RATIO: rule(),
+	RULE_ESCALATION_STEP: rule(),
+	RULE_MULTIPLIER_MAX: rule(),
+	RULE_BASE_MIN: rule(),
+	RULE_BASE_MAX: rule(),
+	RULE_TUNE_STEP: rule(),
+	RULE_BANKRUPTCY_FLOOR_RATIO: rule(),
+	RULE_BANKRUPTCY_REPLAN_SCALE: rule(),
 
 	VALKEY_URL: url(),
 	VALKEY_CONNECT_TIMEOUT_MS: int({ min: 100, default: 2000 }),
@@ -212,25 +230,31 @@ export function assertEnvBudgets(env: Env): void {
 	}
 }
 
-/** The engine's rules as configured: each `RULE_*` key, defaulting to `DEFAULT_RULES`. */
-export function rulesFromEnv(env: Env): Rules {
-	return {
-		baseMultiplier: env.RULE_BASE_MULTIPLIER,
-		dueWindowDays: env.RULE_DUE_WINDOW_DAYS,
-		dailyCapRatio: env.RULE_DAILY_CAP_RATIO,
-		escalationStep: env.RULE_ESCALATION_STEP,
-		multiplierMax: env.RULE_MULTIPLIER_MAX,
-		baseMin: env.RULE_BASE_MIN,
-		baseMax: env.RULE_BASE_MAX,
-		tuneStep: env.RULE_TUNE_STEP,
-		bankruptcyFloorRatio: env.RULE_BANKRUPTCY_FLOOR_RATIO,
-		bankruptcyReplanScale: env.RULE_BANKRUPTCY_REPLAN_SCALE,
-	};
+// Each rule's setting, by the engine's name for the rule.
+const RULE_SETTINGS = {
+	baseMultiplier: 'RULE_BASE_MULTIPLIER',
+	dueWindowDays: 'RULE_DUE_WINDOW_DAYS',
+	dailyCapRatio: 'RULE_DAILY_CAP_RATIO',
+	escalationStep: 'RULE_ESCALATION_STEP',
+	multiplierMax: 'RULE_MULTIPLIER_MAX',
+	baseMin: 'RULE_BASE_MIN',
+	baseMax: 'RULE_BASE_MAX',
+	tuneStep: 'RULE_TUNE_STEP',
+	bankruptcyFloorRatio: 'RULE_BANKRUPTCY_FLOOR_RATIO',
+	bankruptcyReplanScale: 'RULE_BANKRUPTCY_REPLAN_SCALE',
+} as const satisfies Record<string, keyof Env>;
+
+/** The rules the deployment overrides: each `RULE_*` key that is set, by the engine's name. */
+export function rulesFromEnv(env: Env): RuleOverrides {
+	return Object.fromEntries(
+		Object.entries(RULE_SETTINGS).flatMap(([rule, key]) =>
+			env[key] === undefined ? [] : [[rule, env[key]]],
+		),
+	);
 }
 
 /** Startup check: settings that are fine on a laptop and wrong in production. */
 export function assertEnvSafe(env: Env): void {
-	assertRulesCoherent(rulesFromEnv(env));
 	if (env.DEBUG_ROUTES && env.NODE_ENV === 'production') {
 		throw new Error(
 			'Invalid environment configuration:\n  DEBUG_ROUTES=true is not allowed when NODE_ENV=production.',
@@ -245,25 +269,6 @@ export function assertEnvSafe(env: Env): void {
 	if (env.MAIL_TRANSPORT === 'log' && env.NODE_ENV === 'production') {
 		throw new Error(
 			'Invalid environment configuration:\n  MAIL_TRANSPORT=log is not allowed when NODE_ENV=production.',
-		);
-	}
-}
-
-/** The rules must order the way the engine assumes, or multipliers and floors go nonsensical. */
-function assertRulesCoherent(rules: Rules): void {
-	const problems: string[] = [];
-	if (!(rules.baseMin <= rules.baseMultiplier && rules.baseMultiplier <= rules.baseMax)) {
-		problems.push('RULE_BASE_MIN <= RULE_BASE_MULTIPLIER <= RULE_BASE_MAX');
-	}
-	if (!(rules.baseMax <= rules.multiplierMax))
-		problems.push('RULE_BASE_MAX <= RULE_MULTIPLIER_MAX');
-	if (!(rules.bankruptcyReplanScale > 0 && rules.bankruptcyReplanScale <= 1)) {
-		problems.push('0 < RULE_BANKRUPTCY_REPLAN_SCALE <= 1');
-	}
-	if (!(rules.dailyCapRatio >= 1)) problems.push('RULE_DAILY_CAP_RATIO >= 1');
-	if (problems.length > 0) {
-		throw new Error(
-			`Invalid environment configuration:\n  rules must satisfy ${problems.join('; ')}.`,
 		);
 	}
 }

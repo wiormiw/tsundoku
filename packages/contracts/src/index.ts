@@ -10,5 +10,6 @@ export * from './meta.ts';
 export * from './primitives.ts';
 export * from './problem.ts';
 export * from './progress.ts';
+export * from './realtime.ts';
 export * from './sync-scenario.ts';
 export * from './sync.ts';

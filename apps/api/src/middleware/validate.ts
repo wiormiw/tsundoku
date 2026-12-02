@@ -1,13 +1,9 @@
 import { validator } from 'hono/validator';
 import * as v from 'valibot';
-import { ValidationFailed } from '@tsundoku/lib/errors';
+import { validationFailed } from '#src/shared/validation.ts';
 
 interface ValidateOptions {
-	/**
-	 * Name a failing field but never quote its message. Valibot's messages can echo the value they
-	 * rejected, and some inputs (a PKCE verifier, a one-time code) must not come back in an error
-	 * or reach a log.
-	 */
+	/** Name a failing field but never quote its message (see `validationFailed`). */
 	redact?: boolean;
 }
 
@@ -19,12 +15,7 @@ function checked<S extends v.GenericSchema>(
 ): v.InferOutput<S> {
 	const parsed = v.safeParse(schema, value);
 	if (parsed.success) return parsed.output;
-	const issues = parsed.issues.map((issue) => ({
-		path: v.getDotPath(issue) ?? '',
-		message: redact ? 'invalid' : issue.message,
-	}));
-	const title = redact ? undefined : parsed.issues[0]?.message;
-	throw new ValidationFailed(title, { details: { issues } });
+	throw validationFailed(parsed.issues, redact);
 }
 
 /**

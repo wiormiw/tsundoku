@@ -30,3 +30,4 @@ local.properties
 
 # Throw away bench, just for theory proofing
 bench/
+engine/artifacts/

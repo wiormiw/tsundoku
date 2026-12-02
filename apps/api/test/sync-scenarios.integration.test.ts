@@ -14,6 +14,7 @@ import { Lifecycle } from '@tsundoku/lib/lifecycle';
 import { silentLogger } from '@tsundoku/lib/log';
 import { createApp } from '#src/bootstrap/app.ts';
 import type { WorkerPool } from '#src/infra/worker-pool.ts';
+import { engine } from './support/engine.ts';
 import { createGoalsModule } from '#src/modules/goals/goals.module.ts';
 import { createHealthModule } from '#src/modules/health/health.module.ts';
 import { createJournalModule } from '#src/modules/journal/journal.module.ts';
@@ -98,8 +99,13 @@ function appFor(userId: string, now: string) {
 				checks: async () => ({ database: { ok: true }, valkey: { ok: true } }),
 				budgetMs: httpLimits.budgetMs,
 			}),
-			createGoalsModule({ database, logger, clock }),
-			createJournalModule({ database, logger, factsPushMax: defaults.FACTS_PUSH_MAX }),
+			createGoalsModule({ database, logger, clock, engine, publish: () => {} }),
+			createJournalModule({
+				database,
+				logger,
+				factsPushMax: defaults.FACTS_PUSH_MAX,
+				publish: () => {},
+			}),
 			createProgressModule(progress),
 			createSyncModule({
 				database,

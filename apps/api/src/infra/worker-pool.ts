@@ -295,6 +295,7 @@ export class WorkerPool implements Resource {
 				type: 'init',
 				database: { ...this.#options.database, applicationName: `tsundoku-worker-${slot.index}` },
 				rules: this.#options.rules,
+				engineLibraryPath: this.#options.engineLibraryPath,
 				snapshotSteps: this.#options.snapshotSteps,
 			},
 			startTimeoutMs: this.#options.startTimeoutMs,

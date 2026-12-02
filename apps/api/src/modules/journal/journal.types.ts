@@ -5,6 +5,7 @@ import type {
 	RegisterDeviceBody,
 	RejectionReason,
 } from '@tsundoku/contracts';
+import type { Publish } from '#src/shared/ws/types.ts';
 import type { Logger } from '@tsundoku/lib/log';
 
 export interface JournalModuleDeps {
@@ -13,6 +14,8 @@ export interface JournalModuleDeps {
 	logger: Logger;
 	/** `FACTS_PUSH_MAX`: the most facts one push may carry. */
 	factsPushMax: number;
+	/** Tells the user's other devices about facts this module wrote. */
+	publish: Publish;
 }
 
 export interface RegisterDeviceInput {

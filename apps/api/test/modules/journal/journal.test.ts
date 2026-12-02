@@ -33,6 +33,25 @@ maybe('journal use cases', () => {
 		});
 	});
 
+	test('a push that stores publishes facts.appended with the new last seq; a repeat publishes nothing', async () => {
+		await inRollback(async (deps, tx) => {
+			const userId = await insertUser(tx);
+			const dev = device();
+			await registerDevice(deps, { userId, body: dev }, signal());
+			const goal = await seedGoal(tx, userId);
+			const sent: unknown[] = [];
+			const d = { ...deps, publish: (...args: unknown[]) => sent.push(args) };
+			const body = { deviceId: dev.id, facts: [logged(goal)] };
+			const first = await pushFacts(d, { userId, body }, signal());
+			if (!first.ok) throw first.error;
+			expect(sent).toEqual([
+				[userId, { type: 'facts.appended', v: 1, data: { lastSeq: first.value.lastSeq } }],
+			]);
+			await pushFacts(d, { userId, body }, signal());
+			expect(sent).toHaveLength(1);
+		});
+	});
+
 	test('a mixed batch answers each fact exactly and stores only the stored ones', async () => {
 		await inRollback(async (deps, tx) => {
 			const userId = await insertUser(tx);

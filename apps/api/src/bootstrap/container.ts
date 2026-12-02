@@ -8,9 +8,12 @@ import { systemClock, type Clock } from '@tsundoku/lib/time';
 import { rulesFromEnv, type Env } from '#src/bootstrap/config.ts';
 import { createAuth } from '#src/infra/auth.ts';
 import { createAuthCodeStore } from '#src/infra/auth-codes.ts';
+import { createEngine } from '#src/infra/engine.ts';
 import { createLogMailer } from '#src/infra/mailer.ts';
 import { AUTH_RATE_LIMIT_PREFIX, createRateLimitStore } from '#src/infra/rate-limit.ts';
 import { createStateCache, stateCachePrefix } from '#src/infra/state-cache.ts';
+import { RealtimeHub } from '#src/infra/realtime-hub.ts';
+import { createTicketStore } from '#src/infra/realtime-tickets.ts';
 import { RuntimeMetrics } from '#src/infra/runtime-metrics.ts';
 import { Valkey } from '#src/infra/valkey.ts';
 import { WorkerPool } from '#src/infra/worker-pool.ts';
@@ -21,7 +24,7 @@ import { WorkerPool } from '#src/infra/worker-pool.ts';
  * each resource, and disposal releases in reverse.
  */
 export function buildContainer(env: Env, clock: Clock = systemClock) {
-	// Once: the workers fold under these rules and the state cache is namespaced by them.
+	// Once: the workers fold under these overrides and the state cache is namespaced by them.
 	const rules = rulesFromEnv(env);
 	return (
 		new Container()
@@ -82,6 +85,18 @@ export function buildContainer(env: Env, clock: Clock = systemClock) {
 			)
 			// Not a Resource: it borrows Valkey's command connection.
 			.registerFactory('authCodes', (c) => createAuthCodeStore(c.get('valkey')))
+			// Not a Resource: it borrows Valkey's command connection.
+			.registerFactory('tickets', (c) => createTicketStore(c.get('valkey')))
+			// Subscribes on Valkey's subscriber connection when it starts; Valkey closes that connection.
+			.registerFactory(
+				'realtime',
+				(c) =>
+					new RealtimeHub({
+						valkey: c.get('valkey'),
+						maxPerUser: env.WS_MAX_PER_USER,
+						logger: c.get('logger'),
+					}),
+			)
 			// Not a Resource either: buckets live in Valkey, shared by every API instance.
 			.registerFactory('rateLimit', (c) =>
 				createRateLimitStore(c.get('valkey'), {
@@ -90,10 +105,12 @@ export function buildContainer(env: Env, clock: Clock = systemClock) {
 					timeoutMs: env.RATE_LIMIT_TIMEOUT_MS,
 				}),
 			)
+			// Not a Resource: the library is loaded on the first call and stays for the process.
+			.registerFactory('engine', () => createEngine(env.ENGINE_LIBRARY_PATH))
 			// Not a Resource: it borrows Valkey's command connection, and fails open.
 			.registerFactory('stateCache', (c) =>
 				createStateCache(c.get('valkey'), {
-					prefix: stateCachePrefix(rules),
+					prefix: stateCachePrefix(c.get('engine').rulesKey(rules)),
 					ttlS: env.STATE_CACHE_TTL_S,
 					jitterRatio: env.CACHE_TTL_JITTER_RATIO,
 					timeoutMs: env.STATE_CACHE_TIMEOUT_MS,
@@ -142,6 +159,7 @@ export function buildContainer(env: Env, clock: Clock = systemClock) {
 							},
 						},
 						rules,
+						engineLibraryPath: env.ENGINE_LIBRARY_PATH,
 						control: c.get('database').control,
 						logger: c.get('logger'),
 					}),

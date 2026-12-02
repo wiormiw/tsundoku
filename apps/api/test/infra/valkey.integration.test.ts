@@ -169,32 +169,78 @@ describe.skipIf(!live || Bun.env['TSUNDOKU_DOCKER_TESTS'] !== '1')('valkey outag
 		console.log('auto-reconnect recovery after start ->', recoveryMs, 'ms');
 	}, 30_000);
 
-	test('a command queued while the server is down is retried after reconnect', async () => {
+	test('a command while the server is down fails at once: no offline queue', async () => {
 		const valkey = open(valkeyUrl);
 		await valkey.start(signal());
 		await docker('stop');
-		let outcome: string;
 		try {
 			await Bun.sleep(300);
 			const began = performance.now();
-			const pending = valkey.command.get('tsundoku:test:inflight').then(
-				(v) => `resolved ${String(v)}`,
-				(error: Error) => `rejected: ${error.message}`,
+			const error = await valkey.command.get('tsundoku:test:inflight').then(
+				() => undefined,
+				(e: { code?: string }) => e,
 			);
-			await Bun.sleep(500);
-			await docker('start');
-			outcome = await pending;
-			console.log(
-				'command issued while down ->',
-				outcome,
-				`${Math.round(performance.now() - began)} ms`,
-			);
+			expect(error?.code).toBe('ERR_REDIS_CONNECTION_CLOSED');
+			expect(performance.now() - began).toBeLessThan(100);
 		} finally {
-			await docker('start').catch(() => {});
+			await docker('start');
 		}
 		await until(healthy(valkey), 10_000);
-		expect(outcome).toBeString();
 	}, 30_000);
+
+	// Trap 12: past maxRetries Bun gives up and the client stays dead with Valkey back, until
+	// connect(). Pinned with a small budget, so a Bun that changes this shows up here.
+	test('a client past its maxRetries stays dead after the server is back, until connect()', async () => {
+		const raw = new RedisClient(valkeyUrl, {
+			autoReconnect: true,
+			maxRetries: 2,
+			enableOfflineQueue: false,
+		});
+		await raw.connect();
+		let gaveUp = false;
+		raw.onclose = () => {
+			gaveUp = true;
+		};
+		await docker('stop');
+		try {
+			await until(async () => gaveUp, 10_000);
+		} finally {
+			await docker('start');
+		}
+		await until(healthy(open(valkeyUrl)), 10_000);
+		expect(await raw.send('PING', []).catch((e: { code?: string }) => e.code)).toBe(
+			'ERR_REDIS_CONNECTION_CLOSED',
+		);
+		await raw.connect();
+		expect(await raw.send('PING', [])).toBe('PONG');
+		raw.close();
+	}, 30_000);
+
+	// Longer than Bun's default budget (20 retries ran out after 32 s): ours never gives up.
+	test('both connections come back by themselves after an outage past the default retry budget', async () => {
+		const valkey = open(valkeyUrl);
+		await valkey.start(signal());
+		const heard: string[] = [];
+		const listen = () => valkey.subscriber.subscribe('tsundoku:test:outage', (m) => heard.push(m));
+		await listen();
+		let reconnected = false;
+		valkey.subscriber.onconnect = () => {
+			reconnected = true;
+			void valkey.subscriber.unsubscribe('tsundoku:test:outage').then(listen);
+		};
+		await docker('stop');
+		try {
+			await Bun.sleep(45_000);
+		} finally {
+			await docker('start');
+		}
+		const recoveryMs = await until(healthy(valkey), 15_000);
+		console.log('recovered after a 45 s outage in', recoveryMs, 'ms');
+		await until(async () => reconnected, 15_000);
+		await Bun.sleep(200);
+		await valkey.command.publish('tsundoku:test:outage', 'back');
+		await until(async () => heard.includes('back'), 5000);
+	}, 90_000);
 
 	test('a command already sent when the connection drops', async () => {
 		const valkey = open(valkeyUrl);

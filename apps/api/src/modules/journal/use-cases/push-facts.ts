@@ -32,9 +32,16 @@ export async function pushFacts(
 		return err(new TooManyFacts(undefined, { details: { max: deps.factsPushMax } }));
 	}
 	const first = await pushOnce(deps, input, signal, new Set());
-	if (first.ok || !(first.error instanceof FactIdTaken)) return first;
-	const taken = new Set(first.error.details?.['ids'] as string[]);
-	return pushOnce(deps, input, signal, taken);
+	const result =
+		first.ok || !(first.error instanceof FactIdTaken)
+			? first
+			: await pushOnce(deps, input, signal, new Set(first.error.details?.['ids'] as string[]));
+	// After the commit, and only when the log grew: a push of duplicates tells nobody anything.
+	if (result.ok && result.value.results.some((r) => r.outcome === 'stored')) {
+		const { lastSeq } = result.value;
+		deps.publish(input.userId, { type: 'facts.appended', v: 1, data: { lastSeq } });
+	}
+	return result;
 }
 
 function pushOnce(

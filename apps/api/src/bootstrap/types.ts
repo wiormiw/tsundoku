@@ -3,6 +3,7 @@ import type { Lifecycle, ResourceStack } from '@tsundoku/lib/lifecycle';
 import type { Logger } from '@tsundoku/lib/log';
 import type { buildContainer } from '#src/bootstrap/container.ts';
 import type { Env } from '#src/bootstrap/config.ts';
+import type { RealtimeHub } from '#src/infra/realtime-hub.ts';
 import type { AppEnv, Authenticate, HttpDeps } from '#src/shared/http/types.ts';
 
 /** What a feature module hands the app: a name, and the routes `createApp` mounts at the root. */
@@ -17,6 +18,8 @@ export interface Started {
 	env: Env;
 	logger: Logger;
 	lifecycle: Lifecycle;
+	/** Closed by `stop` before the server, which waits for open sockets otherwise. */
+	realtime: Pick<RealtimeHub, 'closeAll'>;
 }
 
 /** What `listen` and `stop` need of the server. */

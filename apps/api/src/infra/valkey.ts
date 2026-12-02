@@ -1,5 +1,6 @@
 import { RedisClient } from 'bun';
 import { isAbortOf, untilAborted } from '@tsundoku/lib/abort';
+import { ServiceUnavailable } from '@tsundoku/lib/errors';
 import type { ConnectionOptions, HealthResult, Resource } from '@tsundoku/lib/lifecycle';
 import type { Logger } from '@tsundoku/lib/log';
 import { tracedChild } from '@tsundoku/lib/tracing';
@@ -23,6 +24,13 @@ export class Valkey implements Resource {
 	constructor(options: ValkeyOptions) {
 		this.#command = new RedisClient(options.url, {
 			autoReconnect: true,
+			// Bun gives up after maxRetries (20 by default: 32 s measured) and the client stays dead
+			// with Valkey back (trap 12). The largest value Bun accepts (a u32) never runs out, so it
+			// comes back by itself however long the outage.
+			maxRetries: 0xffff_ffff,
+			// Without a queue, a command while disconnected fails at once instead of piling up for the
+			// whole outage and firing all at once on reconnect: callers fail open or answer 503.
+			enableOfflineQueue: false,
 			connectionTimeout: options.connectTimeoutMs,
 		});
 		this.#log = options.logger.child({ component: 'valkey' });
@@ -49,7 +57,7 @@ export class Valkey implements Resource {
 		try {
 			if (this.#disposal) throw closed();
 			await untilAborted(this.#command.connect(), limit);
-			// duplicate() opens a second connection with the same options.
+			// duplicate() opens a second connection with the same options (the retry and queue ones too).
 			const pending = this.#command.duplicate();
 			let subscriber: RedisClient;
 			try {
@@ -105,5 +113,23 @@ export class Valkey implements Resource {
 			this.#log.info('valkey connections closed');
 		})();
 		return this.#disposal;
+	}
+}
+
+/**
+ * The work, with a Valkey that is down as a 503 (Retry-After) rather than a 500: for callers that
+ * need Valkey and cannot fail open. The client rejects at once while disconnected and reconnects
+ * by itself, so the client's retry finds it back.
+ */
+export async function orUnavailable<T>(work: Promise<T>): Promise<T> {
+	try {
+		return await work;
+	} catch (error) {
+		if ((error as { code?: unknown }).code === 'ERR_REDIS_CONNECTION_CLOSED') {
+			throw new ServiceUnavailable('A service the API needs is unavailable. Try again shortly.', {
+				cause: error,
+			});
+		}
+		throw error;
 	}
 }

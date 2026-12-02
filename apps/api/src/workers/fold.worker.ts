@@ -9,6 +9,7 @@ import type {
 	FoldTaskDeps,
 	OutboundMessage,
 } from '#src/infra/types.ts';
+import { createEngine } from '#src/infra/engine.ts';
 import { foldForUser } from '#src/workers/fold-task.ts';
 
 // The fold worker's entry point: it installs its handler when loaded, like main.ts starts the API.
@@ -19,7 +20,7 @@ declare const self: Worker;
 const post = (message: OutboundMessage) => postMessage(message);
 
 let database: BunSqlDatabase | undefined;
-let deps: Pick<FoldTaskDeps, 'rules' | 'snapshotSteps'> | undefined;
+let deps: Pick<FoldTaskDeps, 'engine' | 'rules' | 'rulesKey' | 'snapshotSteps'> | undefined;
 // One controller per running task: an AbortSignal cannot be posted (trap 39), so `cancel` finds it.
 const running = new Map<number, AbortController>();
 
@@ -41,7 +42,14 @@ async function init(message: InitMessage): Promise<void> {
 			logger: silentLogger(),
 		});
 		await database.start(AbortSignal.timeout(options.connectTimeoutS * 1000));
-		deps = { rules: message.rules, snapshotSteps: message.snapshotSteps };
+		// Loads the engine now, so a missing library or rules it refuses fail the start, not a fold.
+		const engine = createEngine(message.engineLibraryPath);
+		deps = {
+			engine,
+			rules: message.rules,
+			rulesKey: engine.rulesKey(message.rules),
+			snapshotSteps: message.snapshotSteps,
+		};
 		post({ type: 'ready' });
 	} catch (error) {
 		post({ type: 'failed', message: error instanceof Error ? error.message : String(error) });

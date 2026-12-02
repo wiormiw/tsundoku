@@ -1,6 +1,6 @@
 import { asUser, currentPlan } from '@tsundoku/db';
 import type { TodayActivity, TodayGoal, TodayView } from '@tsundoku/contracts';
-import { localDate } from '#src/engine/index.ts';
+import { localDate } from '@tsundoku/lib/time';
 import type { AppError } from '@tsundoku/lib/errors';
 import { err, ok, type Result } from '@tsundoku/lib/result';
 import type { ProgressModuleDeps, RunningGoal } from '#src/modules/progress/progress.types.ts';

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { loadEnv } from '@tsundoku/lib/config';
-import { DEFAULT_RULES } from '#src/engine/rules.ts';
+import { createEngine } from '#src/infra/engine.ts';
 import { assertEnvBudgets, assertEnvSafe, Env, rulesFromEnv } from '#src/bootstrap/config.ts';
 
 const required = {
@@ -173,33 +173,36 @@ describe('Env', () => {
 		});
 	});
 
-	test("the rules default to the engine's and each key overrides one", () => {
-		expect(rulesFromEnv(loadEnv(Env, required))).toEqual(DEFAULT_RULES);
+	test('only the rules a key sets are overrides; the engine fills in the rest', () => {
+		expect(rulesFromEnv(loadEnv(Env, required))).toEqual({});
 		const tuned = loadEnv(Env, {
 			...required,
 			RULE_BASE_MULTIPLIER: '1.4',
 			RULE_DUE_WINDOW_DAYS: '3',
 		});
-		expect(rulesFromEnv(tuned)).toEqual({
-			...DEFAULT_RULES,
-			baseMultiplier: 1.4,
-			dueWindowDays: 3,
-		});
+		expect(rulesFromEnv(tuned)).toEqual({ baseMultiplier: 1.4, dueWindowDays: 3 });
 		expect(() => loadEnv(Env, { ...required, RULE_TUNE_STEP: 'x' })).toThrow('RULE_TUNE_STEP');
 	});
 
-	test('rules that do not order the way the engine assumes are refused at startup', () => {
-		const check = (overrides: Record<string, string>) =>
-			assertEnvSafe(loadEnv(Env, { ...required, ...overrides }));
-		expect(() => check({})).not.toThrow();
-		expect(() => check({ RULE_BASE_MULTIPLIER: '1.05' })).toThrow('RULE_BASE_MIN');
-		expect(() => check({ RULE_BASE_MULTIPLIER: '1.8' })).toThrow('RULE_BASE_MAX');
-		expect(() => check({ RULE_BASE_MAX: '2.5' })).toThrow('RULE_MULTIPLIER_MAX');
-		expect(() => check({ RULE_BANKRUPTCY_REPLAN_SCALE: '0' })).toThrow('REPLAN_SCALE');
-		expect(() => check({ RULE_BANKRUPTCY_REPLAN_SCALE: '1.2' })).toThrow('REPLAN_SCALE');
-		expect(() => check({ RULE_BANKRUPTCY_REPLAN_SCALE: '1' })).not.toThrow();
-		expect(() => check({ RULE_DAILY_CAP_RATIO: '0.9' })).toThrow('RULE_DAILY_CAP_RATIO');
-		expect(() => check({ RULE_DAILY_CAP_RATIO: '1' })).not.toThrow();
+	// The check lives in the engine, beside the defaults; the API calls it at startup.
+	test('every rule setting is a rule the engine knows, and incoherent ones are refused', () => {
+		const engine = createEngine(loadEnv(Env, required).ENGINE_LIBRARY_PATH);
+		const all = Object.fromEntries(
+			Object.keys(Env.entries)
+				.filter((key) => key.startsWith('RULE_'))
+				.map((key) => [key, '1']),
+		);
+		// Every name known (an unknown one throws), and 1 everywhere happens to cohere.
+		expect(engine.rulesKey(rulesFromEnv(loadEnv(Env, { ...required, ...all })))).toBe(
+			'bankruptcyFloorRatio=1;bankruptcyReplanScale=1;baseMax=1;baseMin=1;baseMultiplier=1;' +
+				'dailyCapRatio=1;dueWindowDays=1;escalationStep=1;multiplierMax=1;tuneStep=1',
+		);
+		const keyOf = (overrides: Record<string, string>) =>
+			engine.rulesKey(rulesFromEnv(loadEnv(Env, { ...required, ...overrides })));
+		expect(keyOf({})).toContain('baseMultiplier=1.25');
+		expect(keyOf({ RULE_BASE_MAX: '1.5' })).toContain('baseMax=1.5');
+		expect(() => keyOf({ RULE_BASE_MULTIPLIER: '1.05' })).toThrow('baseMin <= baseMultiplier');
+		expect(() => keyOf({ RULE_DUE_WINDOW_DAYS: '2.5' })).toThrow('engine tsundoku_rules_key');
 	});
 
 	test('debug routes are refused in production', () => {
@@ -235,15 +238,20 @@ describe('auth settings', () => {
 	});
 });
 
+// A key may be named commented out (`# RULE_BASE_MULTIPLIER=1.25`): one whose default lives
+// elsewhere is documented without being set.
 test('.env.example parses and names every Env key', async () => {
 	const text = await Bun.file(`${import.meta.dir}/../../../../.env.example`).text();
+	const named = new Set(
+		text.split('\n').flatMap((line) => /^(?:# )?([A-Z_]+)=/.exec(line)?.[1] ?? []),
+	);
 	const values = Object.fromEntries(
 		text
 			.split('\n')
 			.filter((line) => /^[A-Z_]+=/.test(line))
 			.map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]),
 	);
-	expect(Object.keys(Env.entries).filter((key) => !(key in values))).toEqual([]);
+	expect(Object.keys(Env.entries).filter((key) => !named.has(key))).toEqual([]);
 	// AUTH_SECRET is deliberately empty in the example: the operator generates it.
 	expect(() => loadEnv(Env, { ...values, AUTH_SECRET: 'x'.repeat(32) })).not.toThrow();
 });

@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { rm } from 'node:fs/promises';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { loadGoalFacts, asUser } from '@tsundoku/db';
-import { foldGoal, DEFAULT_RULES } from '#src/engine/index.ts';
+import { engine } from '../support/engine.ts';
 import {
 	GoalNotFound,
 	PoolSaturated,
@@ -53,7 +53,7 @@ async function inline(goal: SeededGoal, today = TODAY) {
 		async (tx) => ({ ok: true as const, value: await loadGoalFacts(tx, goal.userId, goal.goalId) }),
 	);
 	if (!result.ok) throw new Error('unreachable');
-	return foldGoal({ facts: result.value, today, rules: DEFAULT_RULES });
+	return engine.fold({ facts: result.value, today, rules: {}, keepClosed: 0 }).state;
 }
 
 /** Holds an exclusive lock on `fact` so a worker's load blocks, until `release()`. */
@@ -116,7 +116,7 @@ describe.skipIf(!live)('WorkerPool', () => {
 		expect(gone).toBeDefined();
 	});
 
-	test('a fold through the pool answers what foldGoal gives inline, and writes snapshots', async () => {
+	test('a fold through the pool answers what the engine gives inline, and writes snapshots', async () => {
 		const pool = await startPool();
 		spans.reset();
 		const goal = goals[1]!;
@@ -417,6 +417,7 @@ describe.skipIf(!live)('WorkerPool', () => {
 				type: 'init',
 				database: { ...options.database, applicationName: 'tsundoku-worker-deaf-close' },
 				rules: options.rules,
+				engineLibraryPath: options.engineLibraryPath,
 				snapshotSteps: options.snapshotSteps,
 			},
 			startTimeoutMs: 5000,
@@ -446,6 +447,7 @@ describe.skipIf(!live)('WorkerPool', () => {
 				type: 'init',
 				database: { ...options.database, applicationName: 'tsundoku-worker-close-ok' },
 				rules: options.rules,
+				engineLibraryPath: options.engineLibraryPath,
 				snapshotSteps: options.snapshotSteps,
 			},
 			startTimeoutMs: 5000,

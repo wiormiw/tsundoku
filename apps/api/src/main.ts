@@ -62,7 +62,15 @@ startup = (async () => {
 				Bun.serve({
 					port: env.PORT,
 					fetch: up.app.fetch,
-					websocket,
+					// Bun enforces these itself: idle pings and timeout, frame size, slow consumers.
+					websocket: {
+						...websocket,
+						idleTimeout: env.WS_IDLE_TIMEOUT_S,
+						sendPings: true,
+						maxPayloadLength: env.WS_MAX_MESSAGE_BYTES,
+						backpressureLimit: env.WS_BACKPRESSURE_LIMIT_BYTES,
+						closeOnBackpressureLimit: true,
+					},
 					maxRequestBodySize: env.MAX_REQUEST_BODY_BYTES,
 				}),
 			started: up,

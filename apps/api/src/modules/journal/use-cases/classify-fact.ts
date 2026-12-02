@@ -1,4 +1,4 @@
-import { isBeforeLocalMidnight } from '#src/engine/index.ts';
+import { isBeforeLocalMidnight } from '@tsundoku/lib/time';
 import { isClientFact, type PushedFact } from '@tsundoku/contracts';
 import type { GoalsById, Verdict } from '#src/modules/journal/journal.types.ts';
 

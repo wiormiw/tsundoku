@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The engine as a C shared library (TsundokuEngine.so), for the API's fold workers to call through bun:ffi.
+    `bun run engine:build` publishes it to engine/artifacts/native.
+  -->
+  <PropertyGroup>
+    <AssemblyName>TsundokuEngine</AssemblyName>
+    <PublishAot>true</PublishAot>
+    <!-- The machine it builds on: the library is loaded by the Bun beside it. -->
+    <RuntimeIdentifier>$(NETCoreSdkPortableRuntimeIdentifier)</RuntimeIdentifier>
+    <NativeLib>Shared</NativeLib>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Formatting is invariant throughout, and time zones come from tzdata, not ICU: no libicu to load into Bun. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <StripSymbols>true</StripSymbols>
+    <OptimizationPreference>Speed</OptimizationPreference>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Tsundoku.Engine\Tsundoku.Engine.csproj" />
+  </ItemGroup>
+</Project>
