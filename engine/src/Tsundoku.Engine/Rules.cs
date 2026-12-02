@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Reflection;
 
 namespace Tsundoku.Engine;
 
@@ -35,16 +34,42 @@ public sealed record Rules
     /// <summary>What the area's floors are multiplied by on each bankruptcy.</summary>
     public double BankruptcyReplanScale { get; init; } = 0.8;
 
-    private static readonly PropertyInfo[] Fields = [.. typeof(Rules)
-        .GetProperties(BindingFlags.Public | BindingFlags.Instance)
-        .OrderBy(property => WireName(property), StringComparer.Ordinal)];
-
     /// <summary>
     /// The rules as text, keys sorted: a snapshot stores it so a fold can tell it was computed under other rules.
-    /// Byte for byte the TS <c>rulesKey</c>, so the keys are the camelCase wire names and numbers print shortest round-trip, like JS.
+    /// Byte for byte what the snapshots in the database carry: camelCase names in ordinal order, numbers shortest
+    /// round-trip (like JS). Written out rather than reflected, so it survives Native AOT trimming; a test checks every
+    /// property is listed.
     /// </summary>
-    public static string Key(Rules rules) => string.Join(';', Fields.Select(property =>
-        WireName(property) + "=" + Convert.ToString(property.GetValue(rules), CultureInfo.InvariantCulture)));
+    public static string Key(Rules rules)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+        return string.Join(';',
+            Pair("bankruptcyFloorRatio", rules.BankruptcyFloorRatio),
+            Pair("bankruptcyReplanScale", rules.BankruptcyReplanScale),
+            Pair("baseMax", rules.BaseMax),
+            Pair("baseMin", rules.BaseMin),
+            Pair("baseMultiplier", rules.BaseMultiplier),
+            Pair("dailyCapRatio", rules.DailyCapRatio),
+            Pair("dueWindowDays", rules.DueWindowDays),
+            Pair("escalationStep", rules.EscalationStep),
+            Pair("multiplierMax", rules.MultiplierMax),
+            Pair("tuneStep", rules.TuneStep));
+    }
 
-    private static string WireName(PropertyInfo property) => char.ToLowerInvariant(property.Name[0]) + property.Name[1..];
+    /// <summary>
+    /// What is wrong with a set of rules, empty when nothing is: they must order the way the fold assumes, or multipliers
+    /// and floors go nonsensical. The API refuses to start on any.
+    /// </summary>
+    public IReadOnlyList<string> Problems()
+    {
+        var problems = new List<string>();
+        if (!(BaseMin <= BaseMultiplier && BaseMultiplier <= BaseMax)) problems.Add("baseMin <= baseMultiplier <= baseMax");
+        if (!(BaseMax <= MultiplierMax)) problems.Add("baseMax <= multiplierMax");
+        if (!(BankruptcyReplanScale > 0 && BankruptcyReplanScale <= 1)) problems.Add("0 < bankruptcyReplanScale <= 1");
+        if (!(DailyCapRatio >= 1)) problems.Add("dailyCapRatio >= 1");
+        if (DueWindowDays < 0) problems.Add("dueWindowDays >= 0");
+        return problems;
+    }
+
+    private static string Pair(string name, double value) => name + "=" + value.ToString(CultureInfo.InvariantCulture);
 }

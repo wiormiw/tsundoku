@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { createTicketStore } from '#src/infra/realtime-tickets.ts';
 import {
 	ownerDatabaseUrl,
 	isPostgresReachable,
 	isValkeyReachable,
+	openValkey,
 	valkeyUrl,
 } from './support/infra.ts';
 
@@ -157,6 +159,33 @@ describe.skipIf(!live)('graceful shutdown', () => {
 		);
 		expect(value).toBe(1);
 		expect(ms).toBeLessThan(1000);
+	});
+
+	test('an open socket hears server.restart and 1012, and does not hold shutdown for the drain window', async () => {
+		const child = spawnApi({ DRAIN_TIMEOUT_MS: '5000', SHUTDOWN_TIMEOUT_MS: '20000' });
+		await child.ready();
+		// A ticket straight into Valkey: what POST /realtime/ticket would store for this user.
+		const valkey = openValkey();
+		await valkey.start(AbortSignal.timeout(2000));
+		const ticket = `test-${Bun.randomUUIDv7()}`;
+		await createTicketStore(valkey).put(ticket, Bun.randomUUIDv7(), 30, AbortSignal.timeout(2000));
+		await valkey[Symbol.asyncDispose]();
+
+		const ws = new WebSocket(`ws://127.0.0.1:${child.port}/ws?ticket=${ticket}`);
+		const said: string[] = [];
+		ws.onmessage = (e) => said.push((JSON.parse(String(e.data)) as { type: string }).type);
+		const closed = new Promise<CloseEvent>((resolve) => (ws.onclose = resolve));
+		await new Promise((resolve, reject) => {
+			ws.onopen = resolve;
+			ws.onerror = reject;
+		});
+		const began = performance.now();
+		child.proc.kill('SIGTERM');
+		expect((await closed).code).toBe(1012);
+		expect(said).toEqual(['server.restart']);
+		expect(await child.exited).toBe(0);
+		// PRE_STOP_DELAY_MS (300) and teardown, far under the 5 s drain window.
+		expect(performance.now() - began).toBeLessThan(2500);
 	});
 
 	test('a request that outlives DRAIN_TIMEOUT_MS is cut off and the process still exits 0', async () => {

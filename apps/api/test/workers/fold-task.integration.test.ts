@@ -11,7 +11,8 @@ import {
 	type Tx,
 } from '@tsundoku/db';
 import { withRollback } from '@tsundoku/db/testing';
-import { DEFAULT_RULES, foldGoal } from '#src/engine/index.ts';
+import type { GoalStateView } from '@tsundoku/contracts';
+import { engine } from '../support/engine.ts';
 import { GoalNotFound } from '@tsundoku/lib/errors';
 import { ok } from '@tsundoku/lib/result';
 import { foldForUser } from '#src/workers/fold-task.ts';
@@ -23,6 +24,9 @@ import {
 	openDatabase,
 	ownerDatabaseUrl,
 } from '../support/infra.ts';
+
+/** The worker's deps at the default rules: the engine, no overrides, and the key it gives them. */
+const base = { engine, rules: {}, rulesKey: engine.rulesKey({}) };
 
 const live = (await isPostgresReachable()) && (await isMigrated(ownerDatabaseUrl));
 const app = openDatabase();
@@ -37,7 +41,7 @@ async function inWorld(
 		target: SqlTarget;
 		fold: (today: string, snapshotSteps?: number) => ReturnType<typeof foldForUser>;
 		snapshotDates: () => Promise<string[]>;
-		inline: (today: string) => Promise<ReturnType<typeof foldGoal>>;
+		inline: (today: string) => Promise<GoalStateView>;
 		append: (facts: NewFact[]) => Promise<void>;
 		corrupt: (date: string) => Promise<void>;
 	}) => Promise<void>,
@@ -64,11 +68,7 @@ async function inWorld(
 			goalId,
 			target,
 			fold: (today, snapshotSteps = 8) =>
-				foldForUser(
-					{ target, rules: DEFAULT_RULES, snapshotSteps },
-					{ userId, goalId, today },
-					never,
-				),
+				foldForUser({ ...base, target, snapshotSteps }, { userId, goalId, today }, never),
 			snapshotDates: () =>
 				as(async (t) =>
 					(
@@ -80,11 +80,12 @@ async function inWorld(
 					).map((r) => r.date),
 				),
 			inline: async (today) =>
-				foldGoal({
+				engine.fold({
 					facts: await as((t) => loadGoalFacts(t, userId, goalId)),
 					today,
-					rules: DEFAULT_RULES,
-				}),
+					rules: {},
+					keepClosed: 0,
+				}).state,
 			append,
 			// A snapshot whose carry lost its rulesKey: valid JSON, no longer a GoalStateView.
 			corrupt: (date) =>
@@ -179,10 +180,16 @@ describe.skipIf(!live)('foldForUser', () => {
 	test('a snapshot computed under other rules is not resumed from', async () => {
 		await inWorld(async (w) => {
 			await mustFold(w.fold('2026-03-04'));
-			const changed = { ...DEFAULT_RULES, escalationStep: 0.2 };
+			const changed = { escalationStep: 0.2 };
 			const run = await mustFold(
 				foldForUser(
-					{ target: w.target, rules: changed, snapshotSteps: 8 },
+					{
+						...base,
+						target: w.target,
+						rules: changed,
+						rulesKey: engine.rulesKey(changed),
+						snapshotSteps: 8,
+					},
 					{ userId: w.userId, goalId: w.goalId, today: '2026-03-06' },
 					never,
 				),
@@ -202,7 +209,7 @@ describe.skipIf(!live)('foldForUser', () => {
 				foldForUser(
 					{
 						target: w.target,
-						rules: DEFAULT_RULES,
+						...base,
 						snapshotSteps: 8,
 						onUnreadableSnapshot: (found) => unreadable.push(found),
 					},
@@ -254,7 +261,7 @@ describe.skipIf(!live)('foldForUser', () => {
 	test('a goal the user does not have is not found, and nothing is written', async () => {
 		await inWorld(async (w) => {
 			const result = await foldForUser(
-				{ target: w.target, rules: DEFAULT_RULES, snapshotSteps: 8 },
+				{ ...base, target: w.target, snapshotSteps: 8 },
 				{ userId: w.userId, goalId: Bun.randomUUIDv7(), today: '2026-03-06' },
 				never,
 			);
@@ -270,7 +277,7 @@ describe.skipIf(!live)('foldForUser', () => {
 				.insert(user)
 				.values({ id: other, name: 'o', email: `${other}@example.test` });
 			const result = await foldForUser(
-				{ target: w.target, rules: DEFAULT_RULES, snapshotSteps: 8 },
+				{ ...base, target: w.target, snapshotSteps: 8 },
 				{ userId: other, goalId: w.goalId, today: '2026-03-06' },
 				never,
 			);
@@ -293,7 +300,7 @@ describe.skipIf(!live)('foldForUser against a fact that commits mid-fold', () =>
 				foldForUser(
 					{
 						target,
-						rules: DEFAULT_RULES,
+						...base,
 						snapshotSteps: 8,
 						...(afterStalenessProbe && { afterStalenessProbe }),
 					},
@@ -327,7 +334,12 @@ describe.skipIf(!live)('foldForUser against a fact that commits mid-fold', () =>
 				ok(await loadGoalFacts(t, userId, goalId)),
 			);
 			if (!facts.ok) throw new Error('unreachable');
-			const expected = foldGoal({ facts: facts.value, today: '2026-03-08', rules: DEFAULT_RULES });
+			const expected = engine.fold({
+				facts: facts.value,
+				today: '2026-03-08',
+				rules: {},
+				keepClosed: 0,
+			}).state;
 			expect(next.summary.required).toEqual(expected.required);
 			expect(next.summary.lastSeq).toBe(expected.lastSeq);
 		} finally {
@@ -344,7 +356,7 @@ describe.skipIf(!live)('foldForUser against a fact that commits mid-fold', () =>
 				foldForUser(
 					{
 						target,
-						rules: DEFAULT_RULES,
+						...base,
 						snapshotSteps: 8,
 						...(afterStalenessProbe && { afterStalenessProbe }),
 					},
@@ -376,12 +388,12 @@ describe.skipIf(!live)('foldForUser against a fact that commits mid-fold', () =>
 				ok(await loadGoalFacts(t, userId, goalId)),
 			);
 			if (!facts.ok) throw new Error('unreachable');
-			const closed: Array<ReturnType<typeof foldGoal>> = [];
-			const expected = foldGoal({
+			// Every closed day, so each stored snapshot can be found among them.
+			const { state: expected, closed } = engine.fold({
 				facts: facts.value,
 				today: '2026-03-07',
-				rules: DEFAULT_RULES,
-				onDayClosed: (view) => closed.push(view),
+				rules: {},
+				keepClosed: 10_000,
 			});
 			const { closedDays: _closed, ...view } = raced.summary;
 			const { carry: _carry, ...want } = expected;
@@ -419,11 +431,7 @@ describe.skipIf(!live)('foldForUser run twice at once on one goal', () => {
 			const today = '2026-05-31'; // 90 days after the goal's start
 			const runs = await Promise.all(
 				[0, 1, 2, 3].map(() =>
-					foldForUser(
-						{ target, rules: DEFAULT_RULES, snapshotSteps: 8 },
-						{ userId, goalId, today },
-						never,
-					),
+					foldForUser({ ...base, target, snapshotSteps: 8 }, { userId, goalId, today }, never),
 				),
 			);
 			for (const run of runs) expect(run.ok).toBe(true);
@@ -431,7 +439,7 @@ describe.skipIf(!live)('foldForUser run twice at once on one goal', () => {
 				ok(await loadGoalFacts(t, userId, goalId)),
 			);
 			if (!facts.ok) throw new Error('unreachable');
-			const expected = foldGoal({ facts: facts.value, today, rules: DEFAULT_RULES });
+			const expected = engine.fold({ facts: facts.value, today, rules: {}, keepClosed: 0 }).state;
 			expect(expected.days.length).toBeGreaterThan(60);
 			for (const run of runs) {
 				if (!run.ok) continue;
@@ -439,6 +447,14 @@ describe.skipIf(!live)('foldForUser run twice at once on one goal', () => {
 				const { carry: _carry, ...want } = expected;
 				expect(view).toEqual(want);
 			}
+			// A cold fold of 90 days keeps only the snapshots a step back can reach: the newest 8.
+			const stored = await asUser(app, { userId, signal: never, operation: 'test' }, async (t) =>
+				ok(await t.select().from(goalSnapshot).where(eq(goalSnapshot.goalId, goalId))),
+			);
+			if (!stored.ok) throw new Error('unreachable');
+			expect(stored.value.map((r) => r.date).sort()).toEqual(
+				expected.days.slice(-8).map((d) => d.date),
+			);
 		} finally {
 			await seeded.cleanup();
 		}

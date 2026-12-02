@@ -386,6 +386,7 @@ describe('structure', () => {
 		'CircuitBreaker',
 		'CircuitOpenError',
 		'Lifecycle',
+		'RealtimeHub',
 		'ResourceStack',
 		'Rollback',
 		'RuntimeMetrics',
@@ -752,13 +753,12 @@ describe('structure', () => {
 		expect(isTypesFile('packages/lib/src/mytypes.ts')).toBe(false);
 	});
 
-	// lib, contracts and the engine are libraries: a module declares the types it offers (contracts
+	// lib and contracts are libraries: a module declares the types it offers (contracts
 	// infer them beside their schemas). Classes are values and stay put.
 	test('exported types live in types files', async () => {
 		const bad: string[] = [];
 		for (const f of scan('apps/api/src/**/*.ts', 'packages/*/src/**/*.ts')) {
-			if (isTypesFile(f) || /^(?:packages\/(?:lib|contracts)|apps\/api\/src\/engine)\//.test(f))
-				continue;
+			if (isTypesFile(f) || /^packages\/(?:lib|contracts)\//.test(f)) continue;
 			for (const d of exportedTypeDecls(await read(f))) bad.push(`${f}: ${d}`);
 		}
 		expect(bad).toEqual([]);
@@ -818,36 +818,10 @@ describe('structure', () => {
 		expect(bad).toEqual([]);
 	});
 
-	// The engine is pure rules: no runtime, I/O or workspace dependency but the contracts, so a fold
-	// can run in a worker, a test or a client without dragging anything in.
-	const leavesEngines = (file: string, src: string) =>
-		specifiers(src).filter((s) => {
-			if (s === 'valibot' || s === '@tsundoku/contracts') return false;
-			const to = resolveSpec(file, s);
-			return to === undefined || !to.startsWith('apps/api/src/engine/');
-		});
-
-	test('the engine-purity detector flags runtime, node, workspace and out-of-engine imports', () => {
-		const from = 'apps/api/src/engine/rules.ts';
-		expect(leavesEngines(from, "import { x } from 'bun';")).toHaveLength(1);
-		expect(leavesEngines(from, "import { readFile } from 'node:fs';")).toHaveLength(1);
-		expect(leavesEngines(from, "import { Db } from '@tsundoku/db';")).toHaveLength(1);
-		expect(leavesEngines(from, "import { x } from '@tsundoku/lib/errors';")).toHaveLength(1);
-		expect(leavesEngines(from, "import { x } from '../../lib/src/errors.ts';")).toHaveLength(1);
-		expect(leavesEngines(from, "import { x } from '#src/infra/valkey.ts';")).toHaveLength(1);
-		expect(leavesEngines(from, "import { x } from '#src/engine/fold.ts';")).toEqual([]);
-		expect(leavesEngines(from, "import * as v from 'valibot';")).toEqual([]);
-		expect(leavesEngines(from, "import { Fact } from '@tsundoku/contracts';")).toEqual([]);
-		expect(leavesEngines(from, "import { x } from './rules.ts';")).toEqual([]);
-		expect(leavesEngines(from, "export * from './fold/day.ts';")).toEqual([]);
-	});
-
-	test('the engine imports only valibot, contracts and its own files', async () => {
-		const bad: string[] = [];
-		for (const f of scan('apps/api/src/engine/**/*.ts')) {
-			for (const s of leavesEngines(f, await read(f))) bad.push(`${f} -> ${s}`);
-		}
-		expect(bad).toEqual([]);
+	// The engine is the .NET library; one file binds it, so the native ABI has one owner and a fold
+	// is never called from anywhere it could block a request (the binding says where each call runs).
+	test('bun:ffi is imported only by infra/engine.ts', async () => {
+		expect(await importers(/^bun:ffi$/)).toEqual(['apps/api/src/infra/engine.ts']);
 	});
 
 	test('the object-schema detector flags each valibot object form and ignores look-alikes', () => {

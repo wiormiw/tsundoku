@@ -11,13 +11,15 @@ import { loadState } from '#src/modules/progress/use-cases/load-state.ts';
 import { createSyncModule } from '#src/modules/sync/sync.module.ts';
 import { createGoalsModule } from '#src/modules/goals/goals.module.ts';
 import { createHealthModule } from '#src/modules/health/health.module.ts';
+import { createRealtimeModule } from '#src/modules/realtime/realtime.module.ts';
+import type { Publish } from '#src/shared/ws/types.ts';
 import { createAuthenticate } from '#src/infra/auth.ts';
 
 /**
  * The container keys of the resources the stack holds, in startup order. The stack drains and
  * disposes them in reverse, and `/readyz` reports each by its name.
  */
-const STARTUP_ORDER = ['runtimeMetrics', 'database', 'valkey', 'workerPool'] as const;
+const STARTUP_ORDER = ['runtimeMetrics', 'database', 'valkey', 'workerPool', 'realtime'] as const;
 
 /** Disposes the stack and says what it released, so a shutdown that raced startup is visible. */
 async function release(stack: ResourceStack, logger: Logger): Promise<void> {
@@ -61,6 +63,8 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 		signal.throwIfAborted();
 
 		const auth = container.get('auth');
+		const realtime = container.get('realtime');
+		const publish: Publish = (userId, event) => realtime.publish(userId, event);
 		const authenticate = createAuthenticate(auth);
 
 		// Progress and sync share one cache, one pool and one set of flights, so a pull and a state
@@ -97,11 +101,14 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 					database: container.get('database'),
 					logger,
 					clock: container.get('clock'),
+					engine: container.get('engine'),
+					publish,
 				}),
 				createJournalModule({
 					database: container.get('database'),
 					logger,
 					factsPushMax: env.FACTS_PUSH_MAX,
+					publish,
 				}),
 				createProgressModule(progress),
 				createSyncModule({
@@ -111,6 +118,15 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 					pullPageMax: env.SYNC_PULL_PAGE_MAX,
 					loadState: (input, signal) => loadState(progress, input, signal),
 				}),
+				createRealtimeModule({
+					database: container.get('database'),
+					logger,
+					tickets: container.get('tickets'),
+					hub: realtime,
+					lifecycle,
+					budgetMs: env.REQUEST_TIMEOUT_MS,
+					ticketTtlS: env.REALTIME_TICKET_TTL_S,
+				}),
 			],
 			authenticate,
 			budgetMs: env.REQUEST_TIMEOUT_MS,
@@ -118,7 +134,7 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 			shutdownRetryAfterS: env.SHUTDOWN_RETRY_AFTER_S,
 			debugRoutes: env.DEBUG_ROUTES,
 		});
-		return { app, resources, env, logger, lifecycle };
+		return { app, resources, env, logger, lifecycle, realtime };
 	} catch (error) {
 		try {
 			await release(resources, logger);
@@ -168,6 +184,8 @@ export async function stop(options: StopOptions): Promise<void> {
 		lifecycle.beginDraining(reason);
 		await attempt(async () => {
 			await Bun.sleep(options.preStopMs);
+			// `server.stop()` waits for open sockets, so they are closed (1012) first.
+			started?.realtime.closeAll();
 			let timer: Timer | undefined;
 			const windowClosed = new Promise<false>((resolve) => {
 				timer = setTimeout(() => resolve(false), options.drainMs);

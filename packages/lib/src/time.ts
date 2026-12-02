@@ -36,3 +36,18 @@ export const fromDate = (date: Date): Temporal.Instant =>
 /** `a < b`. Instants have no `<`: it compares object references and is always false. */
 export const isBefore = (a: Temporal.Instant, b: Temporal.Instant): boolean =>
 	Temporal.Instant.compare(a, b) < 0;
+
+/** The local date of an instant (ISO text) in an IANA timezone: which day a goal counts it on. */
+export function localDate(instant: string, timezone: string): Temporal.PlainDate {
+	return Temporal.Instant.from(instant).toZonedDateTimeISO(timezone).toPlainDate();
+}
+
+/** Whether an instant is before `date` 00:00 in the timezone: the deadline for an offline mark. */
+export function isBeforeLocalMidnight(
+	instant: string,
+	date: Temporal.PlainDate,
+	timezone: string,
+): boolean {
+	const midnight = date.toZonedDateTime(timezone);
+	return Temporal.Instant.compare(Temporal.Instant.from(instant), midnight.toInstant()) < 0;
+}

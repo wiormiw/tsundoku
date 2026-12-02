@@ -3,6 +3,7 @@ import { schema } from '@tsundoku/db';
 import type { Curriculum, GoalView } from '@tsundoku/contracts';
 import { fixedClock } from '@tsundoku/lib/time';
 import { silentLogger } from '@tsundoku/lib/log';
+import { engine } from '../../support/engine.ts';
 import type { GoalsModuleDeps } from '#src/modules/goals/goals.types.ts';
 import { withRollback } from '@tsundoku/db/testing';
 import type { Tx } from '@tsundoku/db';
@@ -40,6 +41,8 @@ export const goalsDeps = (db: GoalsModuleDeps['database'] = database): GoalsModu
 	database: db,
 	logger: silentLogger(),
 	clock: fixedClock(NOW),
+	engine,
+	publish: () => {},
 });
 
 export const createBody = (areas: number, over: Record<string, unknown> = {}) => ({

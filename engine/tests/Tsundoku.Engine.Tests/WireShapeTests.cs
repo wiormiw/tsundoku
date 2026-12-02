@@ -18,7 +18,7 @@ public sealed class WireShapeTests
               {"id":"00000000-0000-4000-8000-0000000000c1","title":"Core","days":100,"activities":[
                 {"id":"00000000-0000-4000-8000-0000000000b1","name":"Act1","unit":"minutes","floor":40,"stretch":80,"cadence":{"kind":"daily"}},
                 {"id":"00000000-0000-4000-8000-0000000000b2","name":"Act2","unit":"done","floor":1,"stretch":1,"cadence":{"kind":"weekly","weekdays":[1]}}]}]}]}}
-            """), WireJson.Options);
+            """), TestJson.Options);
 
         var plan = fact.ShouldBeOfType<Fact.PlanApproved>();
         plan.Seq.ShouldBe(101);
@@ -38,7 +38,7 @@ public sealed class WireShapeTests
                 {"id":"00000000-0000-4000-8000-0000000000b2","name":"Act2","unit":"done","floor":1,"stretch":1,"cadence":{"weekdays":[1],"kind":"weekly"}}]}]}]}},
              "id":"00000000-0000-4000-8000-000000000001","goalId":null,"seq":"101","v":1,
              "occurredAt":"2026-03-02T05:00:00Z","receivedAt":"2026-03-02T05:00:01Z","type":"plan.approved"}
-            """, WireJson.Options);
+            """, TestJson.Options);
 
         var plan = fact.ShouldBeOfType<Fact.PlanApproved>();
         plan.Data.Curriculum.Areas[0].Milestones[0].Activities[0].Cadence.ShouldBeOfType<Cadence.Weekly>().Weekdays.ShouldBe([1]);
@@ -49,7 +49,7 @@ public sealed class WireShapeTests
         JsonSerializer.Deserialize<Fact>(Envelope("goal.created", """
             {"title":"Goal","areas":[{"id":"00000000-0000-4000-8000-0000000000a1","name":"Practice"}],
              "rangeActiveDays":30,"startDate":"2026-03-02","timezone":"Asia/Jakarta","caps":{}}
-            """), WireJson.Options).ShouldBeOfType<Fact.GoalCreated>().Data.Caps.OfflinePerMonth.ShouldBeNull();
+            """), TestJson.Options).ShouldBeOfType<Fact.GoalCreated>().Data.Caps.OfflinePerMonth.ShouldBeNull();
 
     [Theory]
     [InlineData("habit.formed", """{}""")]
@@ -58,17 +58,17 @@ public sealed class WireShapeTests
     [InlineData("debt.rated", """{"areaId":"00000000-0000-4000-8000-0000000000a1","date":"2026-03-02","rating":2}""")]
     [InlineData("activity.logged", """{"amount":1}""")]
     public void Anything_off_the_contract_fails(string type, string data) =>
-        Should.Throw<Exception>(() => JsonSerializer.Deserialize<Fact>(Envelope(type, data), WireJson.Options));
+        Should.Throw<Exception>(() => JsonSerializer.Deserialize<Fact>(Envelope(type, data), TestJson.Options));
 
     // The sync fixtures show "goalId":null and "k":null; the host ignores other nulls.
     [Fact]
     public void A_null_goal_id_and_k_are_written_even_when_nulls_are_ignored()
     {
-        var options = new JsonSerializerOptions(WireJson.Options) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
+        var options = new JsonSerializerOptions(TestJson.Options) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
 
-        JsonSerializer.Serialize(JsonSerializer.Deserialize<Fact>(Envelope("settings.changed", "{}"), WireJson.Options), options).ShouldContain("\"goalId\":null");
+        JsonSerializer.Serialize(JsonSerializer.Deserialize<Fact>(Envelope("settings.changed", "{}"), TestJson.Options), options).ShouldContain("\"goalId\":null");
         JsonSerializer.Serialize(new GoalStateView.GoalDay(new DateOnly(2026, 3, 2), DayStatus.Missed, null), options).ShouldContain("\"k\":null");
         JsonSerializer.Serialize(JsonSerializer.Deserialize<Fact>(Envelope("activity.logged",
-            """{"activityId":"00000000-0000-4000-8000-0000000000b1","amount":1}"""), WireJson.Options), options).ShouldNotContain("note");
+            """{"activityId":"00000000-0000-4000-8000-0000000000b1","amount":1}"""), TestJson.Options), options).ShouldNotContain("note");
     }
 }

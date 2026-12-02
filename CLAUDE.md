@@ -4,21 +4,30 @@ A goal tracker (the improvement of rnd) in a Bun monorepo: Bun 1.4, Hono, Valibo
 Postgres 18, Valkey 8, InferDI, OpenTelemetry, better-auth. Done: slice 1, the backend skeleton
 (`apps/api`: HTTP shell, config, lifecycle, health, telemetry; `packages/{lib,db,contracts}`), and
 slice 2, auth and row-level security (better-auth with bearer sessions, native Google sign-in,
-`/me`, `asUser`, migrations), and slice 3, the engine (`apps/api/src/engine`: the fold, 30 scenario
-tables; `WorkerPool` and the fold worker in `apps/api`), and slice 4, goals, journal and sync
+`/me`, `asUser`, migrations), and slice 3, the engine (the fold, 34 scenario tables; `WorkerPool`
+and the fold worker in `apps/api`; the fold is now the .NET engine, below), and slice 4, goals, journal and sync
 (`POST /goals`, plan approval, `POST /devices`, `POST /facts`, state, Today, `GET /sync/pull`, the
-cached and coalesced state). The design lives in `docs/specs/` (local, gitignored; read it if
+cached and coalesced state), and slice 5, realtime (`POST /realtime/ticket`, `GET /ws`, the
+`RealtimeHub` on a Valkey channel, `facts.appended` after every commit that grows the log). The design lives in `docs/specs/` (local, gitignored; read it if
 present).
 
 Bun is usually off PATH here: `export PATH="$HOME/.bun/bin:$PATH"`.
 
 ## The .NET engine (`engine/`)
 
-The fold also exists as a pure C# engine (`engine/`, .NET 11 / C# 15, `Tsundoku.Engine.slnx`), checked against the same
-`apps/api/test/engine/scenarios` tables and benchmarked with BenchmarkDotNet (a goal-year folds in about 350 µs).
-Plan: compile it with Native AOT to a shared library and call it in-process from `bun:ffi` inside the existing
-`WorkerPool` workers (they keep loading facts under `asUser`; only the fold call changes). Not wired yet.
-Test: `export PATH="$HOME/dotnet:$PATH"; cd engine && dotnet test --solution Tsundoku.Engine.slnx` (from `engine/`, where its global.json picks the test runner).
+The engine is C# only (`engine/`, .NET 11 / C# 15, `Tsundoku.Engine.slnx`); there is no TS engine. `Tsundoku.Engine` is
+the pure fold (no I/O, clock or randomness; `IsAotCompatible`, JSON through the source-generated `WireJsonContext`);
+`Tsundoku.Engine.Native` compiles it with Native AOT to `engine/artifacts/native/libTsundokuEngine.so`, which exports a
+C ABI: `tsundoku_fold`, `tsundoku_validate_curriculum`, `tsundoku_rules_key` (each UTF-8 JSON in, JSON out, a status in
+`meta`) and `tsundoku_free`. No exception crosses an export (it would kill Bun). The API binds it in one file,
+`apps/api/src/infra/engine.ts` (`createEngine(path): Engine`; the structure test lets nothing else import `bun:ffi`).
+Folds run in the `WorkerPool` workers (an FFI call is synchronous and blocks its thread); the main thread makes only the
+cheap calls (`validateCurriculum` on plan approval, `rulesKey` once). The rule defaults and their coherence check live in
+`Rules.cs` alone: `RULE_*` keys are optional overrides, and `rulesKey` refuses incoherent ones at startup. A fold answers
+only the newest `FOLD_SNAPSHOT_STEPS` closed views (`keepClosed`): a step back never reaches older snapshots, and a cold
+year answered all of them was 3.8 MB of JSON (37 ms; 5 ms bounded). `bun run engine:build` publishes the library (`check`
+runs it first); `bun run engine:test` runs the .NET tests (260). The scenario tables in `apps/api/test/engine/scenarios`
+are read by both: the .NET tests and `test/engine/scenarios.test.ts`, which folds them through the built library.
 
 ## Commands (from the repository root)
 
@@ -28,8 +37,10 @@ docker compose -f deploy/compose.yaml down           stop it (add -v to drop the
 bun run db:migrate     apply migrations as the owner (DATABASE_MIGRATION_URL), ensure the tsundoku_api login
 bun run db:generate    drizzle-kit generate (db:generate:custom for an empty SQL migration)
 bun run dev            API with reload; reads ./.env (cp .env.example .env), port 4600
-bun run check          format:check, lint, typecheck, test: what CI runs
+bun run check          format:check, lint, typecheck, engine:build, test: what CI runs
 bun run format         oxfmt apps packages
+bun run engine:build   Native AOT publish of the engine to engine/artifacts/native (needs ~/dotnet)
+bun run engine:test    the .NET engine's tests
 ```
 
 ## Layout (`apps/api/src`)
@@ -43,19 +54,22 @@ infra/           valkey.ts, runtime-metrics.ts, auth.ts (better-auth), auth-code
                  mailer.ts, types.ts
 shared/http/     reply.ts, problem.ts, session.ts (requireUser), client-address.ts,
                  types.ts (HttpDeps, RequestContext, AppEnv, Authenticate)
+shared/ws/       frame.ts (decode, encode, errorEvent), handler.ts (frameHandler: the socket's
+                 error funnel), types.ts (Publish, SocketContext, AnswerFrame)
+shared/          validation.ts (validationFailed: the 400 for HTTP and socket input alike)
 modules/<m>/     <m>.module.ts, <m>.types.ts, router/<m>.router.ts, use-cases/<verb-noun>.ts,
                  repository/<m>.repository.ts (if it has tables), consumers/<m>.consumer.ts
 ```
 
 `workers/` (`apps/api/src/workers/`) holds what runs inside a fold worker thread (`fold.worker.ts`,
 `fold-task.ts`, `protocol.ts`); `infra/worker-pool.ts` and `worker-handle.ts` are the main-thread
-side. `engine/` is the fold (`foldGoal`, `DEFAULT_RULES`); its tests and the
-`scenarios/*.json` tables are in `test/engine/`.
+side, and `infra/engine.ts` binds the .NET engine. The `scenarios/*.json` tables are in
+`test/engine/`.
 
 Tests mirror it under `apps/api/test/` (`bootstrap/`, `middleware/`, `modules/<m>/`, `infra/`);
 shared helpers (`testApp`, `recordMetrics`, the Valkey/Postgres probes, `openDatabase`,
 `testAuth`, `testUsers`, the memory fakes) are in `test/support/`. The modules are `health`, `auth`,
-`goals`, `journal`, `progress` and `sync`. A module is `createXModule(deps): Module`, and `bootstrap/app.ts`
+`goals`, `journal`, `progress`, `sync` and `realtime`. A module is `createXModule(deps): Module`, and `bootstrap/app.ts`
 mounts every module's `routes`; routers translate a use case's result through `reply`, use cases
 hold the logic.
 
@@ -64,9 +78,10 @@ Valkey 4679, OTLP/gRPC 4617, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki
 
 ## Rules
 
-- **The engine is pure.** `apps/api/src/engine` does no I/O, reads no clock (`today` is an input), uses no
-  randomness, and imports only `valibot`, `@tsundoku/contracts`, `Temporal` and files inside `src/engine/`; a
-  structure test enforces it. Its tunables are `Env` keys (`RULE_*`) defaulting to `DEFAULT_RULES`.
+- **The engine is .NET, and pure.** It does no I/O, reads no clock (`today` is an input), uses no randomness;
+  a fold is called only from a fold worker, through `infra/engine.ts`. Rule defaults are in `Rules.cs`; the API's
+  `RULE_*` keys only override. Date helpers the API needs per request (`localDate`, `isBeforeLocalMidnight`) are
+  Temporal one-liners in `@tsundoku/lib/time`, not engine calls.
 - **Ids go to the worker, small summaries come back.** A fold task is `{ userId, goalId, today }`: the
   worker loads facts and snapshots itself under `asUser` and writes the snapshots; the main thread
   never ships facts through `postMessage` (cloning costs the sender more than the fold) and gets a
@@ -95,7 +110,7 @@ Valkey 4679, OTLP/gRPC 4617, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki
 - **Exported types live in types files.** In `apps/api/src` and `packages/db`, every *exported*
   `interface` and `type` alias is declared in a `types.ts` (`<m>.types.ts`, `<area>.types.ts`); an
   unexported one stays in the file that uses it. Not covered: `packages/lib/src/**`,
-  `packages/contracts/src/**` and `apps/api/src/engine/**` (libraries, above), and class-companion types
+  `packages/contracts/src/**` (libraries, above), and class-companion types
   (`export type X = InstanceType<typeof X>`, `v.InferOutput<typeof X>`), which stay beside their
   value. A module may re-export a moved type (`export type { X } from './types.ts'`) to keep its
   public import path. Derived types (`ReturnType<typeof f>`) go in `types.ts` through
@@ -151,7 +166,7 @@ Valkey 4679, OTLP/gRPC 4617, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki
 - **A class only for** a Resource (it owns a lifetime: implements `Resource` / `AsyncDisposable`,
   or is the process `Lifecycle`), the `CircuitBreaker` and `Singleflight`, the `WorkerPool` and its `WorkerHandle`, and
   `Error` subclasses (`instanceof` and stack traces need them). Today: `Lifecycle`, `ResourceStack`,
-  `WorkerPool`, `WorkerHandle`, `BunSqlDatabase`, `Valkey`, `RuntimeMetrics`, `Telemetry`,
+  `RealtimeHub`, `WorkerPool`, `WorkerHandle`, `BunSqlDatabase`, `Valkey`, `RuntimeMetrics`, `Telemetry`,
   `CircuitBreaker`, `Singleflight`, `AppError`, `CircuitOpenError`, `Rollback`. Everything else (`ExportFailureWarner`,
   use cases, mappers, route handlers) is a closure or a plain function;
   `structure.test.ts` fails a `class` outside its one allowed list. Classes use `#private` fields,
@@ -231,11 +246,16 @@ exactly those.
 11. **A subscribed Valkey client throws synchronously on ordinary commands**
     (`ERR_REDIS_INVALID_STATE`), not a rejected promise. The subscriber needs its own connection
     (`command.duplicate()`), and tests use `expect(() => ...).toThrow`.
-12. **Valkey reconnect behaviour.** `connect()` to a refused port with `autoReconnect: true` stays
-    pending (up to 20 retries), so `start` bounds it with its own deadline. A command queued while
-    the server is down is sent after reconnect and resolves; one already on the wire (BLPOP)
-    rejects with "Connection closed" and is not retried. Recovery after the server returns takes
-    about 0.7 s. A `PING` health check queues while down, so it carries a 1 s timeout.
+12. **Valkey reconnect behaviour.** Bun's client retries a lost connection with a backoff capped near
+    2 s, but only `maxRetries` times (20 by default: it gave up after 32 s), then fires `onclose` and
+    stays dead with Valkey back: every command rejects at once until `connect()`. `Valkey` sets
+    `maxRetries: 0xffff_ffff` (the u32 most Bun accepts; a larger value throws `ERR_OUT_OF_RANGE`)
+    and `enableOfflineQueue: false`, so it never gives up, and a command while disconnected rejects
+    at once (`ERR_REDIS_CONNECTION_CLOSED`) instead of queueing for the whole outage. `duplicate()`
+    inherits both. Callers fail open (cache, rate limit) or answer 503 through `orUnavailable`
+    (tickets, native sign-in codes). A command already on the wire (BLPOP) rejects with
+    "Connection closed". A refused `connect()` stays pending, so `start` bounds it with its own
+    deadline. Recovery after a 45 s outage took 1.7 s. The Docker-gated tests pin all of it.
 13. **`EVALSHA` works** through `send('EVALSHA', [sha, '1', key, ...])` after
     `send('SCRIPT', ['LOAD', ...])`.
 14. **`rewriteRelativeImportExtensions` must be `false` in `apps/api/tsconfig.json`.** The base
@@ -357,3 +377,18 @@ exactly those.
     registered, so it throws "already been resolved". `buildContainer(env, clock)` takes the clock as
     a parameter; a test that must count pool runs reads `container.get('workerPool')` once, before
     `start`, and wraps its `run` on the instance (`goals.integration.test.ts`).
+43. **`server.stop()` waits for open WebSockets.** Observed on Bun 1.4.4: with one socket open,
+    `stop()` stayed pending until `stop(true)` closed it with 1001, so a socket ate the whole drain
+    window. `stop` calls `started.realtime.closeAll()` (`server.restart`, then 1012) before
+    `server.stop()`; the SIGTERM test pins it.
+44. **Hono's Bun adapter makes a new `WSContext` for every event**, so it is no key for a map:
+    `ws.raw` (Bun's socket) is the same object from open to close, and the hub keys on it.
+    `upgradeWebSocket(c, events)` inside a typed handler keeps `c.req.valid`; it throws when the
+    request is no upgrade, so `/ws` checks the `upgrade` header first (and before spending the
+    ticket). An `AppError` thrown before the upgrade is an ordinary problem response.
+45. **A Bun Redis subscriber that reconnects is no longer subscribed.** Observed on Bun 1.4.4 across
+    `docker restart tsundoku-valkey-1`: `connected` is true again, nothing arrives and nothing
+    errors. `onconnect` fires on the automatic reconnect (`onclose` does not), but subscribing again
+    there delivers every message twice: Bun still holds the old listener. `RealtimeHub` unsubscribes,
+    subscribes, then sends its sockets `resync` (they `hello` and pull what they missed). The
+    Docker-gated test in `realtime.integration.test.ts` pins it. Giving up is trap 12.

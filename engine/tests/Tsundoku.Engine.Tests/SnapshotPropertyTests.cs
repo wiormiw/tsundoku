@@ -72,7 +72,7 @@ public sealed class SnapshotPropertyTests
             var snapshot = Fold.FoldGoal(new FoldInput(facts, closed.AddDays(1), rules));
             // P3 stores snapshots as JSON: the stored copy, read back strictly, must resume as the original does.
             if (throughJson)
-                snapshot = JsonSerializer.Deserialize<GoalStateView>(JsonSerializer.Serialize(snapshot, WireJson.Options), WireJson.Options)!;
+                snapshot = JsonSerializer.Deserialize<GoalStateView>(JsonSerializer.Serialize(snapshot, TestJson.Options), TestJson.Options)!;
             var frozen = Scenarios.Text(snapshot);
             var rest = facts.Where(f => Calendar.LocalDate(f.OccurredAt, timezone) > closed).ToList();
             for (var today = closed.AddDays(1); today <= last; today = today.AddDays(1))

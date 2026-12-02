@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Tsundoku.Engine/Tsundoku.Engine.csproj" />
+    <Project Path="src/Tsundoku.Engine.Native/Tsundoku.Engine.Native.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Tsundoku.Engine.Tests/Tsundoku.Engine.Tests.csproj" />

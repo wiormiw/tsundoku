@@ -38,6 +38,7 @@ function fakeContainer(events: string[], failing?: string) {
 		database: fakeResource('database', events, failing === 'database'),
 		valkey: fakeResource('valkey', events, failing === 'valkey'),
 		workerPool: fakeResource('worker-pool', events, failing === 'worker-pool'),
+		realtime: fakeResource('realtime', events, failing === 'realtime'),
 	};
 	return {
 		get: (key: keyof typeof values) => values[key],
@@ -45,7 +46,7 @@ function fakeContainer(events: string[], failing?: string) {
 }
 
 describe('start', () => {
-	test('adds resources in order runtime-metrics, database, valkey, worker-pool', async () => {
+	test('adds resources in order runtime-metrics, database, valkey, worker-pool, realtime', async () => {
 		const events: string[] = [];
 		const started = await start(fakeContainer(events));
 		expect(started.resources.names()).toEqual([
@@ -53,12 +54,14 @@ describe('start', () => {
 			'database',
 			'valkey',
 			'worker-pool',
+			'realtime',
 		]);
 		expect(events.filter((e) => e.startsWith('start'))).toEqual([
 			'start runtime-metrics',
 			'start database',
 			'start valkey',
 			'start worker-pool',
+			'start realtime',
 		]);
 		await started.resources[Symbol.asyncDispose]();
 	});
@@ -84,11 +87,12 @@ function fakeStarted(events: string[]): Started {
 	const { logger } = captureLogger();
 	const resources = new ResourceStack();
 	void resources.add(fakeResource('database', events), new AbortController().signal);
-	return { resources, logger } as unknown as Started;
+	const realtime = { closeAll: () => void events.push('realtime.closeAll') };
+	return { resources, logger, realtime } as unknown as Started;
 }
 
 describe('stop', () => {
-	test('runs beginDraining, then server.stop, then drainAll, then dispose, in that order', async () => {
+	test('runs beginDraining, closes sockets, then server.stop, drainAll, dispose, in that order', async () => {
 		const events: string[] = [];
 		const started = fakeStarted(events);
 		await Bun.sleep(0);
@@ -103,6 +107,7 @@ describe('stop', () => {
 		});
 		expect(events).toEqual([
 			'beginDraining',
+			'realtime.closeAll',
 			'server.stop',
 			'abort',
 			'drain database',
@@ -129,7 +134,7 @@ describe('stop', () => {
 			reason: 'SIGTERM',
 			// Takes 150 ms of the 250 ms window, so the drain may have about 100 ms, not 250.
 			server: { stop: () => Bun.sleep(150) },
-			started: { resources, logger } as unknown as Started,
+			started: { resources, logger, realtime: { closeAll() {} } } as unknown as Started,
 			lifecycle: fakeLifecycle(events),
 			preStopMs: 0,
 			drainMs: 250,
@@ -178,6 +183,7 @@ describe('stop', () => {
 		).rejects.toThrow('stop broke');
 		expect(events).toEqual([
 			'beginDraining',
+			'realtime.closeAll',
 			'abort',
 			'drain database',
 			'dispose database',
@@ -198,7 +204,7 @@ describe('stop', () => {
 			stop({
 				reason: 'SIGTERM',
 				server: { stop: async () => {} },
-				started: { resources, logger } as unknown as Started,
+				started: { resources, logger, realtime: { closeAll() {} } } as unknown as Started,
 				lifecycle: fakeLifecycle(events),
 				preStopMs: 0,
 				drainMs: 1000,
@@ -226,7 +232,7 @@ describe('stop', () => {
 			stop({
 				reason: 'SIGTERM',
 				server: { stop: async () => {} },
-				started: { resources, logger } as unknown as Started,
+				started: { resources, logger, realtime: { closeAll() {} } } as unknown as Started,
 				lifecycle: fakeLifecycle(events),
 				preStopMs: 0,
 				drainMs: 1000,

@@ -1,6 +1,6 @@
 import { untilAborted } from '@tsundoku/lib/abort';
 import type { AuthCodeStore } from '#src/infra/types.ts';
-import type { Valkey } from '#src/infra/valkey.ts';
+import { orUnavailable, type Valkey } from '#src/infra/valkey.ts';
 
 const FLOW_PREFIX = 'auth:native:flow:';
 const CODE_PREFIX = 'auth:native:code:';
@@ -13,14 +13,12 @@ export function createAuthCodeStore(valkey: Pick<Valkey, 'command'>): AuthCodeSt
 	const { command } = valkey;
 
 	async function put(key: string, value: unknown, ttlS: number, signal: AbortSignal) {
-		await untilAborted(
-			command.send('SET', [key, JSON.stringify(value), 'EX', String(ttlS)]),
-			signal,
-		);
+		const set = command.send('SET', [key, JSON.stringify(value), 'EX', String(ttlS)]);
+		await orUnavailable(untilAborted(set, signal));
 	}
 
 	async function take<T>(key: string, signal: AbortSignal): Promise<T | undefined> {
-		const raw: unknown = await untilAborted(command.send('GETDEL', [key]), signal);
+		const raw: unknown = await orUnavailable(untilAborted(command.send('GETDEL', [key]), signal));
 		if (typeof raw !== 'string') return undefined;
 		try {
 			return JSON.parse(raw) as T;

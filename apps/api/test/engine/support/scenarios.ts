@@ -1,7 +1,6 @@
 import { readdirSync } from 'node:fs';
 import * as v from 'valibot';
 import { Fact, FoldScenario } from '@tsundoku/contracts';
-import { DEFAULT_RULES, type Rules } from '#src/engine/index.ts';
 
 const dir = new URL('../scenarios/', import.meta.url);
 
@@ -29,12 +28,4 @@ export function expandFacts(scenario: FoldScenario): Fact[] {
 			data: fact.data,
 		}),
 	);
-}
-
-export function rulesOf(scenario: FoldScenario): Rules {
-	const overrides = scenario.rules ?? {};
-	for (const key of Object.keys(overrides)) {
-		if (!(key in DEFAULT_RULES)) throw new Error(`${scenario.name}: unknown rule ${key}`);
-	}
-	return { ...DEFAULT_RULES, ...overrides };
 }

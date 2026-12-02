@@ -23,7 +23,7 @@ public static class Scenarios
         [.. Directory.EnumerateFiles(Folder, "*.json").Select(Path.GetFileName).Order(StringComparer.Ordinal).Cast<string>()];
 
     public static Scenario Load(string file) =>
-        JsonSerializer.Deserialize<Scenario>(File.ReadAllText(Path.Combine(Folder, file)), WireJson.Options)
+        JsonSerializer.Deserialize<Scenario>(File.ReadAllText(Path.Combine(Folder, file)), TestJson.Options)
         ?? throw new InvalidDataException($"{file}: empty");
 
     /// <summary>As the TS <c>expandFacts</c>: ids from the position, seq defaulting to it (from 1), received when it occurred.</summary>
@@ -42,25 +42,25 @@ public static class Scenarios
                 ["receivedAt"] = fact.OccurredAt,
                 ["data"] = JsonNode.Parse(fact.Data.GetRawText()),
             };
-            return envelope.Deserialize<Fact>(WireJson.Options) ?? throw new InvalidDataException($"{scenario.Name}: fact {index + 1} is null");
+            return envelope.Deserialize<Fact>(TestJson.Options) ?? throw new InvalidDataException($"{scenario.Name}: fact {index + 1} is null");
         })];
 
     /// <summary>The default rules with the table's overrides; an unknown rule name fails.</summary>
     public static Rules RulesOf(Scenario scenario)
     {
-        var rules = JsonSerializer.SerializeToNode(Rules.Default, WireJson.Options)!.AsObject();
+        var rules = JsonSerializer.SerializeToNode(Rules.Default, TestJson.Options)!.AsObject();
         foreach (var (name, value) in scenario.Rules ?? new Dictionary<string, double>())
         {
             if (!rules.ContainsKey(name)) throw new InvalidDataException($"{scenario.Name}: unknown rule {name}");
             rules[name] = value;
         }
-        return rules.Deserialize<Rules>(WireJson.Options)!;
+        return rules.Deserialize<Rules>(TestJson.Options)!;
     }
 
     /// <summary>The view as wire JSON: what the TS runner compares, and a deep equality for records holding lists.</summary>
-    public static JsonNode Wire(GoalStateView view) => JsonNode.Parse(JsonSerializer.Serialize(view, WireJson.Options))!;
+    public static JsonNode Wire(GoalStateView view) => JsonNode.Parse(JsonSerializer.Serialize(view, TestJson.Options))!;
 
-    public static string Text(GoalStateView view) => JsonSerializer.Serialize(view, WireJson.Options);
+    public static string Text(GoalStateView view) => JsonSerializer.Serialize(view, TestJson.Options);
 
     private static string FindFolder()
     {

@@ -2,5 +2,10 @@
   <!--
     The fold: a pure function of a goal's facts, its rules and `today`.
     Plain C#: no other project, no package, no I/O, no clock, no randomness. The architecture tests check it.
+    AOT-compatible: the native library (Tsundoku.Engine.Native) compiles it with Native AOT, so the analyzers refuse
+    reflection that trimming would break.
   -->
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
 </Project>

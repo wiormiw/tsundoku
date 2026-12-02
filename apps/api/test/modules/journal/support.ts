@@ -22,7 +22,12 @@ export const database = openDatabase(appDatabaseUrl, 4);
 export const journalDeps = (
 	db: JournalModuleDeps['database'] = database,
 	factsPushMax: number = defaults.FACTS_PUSH_MAX,
-): JournalModuleDeps => ({ database: db, logger: silentLogger(), factsPushMax });
+): JournalModuleDeps => ({
+	database: db,
+	logger: silentLogger(),
+	factsPushMax,
+	publish: () => {},
+});
 
 /** Runs `work` on a rolled-back transaction, with the deps a use case takes over it. */
 export function inRollback(

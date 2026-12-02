@@ -1,6 +1,6 @@
-import type { StateView } from '@tsundoku/contracts';
+import type { ServerWebSocket } from 'bun';
+import type { Curriculum, Fact, GoalStateView, StateView } from '@tsundoku/contracts';
 import type { Db, DatabaseOptions, SqlTarget, Tx, UnreadableSnapshot } from '@tsundoku/db';
-import type { Rules } from '#src/engine/rules.ts';
 import type { AppError, ErrorKind } from '@tsundoku/lib/errors';
 import type { Result } from '@tsundoku/lib/result';
 import type { WorkerHandle } from '#src/infra/worker-handle.ts';
@@ -125,7 +125,10 @@ export interface WorkerDatabaseOptions extends Pick<
 export interface FoldTaskDeps {
 	/** The worker's database, with the pool that carries its cancels. */
 	target: SqlTarget;
-	rules: Rules;
+	engine: Pick<Engine, 'fold'>;
+	rules: RuleOverrides;
+	/** The engine's key for `rules`: a snapshot carrying another was folded under other rules. */
+	rulesKey: string;
 	/** How many stale snapshots to step back over before folding from scratch. */
 	snapshotSteps: number;
 	/** Reports the backend's pid once the transaction has one. */
@@ -151,7 +154,9 @@ export interface WorkerPoolOptions {
 	/** See `FOLD_SNAPSHOT_STEPS`. */
 	snapshotSteps: number;
 	database: WorkerDatabaseOptions;
-	rules: Rules;
+	rules: RuleOverrides;
+	/** `ENGINE_LIBRARY_PATH`: each worker loads the engine from it. */
+	engineLibraryPath: string;
 	/** The API database's control pool: a hard kill cancels the worker's backend through it. */
 	control: Db;
 	logger: Logger;
@@ -172,11 +177,12 @@ export interface WorkerHandleOptions {
 
 type Kind<K extends string, Of extends readonly string[]> = K extends Of[number] ? K : never;
 
-export interface InitMessage {
+export interface InitMessage extends Pick<
+	WorkerPoolOptions,
+	'rules' | 'engineLibraryPath' | 'snapshotSteps'
+> {
 	type: Kind<'init', typeof INBOUND>;
 	database: WorkerDatabaseOptions & { applicationName: string };
-	rules: Rules;
-	snapshotSteps: number;
 }
 
 export interface FoldMessage extends FoldTask {
@@ -285,4 +291,64 @@ export interface PoolSlot {
 	state: 'starting' | 'idle' | 'busy' | 'dead';
 	handle?: WorkerHandle | undefined;
 	running?: PoolRunning | undefined;
+}
+
+/** Realtime tickets in Valkey: a ticket names a user, and a take removes it (single use). */
+export interface TicketStore {
+	put(ticket: string, userId: string, ttlS: number, signal: AbortSignal): Promise<void>;
+	/** The user the ticket was issued to, once; undefined after that, or past its ttl. */
+	take(ticket: string, signal: AbortSignal): Promise<string | undefined>;
+}
+
+/** What the hub needs of a Bun socket. Compared by identity, so it is always the raw socket. */
+export type HubSocket = Pick<ServerWebSocket<unknown>, 'send' | 'close'>;
+
+/**
+ * The engine's rules the API sets, by their camelCase names (`baseMultiplier`). The defaults live
+ * in the .NET engine alone; a rule left out keeps its default there.
+ */
+export type RuleOverrides = Readonly<Record<string, number>>;
+
+/** One fold: a goal's facts (from the snapshot's next day when there is one), as of `today`. */
+export interface EngineFoldRequest {
+	facts: readonly Fact[];
+	today: string;
+	rules: RuleOverrides;
+	/** How many of the newest closed days to answer: older snapshots would never be read. */
+	keepClosed: number;
+	snapshot?: GoalStateView;
+}
+
+/** The fold's state, its newest closed days (what a snapshot of each stores, oldest first), and how many it closed. */
+export interface EngineFoldResult {
+	state: GoalStateView;
+	closed: GoalStateView[];
+	/** Every day the fold closed, kept or not. */
+	closedDays: number;
+}
+
+/** What a goal fixes before any plan: the areas a curriculum must cover and the range it must fill. */
+export interface GoalHeader {
+	areaIds: readonly string[];
+	rangeActiveDays: number;
+}
+
+/** One broken curriculum rule; `areaId` or `id` (a milestone or an activity) says where. */
+export interface CurriculumIssue {
+	code: string;
+	message: string;
+	areaId?: string;
+	id?: string;
+}
+
+/**
+ * The .NET engine, called in-process through bun:ffi. Each call is synchronous and blocks its
+ * thread for the engine's work: folds run in the pool's workers, and only the cheap calls (a
+ * curriculum check, the rules key) on the main thread.
+ */
+export interface Engine {
+	fold(request: EngineFoldRequest): EngineFoldResult;
+	validateCurriculum(curriculum: Curriculum, goal: GoalHeader): CurriculumIssue[];
+	/** The rules with the defaults filled in, as snapshots carry them; throws on rules that do not cohere. */
+	rulesKey(rules: RuleOverrides): string;
 }

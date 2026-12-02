@@ -10,13 +10,15 @@ import { lockGoalCreation, readTimezone } from '#src/modules/goals/repository/go
  * most three areas are open across a user's goals: the count is taken under a per-user lock so two
  * creates cannot both pass it.
  */
-export function createGoal(
+export async function createGoal(
 	deps: GoalsModuleDeps,
 	input: CreateGoalInput,
 	signal: AbortSignal,
 ): Promise<Result<GoalView, AppError>> {
 	const { userId, body } = input;
-	return asUser(
+	// Set inside the transaction, published only once it has committed.
+	let lastSeq: string | undefined;
+	const result = await asUser(
 		deps.database,
 		{ userId, signal, operation: 'goals.create', logger: deps.logger },
 		async (tx) => {
@@ -71,8 +73,13 @@ export function createGoal(
 				},
 			]);
 			if (!appended.ok) return err(appended.error);
+			lastSeq = appended.value.appended.at(-1)?.seq;
 			const [view] = await goalViews(tx, userId, [row]);
 			return ok(view!);
 		},
 	);
+	if (result.ok && lastSeq !== undefined) {
+		deps.publish(input.userId, { type: 'facts.appended', v: 1, data: { lastSeq } });
+	}
+	return result;
 }

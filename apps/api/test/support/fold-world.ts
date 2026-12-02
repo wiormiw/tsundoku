@@ -4,7 +4,7 @@ import type { WorkerPoolOptions } from '#src/infra/types.ts';
 import { appDatabaseUrl } from './infra.ts';
 import { defaults } from './env.ts';
 import { silentLogger } from '@tsundoku/lib/log';
-import { DEFAULT_RULES } from '#src/engine/rules.ts';
+import { engineLibraryPath } from './engine.ts';
 
 export interface SeededGoal {
 	userId: string;
@@ -86,7 +86,8 @@ export const poolOptions = (
 		maxLifetimeS: defaults.DB_MAX_LIFETIME_S,
 		limits: { statementTimeoutMs: 30_000, lockTimeoutMs: 0, idleInTransactionTimeoutMs: 30_000 },
 	},
-	rules: DEFAULT_RULES,
+	rules: {},
+	engineLibraryPath,
 	control,
 	logger: silentLogger(),
 	...overrides,

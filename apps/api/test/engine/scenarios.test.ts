@@ -1,3 +1,5 @@
+// The scenario tables through the built library, as a worker folds: the .NET tests check the
+// engine against the same tables, and this checks the bridge (JSON both ways, the wire shape).
 import { expect, test } from 'bun:test';
 import * as v from 'valibot';
 import {
@@ -5,8 +7,8 @@ import {
 	type GoalStateView,
 	GoalStateView as GoalStateViewSchema,
 } from '@tsundoku/contracts';
-import { foldGoal } from '#src/engine/index.ts';
-import { expandFacts, loadScenario, rulesOf, scenarioFiles } from './support/scenarios.ts';
+import { engine } from '../support/engine.ts';
+import { expandFacts, loadScenario, scenarioFiles } from './support/scenarios.ts';
 
 /** Whether `expected` (a subset) holds in `actual`: a key present in `expected` must be equal. */
 function subsetDiff(label: string, expected: object, actual: object): string[] {
@@ -102,9 +104,10 @@ for (const file of scenarioFiles) {
 	test(scenario.name, () => {
 		expect(file).toBe(`${scenario.name}.json`);
 		const facts = expandFacts(scenario);
-		const rules = rulesOf(scenario);
+		// The table's overrides; the engine fills in the defaults and refuses an unknown name.
+		const rules = scenario.rules ?? {};
 		for (const check of scenario.checks) {
-			const view = foldGoal({ facts, today: check.today, rules });
+			const { state: view } = engine.fold({ facts, today: check.today, rules, keepClosed: 0 });
 			expect(
 				v.safeParse(GoalStateViewSchema, view).issues,
 				`${check.today} view shape`,

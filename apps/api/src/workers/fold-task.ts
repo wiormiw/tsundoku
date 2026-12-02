@@ -7,7 +7,6 @@ import {
 	upsertSnapshots,
 	type GoalSnapshotRow,
 } from '@tsundoku/db';
-import { foldGoal, rulesKey } from '#src/engine/index.ts';
 import { GoalNotFound } from '@tsundoku/lib/errors';
 import { err, ok, type Result } from '@tsundoku/lib/result';
 import type { GoalStateView, StateView } from '@tsundoku/contracts';
@@ -31,8 +30,9 @@ function resumeInstant(snapshot: GoalSnapshotRow): string {
  * Folds one goal for one user, inside `asUser` so row-level security decides what is readable: a
  * goal that is not the user's reads as no goal. Resumes from the latest snapshot before `today`
  * unless a fact on a day it covers arrived after it (fold-semantics, Ruling B), in which case it
- * steps back to the snapshot before that; then writes a snapshot for every day this fold closed,
- * which replaces any stale one for the same day. Cancelling `signal` cancels the running statement.
+ * steps back to the snapshot before that; then writes a snapshot for each of the newest
+ * `snapshotSteps` days this fold closed (a step back never reaches an older one), each replacing
+ * any stale one for the same day. Cancelling `signal` cancels the running statement.
  */
 export function foldForUser(
 	deps: FoldTaskDeps,
@@ -40,7 +40,7 @@ export function foldForUser(
 	signal: AbortSignal,
 ): Promise<Result<FoldRun, GoalNotFound>> {
 	const { userId, goalId, today } = task;
-	const { rules, snapshotSteps } = deps;
+	const { rules, rulesKey, snapshotSteps } = deps;
 	return asUser(
 		deps.target,
 		{
@@ -62,9 +62,8 @@ export function foldForUser(
 			await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${goalId}::text))`);
 			// A snapshot computed under other rules would mix their state with this fold's days, so
 			// one is taken as absent (and the fold starts from scratch, as past the step limit).
-			const key = rulesKey(rules);
 			const underRules = (s: GoalSnapshotRow | undefined) =>
-				s?.state.carry.rulesKey === key ? s : undefined;
+				s?.state.carry.rulesKey === rulesKey ? s : undefined;
 			const older = async (before: string) =>
 				underRules(
 					await latestReadableSnapshotBefore(tx, goalId, before, deps.onUnreadableSnapshot),
@@ -96,22 +95,22 @@ export function foldForUser(
 			}
 			const loaded = performance.now();
 
-			const rows: GoalSnapshotRow[] = [];
-			const state = foldGoal({
+			// The .NET engine, in this thread: synchronous, which is why folds run in workers.
+			const { state, closed, closedDays } = deps.engine.fold({
 				facts,
 				today,
 				rules,
+				keepClosed: snapshotSteps,
 				...(snapshot && { snapshot: snapshot.state }),
-				onDayClosed: (view) =>
-					rows.push({
-						goalId,
-						userId,
-						// A closed day always has its date.
-						date: view.carry.lastClosedDate!,
-						lastSeq: view.carry.lastSeq,
-						state: view,
-					}),
 			});
+			const rows: GoalSnapshotRow[] = closed.map((view) => ({
+				goalId,
+				userId,
+				// A closed day always has its date.
+				date: view.carry.lastClosedDate!,
+				lastSeq: view.carry.lastSeq,
+				state: view,
+			}));
 			const folded = performance.now();
 			await upsertSnapshots(tx, rows);
 			const written = performance.now();
@@ -119,7 +118,7 @@ export function foldForUser(
 			return ok({
 				// The view without its carry: the days and totals ride along so state and Today need
 				// no second read, and the carry stays in the snapshots.
-				summary: { ...withoutCarry(state), closedDays: rows.length },
+				summary: { ...withoutCarry(state), closedDays },
 				factCount: facts.length,
 				timings: {
 					loadMs: loaded - began,
