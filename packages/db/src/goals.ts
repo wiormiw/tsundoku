@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import * as v from 'valibot';
-import { Curriculum, type GoalStatus, type GoalView } from '@tsundoku/contracts';
+import { Curriculum, type Activity, type GoalStatus, type GoalView } from '@tsundoku/contracts';
 import { area, device, goal, plan } from './schema/goals.ts';
 import { first, one } from './sql.ts';
 import type { CurrentPlan, DeviceRow, GoalRow, NewDevice, NewGoal, NewPlan, Tx } from './types.ts';
@@ -112,6 +112,26 @@ export async function currentPlan(
 		curriculum: v.parse(Curriculum, row.curriculum),
 		approvedAt: row.approvedAt.toISOString(),
 	};
+}
+
+/** Every activity any version of the goal's plan has had, the newest version's wording winning. */
+export async function plannedActivities(
+	tx: Tx,
+	userId: string,
+	goalId: string,
+): Promise<Map<string, Activity>> {
+	const rows = await tx
+		.select({ curriculum: plan.curriculum })
+		.from(plan)
+		.where(and(eq(plan.userId, userId), eq(plan.goalId, goalId)))
+		.orderBy(plan.version);
+	return new Map(
+		rows
+			.flatMap((row) => v.parse(Curriculum, row.curriculum).areas)
+			.flatMap((a) => a.milestones)
+			.flatMap((m) => m.activities)
+			.map((a) => [a.id, a]),
+	);
 }
 
 /** Goals as clients see them, each with its areas in order. */

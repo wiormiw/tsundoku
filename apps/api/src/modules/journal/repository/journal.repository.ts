@@ -1,5 +1,5 @@
 import { and, eq, inArray } from 'drizzle-orm';
-import { area, currentPlan, goalsOf, type Tx } from '@tsundoku/db';
+import { area, goalsOf, plannedActivities, type Tx } from '@tsundoku/db';
 import type { GoalFacts, GoalsById } from '#src/modules/journal/journal.types.ts';
 
 /** The goals of `userId` among `goalIds`, with what the push rules read of each. */
@@ -25,15 +25,10 @@ export async function goalsForPush(
 			),
 		);
 	for (const g of goals) {
-		const plan = await currentPlan(tx, userId, g.id);
 		out.set(g.id, {
 			status: g.status,
 			timezone: g.timezone,
-			activityIds: new Set(
-				plan?.curriculum.areas.flatMap((a) =>
-					a.milestones.flatMap((m) => m.activities.map((x) => x.id)),
-				) ?? [],
-			),
+			activityIds: new Set((await plannedActivities(tx, userId, g.id)).keys()),
 			areaIds: new Set(areas.filter((a) => a.goalId === g.id).map((a) => a.id)),
 		});
 	}

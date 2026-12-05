@@ -48,8 +48,8 @@ export function createEngine(libraryPath: string): Engine {
 
 	return {
 		fold: (request) => call('tsundoku_fold', request) as ReturnType<Engine['fold']>,
-		validateCurriculum: (curriculum, goal) =>
-			call('tsundoku_validate_curriculum', { curriculum, goal }) as ReturnType<
+		validateCurriculum: (curriculum, goal, revision) =>
+			call('tsundoku_validate_curriculum', { curriculum, goal, revision }) as ReturnType<
 				Engine['validateCurriculum']
 			>,
 		rulesKey: (rules) => call('tsundoku_rules_key', rules) as string,

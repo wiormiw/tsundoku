@@ -1,4 +1,4 @@
-import type { GoalView } from '@tsundoku/contracts';
+import type { ActivityTotal, GoalView } from '@tsundoku/contracts';
 import type { Singleflight } from '@tsundoku/lib/singleflight';
 import type { Clock } from '@tsundoku/lib/time';
 import type { StateCache } from '#src/infra/types.ts';
@@ -30,3 +30,6 @@ export interface StateInput extends GoalLookup {
 
 /** What `GET /today` reads of a running goal before it asks for the state. */
 export type RunningGoal = Pick<GoalView, 'id' | 'title' | 'timezone'>;
+
+/** An activity's logs over the whole goal, before the plan names it. */
+export type LoggedTotal = Omit<ActivityTotal, 'name' | 'unit'>;

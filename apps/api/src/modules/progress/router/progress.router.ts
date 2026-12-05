@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
-import { StateView, TodayView } from '@tsundoku/contracts';
+import { RetrospectiveView, StateView, TodayView } from '@tsundoku/contracts';
 import type { ProgressModuleDeps } from '#src/modules/progress/progress.types.ts';
+import { getRetrospective } from '#src/modules/progress/use-cases/get-retrospective.ts';
 import { getState } from '#src/modules/progress/use-cases/get-state.ts';
 import { getToday } from '#src/modules/progress/use-cases/get-today.ts';
 import { respond } from '#src/shared/http/reply.ts';
@@ -13,6 +14,11 @@ export function progressRouter(deps: ProgressModuleDeps) {
 			const { user } = requireUser(c);
 			const goalId = c.req.param('id');
 			return respond(c, await getState(deps, { userId: user.id, goalId }, c.var.signal), StateView);
+		})
+		.get('/goals/:id/retrospective', async (c) => {
+			const { user } = requireUser(c);
+			const input = { userId: user.id, goalId: c.req.param('id') };
+			return respond(c, await getRetrospective(deps, input, c.var.signal), RetrospectiveView);
 		})
 		.get('/today', async (c) => {
 			const { user } = requireUser(c);

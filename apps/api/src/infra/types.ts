@@ -341,6 +341,14 @@ export interface GoalHeader {
 	rangeActiveDays: number;
 }
 
+/** The plan a curriculum would replace, when it is a revision. */
+export interface PlanRevision {
+	current: Curriculum;
+	activeDaysUsed: number;
+	/** The share of the remaining activities that may change; no limit unless given. */
+	maxChanged?: number;
+}
+
 /** One broken curriculum rule; `areaId` or `id` (a milestone or an activity) says where. */
 export interface CurriculumIssue {
 	code: string;
@@ -356,7 +364,11 @@ export interface CurriculumIssue {
  */
 export interface Engine {
 	fold(request: EngineFoldRequest): EngineFoldResult;
-	validateCurriculum(curriculum: Curriculum, goal: GoalHeader): CurriculumIssue[];
+	validateCurriculum(
+		curriculum: Curriculum,
+		goal: GoalHeader,
+		revision?: PlanRevision,
+	): CurriculumIssue[];
 	/** The rules with the defaults filled in, as snapshots carry them; throws on rules that do not cohere. */
 	rulesKey(rules: RuleOverrides): string;
 }
@@ -386,3 +398,13 @@ export interface JobRunnerOptions {
 	leaseS: number;
 	maxDispatches: number;
 }
+
+/**
+ * Computes one goal's state. Bootstrap passes the progress module's own use case over its cache
+ * and singleflight, so every module that needs a state shares one fold per key and they never
+ * import each other.
+ */
+export type StateLoader = (
+	input: FoldTask,
+	signal: AbortSignal,
+) => Promise<Result<StateView, AppError>>;

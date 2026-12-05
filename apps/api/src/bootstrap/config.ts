@@ -112,6 +112,9 @@ export const Env = v.object({
 	// Facts one GET /sync/pull page carries at most, and the size of a page when none is asked.
 	SYNC_PULL_PAGE_MAX: int({ min: 1, default: 500 }),
 
+	// The share of a running goal's remaining activities one revision may change.
+	PLAN_REVISION_MAX_RATIO: ratio(0.3),
+
 	// Durable jobs. One runs this long at most, and is tried this often, waiting longer each time.
 	JOB_CONCURRENCY: int({ min: 1, default: 4 }),
 	JOB_TIMEOUT_MS: int({ min: 100, default: 30_000 }),

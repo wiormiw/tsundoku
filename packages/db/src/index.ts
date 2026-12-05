@@ -44,6 +44,7 @@ export {
 	goalsOf,
 	insertGoal,
 	insertPlan,
+	plannedActivities,
 	setGoalStatus,
 	touchDevice,
 	upsertDevice,

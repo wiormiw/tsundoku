@@ -15,7 +15,7 @@ import { WorkerPool } from '#src/infra/worker-pool.ts';
 import type { FoldTask } from '#src/infra/types.ts';
 import type { ProgressModuleDeps } from '#src/modules/progress/progress.types.ts';
 import { loadState } from '#src/modules/progress/use-cases/load-state.ts';
-import type { StateLoader } from '#src/modules/sync/sync.types.ts';
+import type { StateLoader } from '#src/infra/types.ts';
 import { poolOptions } from './fold-world.ts';
 import { memoryStateCache } from './state-cache.ts';
 import { isMigrated, isPostgresReachable, openDatabase, ownerDatabaseUrl } from './infra.ts';

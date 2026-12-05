@@ -45,6 +45,9 @@ export const ErrorCode = {
 		startInPast: 'goals.start_date_in_past',
 		notDrafting: 'goals.not_drafting',
 		invalidCurriculum: 'goals.invalid_curriculum',
+		notRunning: 'goals.not_running',
+		notInRetrospective: 'goals.not_in_retrospective',
+		alreadyDecided: 'goals.already_decided',
 	},
 	common: {
 		poolSaturated: 'common.pool.saturated',
@@ -186,6 +189,30 @@ export const InvalidCurriculum = defineError(
 	'The curriculum does not fit the goal.',
 );
 export type InvalidCurriculum = InstanceType<typeof InvalidCurriculum>;
+
+/** Only a running goal's plan is revised; one in retrospective is prolonged instead. */
+export const GoalNotRunning = defineError(
+	'conflict',
+	ErrorCode.goals.notRunning,
+	'This goal is not running.',
+);
+export type GoalNotRunning = InstanceType<typeof GoalNotRunning>;
+
+/** A goal is prolonged or ended only once its active days are used up: there is no early exit. */
+export const NotInRetrospective = defineError(
+	'conflict',
+	ErrorCode.goals.notInRetrospective,
+	'This goal is not in its retrospective.',
+);
+export type NotInRetrospective = InstanceType<typeof NotInRetrospective>;
+
+/** The goal was prolonged today; that takes effect at its next midnight. */
+export const AlreadyDecided = defineError(
+	'conflict',
+	ErrorCode.goals.alreadyDecided,
+	'The retrospective was already decided today.',
+);
+export type AlreadyDecided = InstanceType<typeof AlreadyDecided>;
 
 /** A push names a device this user never registered. */
 export const UnknownDevice = defineError(

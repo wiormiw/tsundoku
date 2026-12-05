@@ -1,0 +1,26 @@
+{
+	"phase": "retrospective",
+	"endDate": "2026-12-24",
+	"activeDaysUsed": 30,
+	"activeDaysTotal": 30,
+	"debt": [],
+	"areas": [
+		{
+			"areaId": "00000000-0000-4000-8000-0000000000a1",
+			"multiplier": 1.25,
+			"base": 1.25,
+			"replanScale": 1
+		}
+	],
+	"bankruptcies": [],
+	"days": { "met": 24, "short": 5, "offline": 2, "skipped": 1, "missed": 1, "retrospective": 1 },
+	"activities": [
+		{
+			"activityId": "00000000-0000-4000-8000-0000000000b1",
+			"name": "Practise",
+			"unit": "minutes",
+			"amount": 640,
+			"days": 29
+		}
+	]
+}

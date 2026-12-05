@@ -1,6 +1,6 @@
 namespace Tsundoku.Engine;
 
-/// <summary>The issue codes, equal to the TS <c>CURRICULUM_ISSUE_CODES</c>.</summary>
+/// <summary>The issue codes; clients switch on them, so none is ever renamed.</summary>
 public static class CurriculumIssueCodes
 {
     public const string AreaMismatch = "curriculum.area_mismatch";
@@ -9,5 +9,10 @@ public static class CurriculumIssueCodes
     public const string FloorExceedsStretch = "curriculum.floor_exceeds_stretch";
     public const string RangeNotCovered = "curriculum.range_not_covered";
 
-    public static IReadOnlyList<string> All { get; } = [AreaMismatch, DuplicateMilestone, DuplicateActivity, FloorExceedsStretch, RangeNotCovered];
+    public const string PastChanged = "revision.past_changed";
+    public const string UnitChanged = "revision.unit_changed";
+    public const string TooLarge = "revision.too_large";
+
+    public static IReadOnlyList<string> All { get; } =
+        [AreaMismatch, DuplicateMilestone, DuplicateActivity, FloorExceedsStretch, RangeNotCovered, PastChanged, UnitChanged, TooLarge];
 }

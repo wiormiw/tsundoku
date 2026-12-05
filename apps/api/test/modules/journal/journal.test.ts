@@ -145,7 +145,7 @@ maybe('journal use cases', () => {
 			const userId = await insertUser(tx);
 			const dev = device();
 			await registerDevice(deps, { userId, body: dev }, signal());
-			const goal = await seedGoal(tx, userId, 'retrospective');
+			const goal = await seedGoal(tx, userId, 'ended');
 			const facts = [
 				logged(goal),
 				marked(goal, 'day.marked_offline', '2026-12-30', '2026-11-21T10:00:00.000Z'),
@@ -200,7 +200,7 @@ maybe('journal use cases', () => {
 				pushFacts(deps, { userId, body: { deviceId: dev.id, facts } }, signal());
 			const first = await push([log, mark]);
 			if (!first.ok) throw first.error;
-			await setGoalStatus(tx, userId, goal.goalId, 'retrospective');
+			await setGoalStatus(tx, userId, goal.goalId, 'ended');
 
 			const fresh = logged(goal);
 			const again = await push([fresh, log, mark]);

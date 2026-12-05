@@ -65,3 +65,17 @@ export type GoalDetailView = v.InferOutput<typeof GoalDetailView>;
 /** `POST /goals/:id/plan`: a hand-written curriculum, approved as plan version 1. */
 export const ApprovePlanBody = v.object({ curriculum: Curriculum });
 export type ApprovePlanBody = v.InferOutput<typeof ApprovePlanBody>;
+
+/** `POST /goals/:id/revision`: the plan from tomorrow on; only part of what remains may change. */
+export const RevisePlanBody = v.object({ curriculum: Curriculum });
+export type RevisePlanBody = v.InferOutput<typeof RevisePlanBody>;
+
+/**
+ * `POST /goals/:id/prolong`: more active days for a goal in retrospective. The plan has to cover
+ * them, so a curriculum is needed unless the present one already reaches that far.
+ */
+export const ProlongGoalBody = v.object({
+	extraActiveDays: v.pipe(PositiveInt, v.maxValue(GOAL_RANGE_ACTIVE_DAYS.max)),
+	curriculum: v.optional(Curriculum),
+});
+export type ProlongGoalBody = v.InferOutput<typeof ProlongGoalBody>;

@@ -40,7 +40,11 @@ public static unsafe class Exports
     [UnmanagedCallersOnly(EntryPoint = "tsundoku_validate_curriculum")]
     public static byte* ValidateCurriculum(byte* request, int length, int* meta) =>
         Call(request, length, meta, WireJsonContext.Default.ValidateRequest, WireJsonContext.Default.IReadOnlyListCurriculumIssue,
-            input => CurriculumValidation.Validate(input.Curriculum, input.Goal));
+            IReadOnlyList<CurriculumIssue> (input) =>
+            [
+                .. CurriculumValidation.Validate(input.Curriculum, input.Goal),
+                .. input.Revision is { } revision ? RevisionValidation.Validate(input.Curriculum, revision) : [],
+            ]);
 
     /// <summary>
     /// The overrides with the defaults filled in, as the key snapshots carry. An unknown rule name, a value of the wrong

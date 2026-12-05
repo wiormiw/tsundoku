@@ -68,7 +68,7 @@ maybe('pushing the same new fact from two connections', () => {
 			await holding;
 			// The goal ends its run while the winner is uncommitted, so the fact no longer passes the rules.
 			await asUser(database, { userId, signal, operation: 'test.retro' }, async (tx) => {
-				await setGoalStatus(tx, userId, goal.goalId, 'retrospective');
+				await setGoalStatus(tx, userId, goal.goalId, 'ended');
 				return ok(undefined);
 			});
 			const loser = pushFacts(deps, { userId, body: { deviceId: dev.id, facts: [fact] } }, signal);

@@ -1,8 +1,8 @@
 import * as v from 'valibot';
 import { UNITS } from './curriculum.ts';
 import { IsoDate } from './facts.ts';
-import { GoalStateView, RequiredActivity } from './goal-state.ts';
-import { Uuid } from './primitives.ts';
+import { DAY_STATUSES, GoalStateView, RequiredActivity } from './goal-state.ts';
+import { Count, Uuid } from './primitives.ts';
 
 /**
  * `GET /goals/:id/state`: the fold's view without its `carry`, which stays in the snapshots (a
@@ -37,3 +37,31 @@ export type TodayGoal = v.InferOutput<typeof TodayGoal>;
 /** `GET /today`: every running goal of the user, each on its own local date. */
 export const TodayView = v.object({ goals: v.array(TodayGoal) });
 export type TodayView = v.InferOutput<typeof TodayView>;
+
+/** What was logged of one activity over the whole goal. */
+export const ActivityTotal = v.object({
+	activityId: Uuid,
+	name: v.string(),
+	unit: v.picklist(UNITS),
+	amount: v.number(),
+	/** Local days with at least one log. */
+	days: Count,
+});
+export type ActivityTotal = v.InferOutput<typeof ActivityTotal>;
+
+/** `GET /goals/:id/retrospective`: what to judge the goal by; readable while it still runs. */
+export const RetrospectiveView = v.object({
+	...v.pick(GoalStateView, [
+		'phase',
+		'endDate',
+		'activeDaysUsed',
+		'activeDaysTotal',
+		'debt',
+		'areas',
+		'bankruptcies',
+	]).entries,
+	/** Closed days by how they went. */
+	days: v.object(v.entriesFromList(DAY_STATUSES, Count)),
+	activities: v.array(ActivityTotal),
+});
+export type RetrospectiveView = v.InferOutput<typeof RetrospectiveView>;
