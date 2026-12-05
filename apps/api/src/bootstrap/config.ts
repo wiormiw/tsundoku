@@ -60,6 +60,7 @@ export const Env = v.object({
 	PRE_STOP_DELAY_MS: int({ min: 0, default: 3000 }),
 
 	PORT: int({ min: 1, max: 65_535, default: 4600 }),
+	// `api` runs no jobs; the others do. Every role serves HTTP (the probes need it).
 	ROLE: oneOfEnv(['api', 'worker', 'all'], 'all'),
 	REQUEST_TIMEOUT_MS: int({ min: 100, default: 10_000 }),
 	// Bun refuses a larger body before it is read; the body-limit middleware answers it as a 413.
@@ -110,6 +111,21 @@ export const Env = v.object({
 	FACTS_PUSH_MAX: int({ min: 1, default: 500 }),
 	// Facts one GET /sync/pull page carries at most, and the size of a page when none is asked.
 	SYNC_PULL_PAGE_MAX: int({ min: 1, default: 500 }),
+
+	// Durable jobs. One runs this long at most, and is tried this often, waiting longer each time.
+	JOB_CONCURRENCY: int({ min: 1, default: 4 }),
+	JOB_TIMEOUT_MS: int({ min: 100, default: 30_000 }),
+	JOB_ATTEMPTS: int({ min: 1, default: 5 }),
+	JOB_BACKOFF_MS: int({ min: 10, default: 1000 }),
+	// How often the outbox is read when it was last found empty, and how many rows at a time.
+	OUTBOX_POLL_MS: int({ min: 10, default: 500 }),
+	OUTBOX_BATCH: int({ min: 1, default: 100 }),
+	// A job that has not finished after the lease is sent again (Valkey may have lost it)...
+	OUTBOX_LEASE_S: int({ min: 1, default: 300 }),
+	// ...this often, then it is given up on: it may be what kills its worker.
+	OUTBOX_MAX_DISPATCHES: int({ min: 1, default: 5 }),
+	// Days end at the same midnight for everyone: their folds are spread over this long.
+	DAY_CLOSE_SPREAD_S: int({ min: 0, default: 120 }),
 
 	// Sockets. A ticket waits this long for its upgrade, and is good for one.
 	REALTIME_TICKET_TTL_S: int({ min: 5, max: 300, default: 30 }),

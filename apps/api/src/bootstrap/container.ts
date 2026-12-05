@@ -9,6 +9,7 @@ import { rulesFromEnv, type Env } from '#src/bootstrap/config.ts';
 import { createAuth } from '#src/infra/auth.ts';
 import { createAuthCodeStore } from '#src/infra/auth-codes.ts';
 import { createEngine } from '#src/infra/engine.ts';
+import { JOB_KEY_PREFIX, JobRunner } from '#src/infra/job-runner.ts';
 import { createLogMailer } from '#src/infra/mailer.ts';
 import { AUTH_RATE_LIMIT_PREFIX, createRateLimitStore } from '#src/infra/rate-limit.ts';
 import { createStateCache, stateCachePrefix } from '#src/infra/state-cache.ts';
@@ -162,6 +163,26 @@ export function buildContainer(env: Env, clock: Clock = systemClock) {
 						engineLibraryPath: env.ENGINE_LIBRARY_PATH,
 						control: c.get('database').control,
 						logger: c.get('logger'),
+					}),
+			)
+			.registerFactory(
+				'jobs',
+				(c) =>
+					new JobRunner({
+						database: c.get('database'),
+						lifecycle: c.get('lifecycle'),
+						logger: c.get('logger'),
+						url: env.VALKEY_URL,
+						connectTimeoutMs: env.VALKEY_CONNECT_TIMEOUT_MS,
+						prefix: JOB_KEY_PREFIX,
+						concurrency: env.JOB_CONCURRENCY,
+						attempts: env.JOB_ATTEMPTS,
+						backoffMs: env.JOB_BACKOFF_MS,
+						jobTimeoutMs: env.JOB_TIMEOUT_MS,
+						pollMs: env.OUTBOX_POLL_MS,
+						batch: env.OUTBOX_BATCH,
+						leaseS: env.OUTBOX_LEASE_S,
+						maxDispatches: env.OUTBOX_MAX_DISPATCHES,
 					}),
 			)
 			.registerFactory('runtimeMetrics', () => new RuntimeMetrics())

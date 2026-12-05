@@ -65,3 +65,16 @@ export async function loggedBetween(
 		group by 1`);
 	return new Map(rows.map((r) => [r.activity_id, Number(r.total)]));
 }
+
+/** The timezone of a goal that is running; undefined for any other, or when it is gone. */
+export async function runningTimezone(
+	tx: Tx,
+	userId: string,
+	goalId: string,
+): Promise<string | undefined> {
+	const [row] = await tx
+		.select({ timezone: goal.timezone })
+		.from(goal)
+		.where(and(eq(goal.id, goalId), eq(goal.userId, userId), eq(goal.status, 'running')));
+	return row?.timezone;
+}

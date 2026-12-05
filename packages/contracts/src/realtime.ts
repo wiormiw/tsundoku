@@ -1,5 +1,5 @@
 import * as v from 'valibot';
-import { Count, Seq } from './primitives.ts';
+import { Count, Seq, Uuid } from './primitives.ts';
 import { ProblemView } from './problem.ts';
 
 /** `POST /realtime/ticket`: a one-time pass for `GET /ws?ticket=…`, valid for `expiresInS`. */
@@ -24,7 +24,8 @@ export type ClientMessage = v.InferOutput<typeof ClientMessage>;
 
 /**
  * What the server sends: `{ type, v, data }`. `facts.appended` names the user's new last seq, so
- * a device that already has it skips the pull. `server.restart` comes just before a 1012 close.
+ * a device that already has it skips the pull. `state.updated` says a goal's state was computed
+ * again (a new fact, or its day ended) and `GET /goals/:id/state` has it ready. `server.restart` comes just before a 1012 close.
  * `resync` says events may have been lost (the server's link to the other instances dropped and
  * came back): the client answers with a `hello`, and pulls if it is behind.
  * The other event types in the design (plan.proposed, reminder, retro.due) arrive with their slices.
@@ -40,6 +41,11 @@ export const ServerEvent = v.variant('type', [
 		type: v.literal('facts.appended'),
 		v: v.literal(1),
 		data: v.object({ lastSeq: Seq }),
+	}),
+	v.object({
+		type: v.literal('state.updated'),
+		v: v.literal(1),
+		data: v.object({ goalId: Uuid, lastSeq: Seq }),
 	}),
 	v.object({ type: v.literal('server.restart'), v: v.literal(1), data: v.object({}) }),
 	v.object({ type: v.literal('resync'), v: v.literal(1), data: v.object({}) }),
