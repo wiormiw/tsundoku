@@ -32,7 +32,7 @@ export interface PushFactsInput {
 export interface GoalFacts {
 	status: GoalStatus;
 	timezone: string;
-	/** Activities of the current plan; empty before one is approved. */
+	/** Activities of every plan so far: a log made offline may be for one since revised away. */
 	activityIds: ReadonlySet<string>;
 	areaIds: ReadonlySet<string>;
 }

@@ -18,9 +18,10 @@ public sealed class ValidateCurriculumTests
         CurriculumValidation.Validate(new Curriculum(areas), header);
 
     [Fact]
-    public void Codes_equal_the_TS_list() =>
+    public void Codes_are_the_ones_clients_know() =>
         CurriculumIssueCodes.All.ShouldBe(
-            ["curriculum.area_mismatch", "curriculum.duplicate_milestone", "curriculum.duplicate_activity", "curriculum.floor_exceeds_stretch", "curriculum.range_not_covered"]);
+            ["curriculum.area_mismatch", "curriculum.duplicate_milestone", "curriculum.duplicate_activity", "curriculum.floor_exceeds_stretch", "curriculum.range_not_covered",
+             "revision.past_changed", "revision.unit_changed", "revision.too_large"]);
 
     [Fact]
     public void A_covering_curriculum_of_exactly_the_goal_areas_has_no_issues()

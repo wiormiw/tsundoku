@@ -13,6 +13,7 @@ import { createSyncModule } from '#src/modules/sync/sync.module.ts';
 import { createGoalsModule } from '#src/modules/goals/goals.module.ts';
 import { createHealthModule } from '#src/modules/health/health.module.ts';
 import { createRealtimeModule } from '#src/modules/realtime/realtime.module.ts';
+import type { StateLoader } from '#src/infra/types.ts';
 import type { Publish } from '#src/shared/ws/types.ts';
 import { createAuthenticate } from '#src/infra/auth.ts';
 
@@ -86,6 +87,8 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 			flights: container.get('flights'),
 		};
 
+		const stateOf: StateLoader = (input, signal) => loadState(progress, input, signal);
+
 		const app = createApp({
 			logger,
 			lifecycle,
@@ -110,6 +113,8 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 					logger,
 					clock: container.get('clock'),
 					engine: container.get('engine'),
+					loadState: stateOf,
+					revisionMaxRatio: env.PLAN_REVISION_MAX_RATIO,
 					publish,
 				}),
 				createJournalModule({
@@ -124,7 +129,7 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 					logger,
 					clock: container.get('clock'),
 					pullPageMax: env.SYNC_PULL_PAGE_MAX,
-					loadState: (input, signal) => loadState(progress, input, signal),
+					loadState: stateOf,
 				}),
 				createRealtimeModule({
 					database: container.get('database'),

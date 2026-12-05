@@ -14,5 +14,5 @@ public sealed record FoldRequest(IReadOnlyList<Fact> Facts, DateOnly Today, Rule
 /// </summary>
 public sealed record FoldResult(GoalStateView State, IReadOnlyList<GoalStateView> Closed, int ClosedDays);
 
-/// <summary>A curriculum to check against its goal.</summary>
-public sealed record ValidateRequest(Curriculum Curriculum, GoalHeader Goal);
+/// <summary>A curriculum to check against its goal, and against the plan it would replace when it is a revision.</summary>
+public sealed record ValidateRequest(Curriculum Curriculum, GoalHeader Goal, Revision? Revision = null);

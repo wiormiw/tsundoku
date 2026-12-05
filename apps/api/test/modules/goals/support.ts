@@ -3,7 +3,10 @@ import { schema } from '@tsundoku/db';
 import type { Curriculum, GoalView } from '@tsundoku/contracts';
 import { fixedClock } from '@tsundoku/lib/time';
 import { silentLogger } from '@tsundoku/lib/log';
+import { GoalNotFound } from '@tsundoku/lib/errors';
+import { err } from '@tsundoku/lib/result';
 import { engine } from '../../support/engine.ts';
+import { defaults } from '../../support/env.ts';
 import type { GoalsModuleDeps } from '#src/modules/goals/goals.types.ts';
 import { withRollback } from '@tsundoku/db/testing';
 import type { Tx } from '@tsundoku/db';
@@ -42,6 +45,8 @@ export const goalsDeps = (db: GoalsModuleDeps['database'] = database): GoalsModu
 	logger: silentLogger(),
 	clock: fixedClock(NOW),
 	engine,
+	loadState: async () => err(new GoalNotFound()),
+	revisionMaxRatio: defaults.PLAN_REVISION_MAX_RATIO,
 	publish: () => {},
 });
 

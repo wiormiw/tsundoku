@@ -99,7 +99,15 @@ function appFor(userId: string, now: string) {
 				checks: async () => ({ database: { ok: true }, valkey: { ok: true } }),
 				budgetMs: httpLimits.budgetMs,
 			}),
-			createGoalsModule({ database, logger, clock, engine, publish: () => {} }),
+			createGoalsModule({
+				database,
+				logger,
+				clock,
+				engine,
+				loadState: stateLoader(progress),
+				revisionMaxRatio: defaults.PLAN_REVISION_MAX_RATIO,
+				publish: () => {},
+			}),
 			createJournalModule({
 				database,
 				logger,

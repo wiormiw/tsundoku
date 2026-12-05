@@ -1,7 +1,15 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, gte, sql } from 'drizzle-orm';
 import * as v from 'valibot';
 import { Uuid } from '@tsundoku/contracts';
-import { DEFAULT_TIMEZONE, area, goal, userSettings, type GoalRow, type Tx } from '@tsundoku/db';
+import {
+	DEFAULT_TIMEZONE,
+	area,
+	fact,
+	goal,
+	userSettings,
+	type GoalRow,
+	type Tx,
+} from '@tsundoku/db';
 
 /**
  * Serialises a user's goal creation: the count of active areas and the insert that follows it must
@@ -48,4 +56,26 @@ export async function areaIdsOf(tx: Tx, userId: string, goalId: string): Promise
 		.where(and(eq(area.userId, userId), eq(area.goalId, goalId)))
 		.orderBy(area.position);
 	return rows.map((r) => r.id);
+}
+
+/** Whether the goal was prolonged since `from`: a decision made today is not in its state yet. */
+export async function prolongedSince(
+	tx: Tx,
+	userId: string,
+	goalId: string,
+	from: Date,
+): Promise<boolean> {
+	const rows = await tx
+		.select({ id: fact.id })
+		.from(fact)
+		.where(
+			and(
+				eq(fact.userId, userId),
+				eq(fact.goalId, goalId),
+				eq(fact.type, 'retro.prolonged'),
+				gte(fact.occurredAt, from),
+			),
+		)
+		.limit(1);
+	return rows.length > 0;
 }
