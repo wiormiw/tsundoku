@@ -35,6 +35,12 @@ export async function recomputeGoal(
 				availableAt: new Date(midnight.add({ seconds: spreadS }).epochMilliseconds),
 			},
 		]);
+		// Someone with a goal whose days count gets reminders; the job books itself from there.
+		await enqueueJobs(
+			tx,
+			[{ key: `reminder:${userId}`, type: 'reminder.send', payload: { userId } }],
+			true,
+		);
 		return ok(date.toString());
 	});
 	if (today.value === undefined) return ok(undefined);

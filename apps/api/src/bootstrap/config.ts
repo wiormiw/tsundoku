@@ -36,6 +36,10 @@ const filled = (fallback: string) =>
 		v.transform((value) => value || fallback),
 	);
 
+// A time of day, HH:MM.
+const clockTime = (fallback: string) =>
+	v.pipe(v.optional(v.string(), fallback), v.regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'must be HH:MM'));
+
 // One of the engine's rule numbers, unset unless the deployment overrides it: the defaults live in
 // the .NET engine (Rules.cs), which also checks a value's type (an integer rule refuses 2.5) and
 // that the rules cohere, when the API starts.
@@ -192,6 +196,13 @@ export const Env = v.object({
 	STATE_CACHE_TTL_S: int({ min: 1, default: 3600 }),
 	STATE_CACHE_TIMEOUT_MS: int({ min: 10, default: 500 }),
 	MAIL_TRANSPORT: oneOfEnv(MAIL_TRANSPORTS, 'log'),
+	RESEND_API_KEY: v.optional(v.string()),
+	// Resend's shared sender reaches only the account owner's address; a verified domain, anyone.
+	MAIL_FROM: filled('Tsundoku <onboarding@resend.dev>'),
+	// Local times of the two reminder mails. One later than this (the server was off) is not sent.
+	REMINDER_MORNING: clockTime('07:00'),
+	REMINDER_EVENING: clockTime('20:00'),
+	REMINDER_MAX_LATE_MIN: int({ min: 1, default: 180 }),
 
 	OTEL_SERVICE_NAME: str({ default: 'tsundoku-api' }),
 	OBSERVABILITY_LEVEL: oneOfEnv(OBSERVABILITY_LEVELS, DEFAULT_OBSERVABILITY_LEVEL),
@@ -316,6 +327,11 @@ export function assertEnvSafe(env: Env): void {
 	if (!env.GOOGLE_CLIENT_ID !== !env.GOOGLE_CLIENT_SECRET) {
 		throw new Error(
 			'Invalid environment configuration:\n  GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be set together.',
+		);
+	}
+	if (env.MAIL_TRANSPORT === 'resend' && !env.RESEND_API_KEY) {
+		throw new Error(
+			'Invalid environment configuration:\n  MAIL_TRANSPORT=resend needs RESEND_API_KEY.',
 		);
 	}
 	// The log mailer writes verification links into the log: fine on a laptop, a leak in production.

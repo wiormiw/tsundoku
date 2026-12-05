@@ -23,6 +23,14 @@ export interface MailMessage {
 	to: string;
 	subject: string;
 	text: string;
+	/** Sent twice with one key, the mail goes out once. */
+	idempotencyKey?: string;
+}
+
+export interface ResendOptions {
+	apiKey: string;
+	from: string;
+	fetch?: FetchLike;
 }
 
 export interface Mailer {

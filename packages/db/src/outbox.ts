@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { eq, isNotNull, sql } from 'drizzle-orm';
 import type { JobType } from '@tsundoku/contracts';
 import { currentTraceparent } from '@tsundoku/lib/tracing';
 import { outbox } from './schema/outbox.ts';
@@ -8,10 +8,12 @@ import type { ClaimOptions, ClaimedJob, Executor, NewJob, Tx } from './types.ts'
 /**
  * Puts jobs in the outbox, on the caller's transaction: they exist exactly if it commits. A key
  * already waiting is replaced, so a burst costs one job; one already running is followed by another.
+ * With `ifAbsent` a waiting job is left as it is, and only one that was given up on is replaced.
  */
 export async function enqueueJobs<T extends JobType>(
 	tx: Tx,
 	jobs: readonly NewJob<T>[],
+	ifAbsent = false,
 ): Promise<void> {
 	if (jobs.length === 0) return;
 	const traceparent = currentTraceparent() ?? null;
@@ -37,6 +39,7 @@ export async function enqueueJobs<T extends JobType>(
 				deadAt: null,
 				error: null,
 			},
+			...(ifAbsent && { setWhere: isNotNull(outbox.deadAt) }),
 		});
 }
 

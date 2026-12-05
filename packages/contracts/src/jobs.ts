@@ -1,5 +1,9 @@
 import * as v from 'valibot';
+import { IsoDate } from './facts.ts';
 import { Uuid } from './primitives.ts';
+
+export const REMINDER_KINDS = ['morning', 'evening'] as const;
+export type ReminderKind = (typeof REMINDER_KINDS)[number];
 
 /**
  * Durable jobs by type, each with what its payload holds: ids, never data, so a job always works on
@@ -10,6 +14,11 @@ export const JOB_PAYLOADS = {
 	'progress.recompute': v.object({ userId: Uuid, goalId: Uuid }),
 	/** Writes the plan draft `draftId` of a goal with the AI. */
 	'plan.draft': v.object({ userId: Uuid, goalId: Uuid, draftId: Uuid }),
+	/** Mails one reminder and books the next; without a slot it only books. */
+	'reminder.send': v.object({
+		userId: Uuid,
+		slot: v.optional(v.object({ kind: v.picklist(REMINDER_KINDS), date: IsoDate })),
+	}),
 } as const;
 export type JobType = keyof typeof JOB_PAYLOADS;
 export type JobPayload<T extends JobType> = v.InferOutput<(typeof JOB_PAYLOADS)[T]>;

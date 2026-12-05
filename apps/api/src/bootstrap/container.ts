@@ -11,7 +11,7 @@ import { createAuthCodeStore } from '#src/infra/auth-codes.ts';
 import { createEngine } from '#src/infra/engine.ts';
 import { JOB_KEY_PREFIX, JobRunner } from '#src/infra/job-runner.ts';
 import { createLlm } from '#src/infra/llm.ts';
-import { createLogMailer } from '#src/infra/mailer.ts';
+import { createLogMailer, createResendMailer } from '#src/infra/mailer.ts';
 import {
 	AUTH_RATE_LIMIT_PREFIX,
 	createRateLimitStore,
@@ -152,8 +152,11 @@ export function buildContainer(env: Env, clock: Clock = systemClock) {
 			)
 			// Holds only in-flight folds; shutdown aborts them.
 			.registerFactory('flights', (c) => new Singleflight({ lifecycle: c.get('lifecycle').signal }))
-			// One transport today, so the setting is validated but not branched on; B9 adds `resend`.
-			.registerFactory('mailer', (c) => createLogMailer(c.get('logger')))
+			.registerFactory('mailer', (c) =>
+				env.MAIL_TRANSPORT === 'resend' && env.RESEND_API_KEY
+					? createResendMailer({ apiKey: env.RESEND_API_KEY, from: env.MAIL_FROM })
+					: createLogMailer(c.get('logger')),
+			)
 			// Not a Resource: it holds no connection of its own (it borrows the database's pool).
 			.registerFactory('auth', (c) =>
 				createAuth({
@@ -213,6 +216,7 @@ export function buildContainer(env: Env, clock: Clock = systemClock) {
 						timeouts: {
 							'progress.recompute': env.JOB_TIMEOUT_MS,
 							'plan.draft': env.DRAFT_TIMEOUT_MS,
+							'reminder.send': env.JOB_TIMEOUT_MS,
 						},
 						pollMs: env.OUTBOX_POLL_MS,
 						batch: env.OUTBOX_BATCH,
