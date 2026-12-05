@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { RedisClient } from 'bun';
+import { metrics } from '@opentelemetry/api';
 import { createBunRedisClient, Queue, Worker, type Job } from 'bullmq';
 import * as v from 'valibot';
 import { JOB_PAYLOADS, type JobType } from '@tsundoku/contracts';
@@ -7,12 +8,22 @@ import { buryJob, claimJobs, releaseJobs, settleJob } from '@tsundoku/db';
 import { isAbortOf, untilAborted } from '@tsundoku/lib/abort';
 import type { Resource } from '@tsundoku/lib/lifecycle';
 import type { Logger } from '@tsundoku/lib/log';
+import { LATENCY_BUCKETS_S } from '@tsundoku/lib/metrics';
 import { withConsumerSpan } from '@tsundoku/lib/tracing';
 import type { JobHandlers, JobRunnerOptions } from '#src/infra/types.ts';
 import { valkeyClientOptions } from '#src/infra/valkey.ts';
 
 /** The namespace of BullMQ's keys in Valkey. */
 export const JOB_KEY_PREFIX = 'jobs';
+
+// Instruments are looked up where they are used: the provider may be registered after import.
+const meter = () => metrics.getMeter('tsundoku');
+const durations = () =>
+	meter().createHistogram('jobs.duration', {
+		unit: 's',
+		description: 'How long jobs ran, by type and outcome.',
+		advice: { explicitBucketBoundaries: LATENCY_BUCKETS_S },
+	});
 
 type JobHandler = (payload: unknown, signal: AbortSignal) => ReturnType<JobHandlers[JobType]>;
 
@@ -145,6 +156,8 @@ export class JobRunner implements Resource {
 		const type = job.name as JobType;
 		const signal = lifecycle.linkedSignal(timeouts[type] ?? 0);
 		const jobId = job.id!;
+		const began = performance.now();
+		let outcome = 'failed';
 		try {
 			const result = await withConsumerSpan(
 				`job ${job.name}`,
@@ -160,16 +173,21 @@ export class JobRunner implements Resource {
 			);
 			if (!result.ok) throw result.error;
 			await settleJob(database.db, jobId);
+			outcome = 'done';
 		} catch (error) {
 			// Cut off by shutdown is not a failure of the job: its row is sent again after the lease.
 			if (job.attemptsMade + 1 >= attempts && !lifecycle.signal.aborted) {
 				await this.#bury(jobId, job.name, String(error));
 			}
 			throw error;
+		} finally {
+			const seconds = (performance.now() - began) / 1000;
+			durations().record(seconds, { type: job.name, outcome });
 		}
 	}
 
 	async #bury(jobId: string, type: string, reason: string): Promise<void> {
+		meter().createCounter('jobs.dead', { description: 'Jobs given up on.' }).add(1, { type });
 		this.#log.error({ jobId, type, reason }, 'job given up on; its outbox row is kept');
 		await buryJob(this.#options.database.db, jobId, reason);
 	}

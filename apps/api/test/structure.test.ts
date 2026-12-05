@@ -387,6 +387,7 @@ describe('structure', () => {
 		'CircuitOpenError',
 		'JobRunner',
 		'Lifecycle',
+		'LoadShedder',
 		'RealtimeHub',
 		'ResourceStack',
 		'Rollback',

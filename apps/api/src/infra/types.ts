@@ -482,3 +482,23 @@ export interface PlanningDeps extends UserDataDeps {
 	/** Tells the user's devices what changed. */
 	publish: Publish;
 }
+
+export type Priority = 'critical' | 'normal' | 'low';
+
+/** How hard the process is working. */
+export interface Pressure {
+	/** p99 of the last sample. */
+	loopDelayMs: number;
+	/** Resident memory against what the process may use. */
+	memoryRatio: number;
+}
+
+export interface LoadShedderOptions {
+	/** `SHED_*`: the bounds of how many requests run at once, and what counts as overload. */
+	minInFlight: number;
+	maxInFlight: number;
+	targetLatencyMs: number;
+	maxLoopDelayMs: number;
+	maxMemoryRatio: number;
+	now?: () => number;
+}

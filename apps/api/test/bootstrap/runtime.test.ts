@@ -35,6 +35,7 @@ function fakeContainer(events: string[], failing?: string) {
 			linkedSignal: () => new AbortController().signal,
 		},
 		runtimeMetrics: fakeResource('runtime-metrics', events, failing === 'runtime-metrics'),
+		shedder: fakeResource('load-shedder', events, failing === 'load-shedder'),
 		database: fakeResource('database', events, failing === 'database'),
 		valkey: fakeResource('valkey', events, failing === 'valkey'),
 		workerPool: fakeResource('worker-pool', events, failing === 'worker-pool'),
@@ -50,11 +51,12 @@ function fakeContainer(events: string[], failing?: string) {
 }
 
 describe('start', () => {
-	test('adds resources in order runtime-metrics, database, valkey, worker-pool, realtime, jobs', async () => {
+	test('adds resources in order runtime-metrics, load-shedder, database, valkey, worker-pool, realtime, jobs', async () => {
 		const events: string[] = [];
 		const started = await start(fakeContainer(events));
 		expect(started.resources.names()).toEqual([
 			'runtime-metrics',
+			'load-shedder',
 			'database',
 			'valkey',
 			'worker-pool',
@@ -63,6 +65,7 @@ describe('start', () => {
 		]);
 		expect(events.filter((e) => e.startsWith('start'))).toEqual([
 			'start runtime-metrics',
+			'start load-shedder',
 			'start database',
 			'start valkey',
 			'start worker-pool',

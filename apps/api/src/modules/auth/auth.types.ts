@@ -19,6 +19,8 @@ export interface AuthModuleDeps {
 	flowTtlS: number;
 	/** `NATIVE_CODE_TTL_S`: how long the one-time code waits for the app's exchange. */
 	codeTtlS: number;
+	/** `TRUST_PROXY`: the client's address is the one our proxy forwards. */
+	trustProxy: boolean;
 }
 
 /** What a use case takes from the module; better-auth is only for those that call it. */

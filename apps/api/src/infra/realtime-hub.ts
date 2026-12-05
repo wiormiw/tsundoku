@@ -1,3 +1,4 @@
+import { metrics } from '@opentelemetry/api';
 import { WS_CLOSE, type ServerEvent } from '@tsundoku/contracts';
 import { untilAborted } from '@tsundoku/lib/abort';
 import type { Resource } from '@tsundoku/lib/lifecycle';
@@ -48,6 +49,12 @@ export class RealtimeHub implements Resource {
 				);
 		};
 		await untilAborted(this.#subscribe(), signal);
+		metrics
+			.getMeter('tsundoku')
+			.createObservableGauge('realtime.sockets', { description: 'Open WebSockets.' })
+			.addCallback((result) =>
+				result.observe(this.#sockets.values().reduce((sum, open) => sum + open.size, 0)),
+			);
 	}
 
 	/** Never throws: a lost event is made up by the client's next `hello`. */

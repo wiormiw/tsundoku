@@ -112,7 +112,10 @@ export function authRouter(deps: AuthModuleDeps) {
 			);
 		})
 		.all('/auth/*', async (c) => {
-			const response = await untilAborted(deps.auth.handler(withClientAddress(c)), c.var.signal);
+			const response = await untilAborted(
+				deps.auth.handler(withClientAddress(c, deps.trustProxy)),
+				c.var.signal,
+			);
 			// Redirects and successes go out as they are; only a failure is ours to reword.
 			if (response.status < 400) return passThrough(c, response);
 			const problem = await responseProblem(response);
