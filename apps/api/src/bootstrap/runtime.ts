@@ -11,6 +11,8 @@ import type { PlannerModuleDeps } from '#src/modules/planner/planner.types.ts';
 import { progressConsumer } from '#src/modules/progress/consumers/progress.consumer.ts';
 import { createProgressModule } from '#src/modules/progress/progress.module.ts';
 import type { ProgressModuleDeps } from '#src/modules/progress/progress.types.ts';
+import { getToday } from '#src/modules/progress/use-cases/get-today.ts';
+import { remindersConsumer } from '#src/modules/reminders/consumers/reminders.consumer.ts';
 import { loadState } from '#src/modules/progress/use-cases/load-state.ts';
 import { createSyncModule } from '#src/modules/sync/sync.module.ts';
 import { createGoalsModule } from '#src/modules/goals/goals.module.ts';
@@ -165,7 +167,18 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 		// Last: a job may start at once, and everything it uses is up.
 		if (env.ROLE !== 'api') {
 			const consumer = { ...progress, publish, daySpreadS: env.DAY_CLOSE_SPREAD_S };
-			container.get('jobs').run({ ...progressConsumer(consumer), ...plannerConsumer(planner) });
+			const reminders = remindersConsumer({
+				database: container.get('database'),
+				logger,
+				clock: container.get('clock'),
+				mailer: container.get('mailer'),
+				getToday: (userId, signal) => getToday(progress, userId, signal),
+				times: { morning: env.REMINDER_MORNING, evening: env.REMINDER_EVENING },
+				maxLateMin: env.REMINDER_MAX_LATE_MIN,
+			});
+			container
+				.get('jobs')
+				.run({ ...progressConsumer(consumer), ...plannerConsumer(planner), ...reminders });
 		}
 		return { app, resources, env, logger, lifecycle, realtime };
 	} catch (error) {

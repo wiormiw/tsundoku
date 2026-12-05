@@ -46,7 +46,7 @@ function startRunner(goalId: string, handler: Recompute, over: Partial<JobRunner
 		concurrency: defaults.JOB_CONCURRENCY,
 		attempts: 2,
 		backoffMs: 10,
-		timeouts: { 'progress.recompute': 5000, 'plan.draft': 5000 },
+		timeouts: { 'progress.recompute': 5000, 'plan.draft': 5000, 'reminder.send': 5000 },
 		pollMs: 20,
 		batch: defaults.OUTBOX_BATCH,
 		leaseS: 60,
@@ -58,6 +58,7 @@ function startRunner(goalId: string, handler: Recompute, over: Partial<JobRunner
 		'progress.recompute': async (payload, signal) =>
 			payload.goalId === goalId ? handler(payload, signal) : ok(undefined),
 		'plan.draft': async () => ok(undefined),
+		'reminder.send': async () => ok(undefined),
 	});
 	return { runner, lifecycle };
 }
