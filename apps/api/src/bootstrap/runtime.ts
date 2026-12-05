@@ -5,6 +5,7 @@ import type { AppContainer } from '#src/bootstrap/types.ts';
 import type { ListenOptions, Served, Started, StopOptions } from '#src/bootstrap/types.ts';
 import { createAuthModule } from '#src/modules/auth/auth.module.ts';
 import { createJournalModule } from '#src/modules/journal/journal.module.ts';
+import { progressConsumer } from '#src/modules/progress/consumers/progress.consumer.ts';
 import { createProgressModule } from '#src/modules/progress/progress.module.ts';
 import type { ProgressModuleDeps } from '#src/modules/progress/progress.types.ts';
 import { loadState } from '#src/modules/progress/use-cases/load-state.ts';
@@ -19,7 +20,14 @@ import { createAuthenticate } from '#src/infra/auth.ts';
  * The container keys of the resources the stack holds, in startup order. The stack drains and
  * disposes them in reverse, and `/readyz` reports each by its name.
  */
-const STARTUP_ORDER = ['runtimeMetrics', 'database', 'valkey', 'workerPool', 'realtime'] as const;
+const STARTUP_ORDER = [
+	'runtimeMetrics',
+	'database',
+	'valkey',
+	'workerPool',
+	'realtime',
+	'jobs',
+] as const;
 
 /** Disposes the stack and says what it released, so a shutdown that raced startup is visible. */
 async function release(stack: ResourceStack, logger: Logger): Promise<void> {
@@ -134,6 +142,11 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 			shutdownRetryAfterS: env.SHUTDOWN_RETRY_AFTER_S,
 			debugRoutes: env.DEBUG_ROUTES,
 		});
+		// Last: a job may start at once, and everything it uses is up.
+		if (env.ROLE !== 'api') {
+			const consumer = { ...progress, publish, daySpreadS: env.DAY_CLOSE_SPREAD_S };
+			container.get('jobs').run(progressConsumer(consumer));
+		}
 		return { app, resources, env, logger, lifecycle, realtime };
 	} catch (error) {
 		try {

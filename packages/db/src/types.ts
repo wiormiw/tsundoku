@@ -1,4 +1,11 @@
-import type { ApprovedPlan, Fact, GoalStateView, RegisterDeviceBody } from '@tsundoku/contracts';
+import type {
+	ApprovedPlan,
+	Fact,
+	GoalStateView,
+	JobPayload,
+	JobType,
+	RegisterDeviceBody,
+} from '@tsundoku/contracts';
 import type { ConnectionOptions } from '@tsundoku/lib/lifecycle';
 import type { Logger } from '@tsundoku/lib/log';
 import type { connect } from './client.ts';
@@ -147,3 +154,27 @@ export interface NewDevice extends RegisterDeviceBody {
 }
 
 export type DeviceRow = typeof device.$inferSelect;
+
+export interface NewJob<T extends JobType = JobType> {
+	/** What the job is about; a waiting job with the same key is replaced. */
+	key: string;
+	type: T;
+	payload: JobPayload<T>;
+	/** Not before this; now unless given. */
+	availableAt?: Date;
+}
+
+export interface ClaimOptions {
+	limit: number;
+	leaseS: number;
+}
+
+/** A row the relay took, as stored: its type and payload are checked when the job runs. */
+export interface ClaimedJob extends Record<string, unknown> {
+	jobId: string;
+	type: string;
+	payload: unknown;
+	traceparent: string | null;
+	/** How many times it has been sent, this one included. */
+	dispatches: number;
+}

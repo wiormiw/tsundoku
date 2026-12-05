@@ -3,6 +3,7 @@ import * as v from 'valibot';
 import { FactIdTaken } from '@tsundoku/lib/errors';
 import { err, ok, type Result } from '@tsundoku/lib/result';
 import { Fact, GoalStateView } from '@tsundoku/contracts';
+import { enqueueJobs } from './outbox.ts';
 import { fact, goalSnapshot, userSeq } from './schema/facts.ts';
 import { first, one, pgArray } from './sql.ts';
 import type { AppendResult, GoalSnapshotRow, NewFact, Tx, UnreadableSnapshot } from './types.ts';
@@ -81,6 +82,16 @@ export async function appendFacts(
 	const written = new Set(inserted.map((r) => r.id));
 	const taken = fresh.map((f) => f.id).filter((id) => !written.has(id));
 	if (taken.length > 0) return err(new FactIdTaken(undefined, { details: { ids: taken } }));
+	// Here, so no writer of facts can forget it: each goal that changed is folded again.
+	const goalIds = new Set(fresh.flatMap((f) => (f.goalId === null ? [] : [f.goalId])));
+	await enqueueJobs(
+		tx,
+		[...goalIds].map((goalId) => ({
+			key: `recompute:${goalId}`,
+			type: 'progress.recompute' as const,
+			payload: { userId, goalId },
+		})),
+	);
 	return ok({ appended, duplicates });
 }
 

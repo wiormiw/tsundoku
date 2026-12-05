@@ -372,9 +372,9 @@ describe('structure', () => {
 		expect(starting).toEqual([]);
 	});
 
-	// packages/jobs gets the exception in slice B6 (its glob is added there); until then nothing may
-	// import ioredis.
-	test('ioredis is imported only under packages/jobs', async () => {
+	// BullMQ runs on Bun's own client; a second Redis driver would be a second set of traps.
+	test('nothing imports ioredis, and only infra/job-runner.ts imports bullmq', async () => {
+		expect(await importers(/^bullmq(\/|$)/)).toEqual(['apps/api/src/infra/job-runner.ts']);
 		expect(await importers(/^ioredis(\/|$)/)).toEqual([]);
 	});
 
@@ -385,6 +385,7 @@ describe('structure', () => {
 		'BunSqlDatabase',
 		'CircuitBreaker',
 		'CircuitOpenError',
+		'JobRunner',
 		'Lifecycle',
 		'RealtimeHub',
 		'ResourceStack',

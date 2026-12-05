@@ -1,4 +1,4 @@
-import { RedisClient } from 'bun';
+import { RedisClient, type RedisOptions } from 'bun';
 import { isAbortOf, untilAborted } from '@tsundoku/lib/abort';
 import { ServiceUnavailable } from '@tsundoku/lib/errors';
 import type { ConnectionOptions, HealthResult, Resource } from '@tsundoku/lib/lifecycle';
@@ -9,6 +9,19 @@ import { tracedChild } from '@tsundoku/lib/tracing';
 interface ValkeyOptions extends ConnectionOptions {
 	connectTimeoutMs: number;
 }
+
+/** How every Valkey connection of the API behaves when the server goes away. */
+export const valkeyClientOptions = (connectTimeoutMs: number): RedisOptions => ({
+	autoReconnect: true,
+	// Bun gives up after maxRetries (20 by default: 32 s measured) and the client stays dead
+	// with Valkey back (trap 12). The largest value Bun accepts (a u32) never runs out, so it
+	// comes back by itself however long the outage.
+	maxRetries: 0xffff_ffff,
+	// Without a queue, a command while disconnected fails at once instead of piling up for the
+	// whole outage and firing all at once on reconnect: callers fail open or answer 503.
+	enableOfflineQueue: false,
+	connectionTimeout: connectTimeoutMs,
+});
 
 export class Valkey implements Resource {
 	readonly name = 'valkey';
@@ -22,17 +35,7 @@ export class Valkey implements Resource {
 
 	/** Builds the command client. Nothing connects until `start`. */
 	constructor(options: ValkeyOptions) {
-		this.#command = new RedisClient(options.url, {
-			autoReconnect: true,
-			// Bun gives up after maxRetries (20 by default: 32 s measured) and the client stays dead
-			// with Valkey back (trap 12). The largest value Bun accepts (a u32) never runs out, so it
-			// comes back by itself however long the outage.
-			maxRetries: 0xffff_ffff,
-			// Without a queue, a command while disconnected fails at once instead of piling up for the
-			// whole outage and firing all at once on reconnect: callers fail open or answer 503.
-			enableOfflineQueue: false,
-			connectionTimeout: options.connectTimeoutMs,
-		});
+		this.#command = new RedisClient(options.url, valkeyClientOptions(options.connectTimeoutMs));
 		this.#log = options.logger.child({ component: 'valkey' });
 		this.#connectTimeoutMs = options.connectTimeoutMs;
 		this.#checkTimeoutMs = options.checkTimeoutMs;

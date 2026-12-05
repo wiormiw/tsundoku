@@ -8,7 +8,8 @@ slice 2, auth and row-level security (better-auth with bearer sessions, native G
 and the fold worker in `apps/api`; the fold is now the .NET engine, below), and slice 4, goals, journal and sync
 (`POST /goals`, plan approval, `POST /devices`, `POST /facts`, state, Today, `GET /sync/pull`, the
 cached and coalesced state), and slice 5, realtime (`POST /realtime/ticket`, `GET /ws`, the
-`RealtimeHub` on a Valkey channel, `facts.appended` after every commit that grows the log). The design lives in `docs/specs/` (local, gitignored; read it if
+`RealtimeHub` on a Valkey channel, `facts.appended` after every commit that grows the log), and slice 6, durable jobs (the `outbox`
+table, `JobRunner`, `progress.recompute`, day close). The design lives in `docs/specs/` (local, gitignored; read it if
 present).
 
 Bun is usually off PATH here: `export PATH="$HOME/.bun/bin:$PATH"`.
@@ -155,6 +156,15 @@ Valkey 4679, OTLP/gRPC 4617, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki
   that re-checks the cache. Clients push only `CLIENT_FACT_TYPES`; `goal.created` and
   `plan.approved` are written by the goals use cases. A push rejection reads the fact and its
   goal, never another fact of the batch.
+- **A durable job is an outbox row.** `enqueueJobs(tx, ...)` runs in the transaction that causes the job,
+  so the job exists exactly if it commits; `appendFacts` enqueues `progress.recompute` itself. `JobRunner`
+  relays due rows to BullMQ and deletes a row only when its job finishes: Valkey may lose the queue, and
+  jobs can run twice, so **handlers are idempotent**. One row per `key` (a burst is one job). A job that
+  keeps failing stays with `dead_at` and `error`; replay it with `update outbox set dead_at = null,
+  dispatches = 0, available_at = now() where key = '...'`. Recurring work books its own next run
+  (`availableAt`), as `recomputeGoal` does for the goal's next midnight. Payloads are ids, in
+  `JOB_PAYLOADS` (contracts); the table has no `user_id` and no policy, since the relay reads every
+  user's rows. A module's handlers are its `consumers/<m>.consumer.ts`. `ROLE=api` runs no jobs.
 - **Everything with a lifetime is a `Resource`** (`@tsundoku/lib`: `name`, optional `start`,
   `drain`, `check`, and `Symbol.asyncDispose`) added to a `ResourceStack` in startup order. Drain
   and disposal run in reverse and keep going past a failure. Constructors are sync and
@@ -166,7 +176,7 @@ Valkey 4679, OTLP/gRPC 4617, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki
 - **A class only for** a Resource (it owns a lifetime: implements `Resource` / `AsyncDisposable`,
   or is the process `Lifecycle`), the `CircuitBreaker` and `Singleflight`, the `WorkerPool` and its `WorkerHandle`, and
   `Error` subclasses (`instanceof` and stack traces need them). Today: `Lifecycle`, `ResourceStack`,
-  `RealtimeHub`, `WorkerPool`, `WorkerHandle`, `BunSqlDatabase`, `Valkey`, `RuntimeMetrics`, `Telemetry`,
+  `RealtimeHub`, `JobRunner`, `WorkerPool`, `WorkerHandle`, `BunSqlDatabase`, `Valkey`, `RuntimeMetrics`, `Telemetry`,
   `CircuitBreaker`, `Singleflight`, `AppError`, `CircuitOpenError`, `Rollback`. Everything else (`ExportFailureWarner`,
   use cases, mappers, route handlers) is a closure or a plain function;
   `structure.test.ts` fails a `class` outside its one allowed list. Classes use `#private` fields,
@@ -392,3 +402,8 @@ exactly those.
     there delivers every message twice: Bun still holds the old listener. `RealtimeHub` unsubscribes,
     subscribes, then sends its sockets `resync` (they `hello` and pull what they missed). The
     Docker-gated test in `realtime.integration.test.ts` pins it. Giving up is trap 12.
+46. **BullMQ 6 runs on Bun's own Redis client** (`createBunRedisClient`): no `ioredis`, and it recovers
+    from a Valkey restart by itself. Close a connection through the adapter (`disconnect()`): closing the
+    raw client under it raises an uncaught "Connection closed". A `Queue` or `Worker` given a connection
+    does not close it. `Queue` and `Worker` need an `error` listener, or the event throws. A finished job
+    kept in Valkey swallows a later `add` with its id, so both `removeOn*` are on.

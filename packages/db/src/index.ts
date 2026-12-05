@@ -10,12 +10,15 @@ export type {
 	AppendResult,
 	GoalSnapshotRow,
 	NewFact,
+	ClaimedJob,
+	ClaimOptions,
 	CurrentPlan,
 	DeviceRow,
 	GoalRow,
 	NewArea,
 	NewDevice,
 	NewGoal,
+	NewJob,
 	NewPlan,
 	UnreadableSnapshot,
 } from './types.ts';
@@ -45,3 +48,4 @@ export {
 	touchDevice,
 	upsertDevice,
 } from './goals.ts';
+export { buryJob, claimJobs, enqueueJobs, releaseJobs, settleJob } from './outbox.ts';

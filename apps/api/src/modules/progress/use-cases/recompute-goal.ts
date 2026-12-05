@@ -1,0 +1,47 @@
+import { asUser, enqueueJobs } from '@tsundoku/db';
+import type { AppError } from '@tsundoku/lib/errors';
+import { ok, type Result } from '@tsundoku/lib/result';
+import type { RecomputeDeps } from '#src/modules/progress/progress.types.ts';
+import { runningTimezone } from '#src/modules/progress/repository/progress.repository.ts';
+import { loadState } from '#src/modules/progress/use-cases/load-state.ts';
+import type { GoalLookup } from '#src/shared/db/types.ts';
+
+/**
+ * Folds a running goal as of its local today, so the next read finds it cached, and tells the
+ * user's devices. It also books itself for the goal's next midnight, when the day closes and the
+ * state changes with no new fact; that run books the one after. A goal that is not running, or is
+ * gone, ends the chain.
+ */
+export async function recomputeGoal(
+	deps: RecomputeDeps,
+	input: GoalLookup,
+	signal: AbortSignal,
+): Promise<Result<void, AppError>> {
+	const { userId, goalId } = input;
+	const options = { userId, signal, operation: 'progress.recompute', logger: deps.logger };
+	const now = deps.clock.now();
+	const today = await asUser(deps.database, options, async (tx) => {
+		const timezone = await runningTimezone(tx, userId, goalId);
+		if (timezone === undefined) return ok(undefined);
+		const date = now.toZonedDateTimeISO(timezone).toPlainDate();
+		// By goal, so it is the same every night and users do not all fold at 00:00.
+		const spreadS = Number(Bun.hash(goalId) % BigInt(deps.daySpreadS + 1));
+		const midnight = date.add({ days: 1 }).toZonedDateTime(timezone);
+		await enqueueJobs(tx, [
+			{
+				key: `day-close:${goalId}`,
+				type: 'progress.recompute',
+				payload: { userId, goalId },
+				availableAt: new Date(midnight.add({ seconds: spreadS }).epochMilliseconds),
+			},
+		]);
+		return ok(date.toString());
+	});
+	if (today.value === undefined) return ok(undefined);
+
+	const state = await loadState(deps, { userId, goalId, today: today.value }, signal);
+	if (!state.ok) return state;
+	const { lastSeq } = state.value;
+	deps.publish(userId, { type: 'state.updated', v: 1, data: { goalId, lastSeq } });
+	return ok(undefined);
+}

@@ -4,6 +4,7 @@ import type { Clock } from '@tsundoku/lib/time';
 import type { StateCache } from '#src/infra/types.ts';
 import type { WorkerPool } from '#src/infra/worker-pool.ts';
 import type { GoalLookup, UserDataDeps } from '#src/shared/db/types.ts';
+import type { Publish } from '#src/shared/ws/types.ts';
 
 export interface ProgressModuleDeps extends UserDataDeps {
 	/** "Today" of each goal, in its own timezone. */
@@ -13,6 +14,13 @@ export interface ProgressModuleDeps extends UserDataDeps {
 	cache: StateCache;
 	/** Herds of identical requests share one fold. */
 	flights: Pick<Singleflight, 'run'>;
+}
+
+export interface RecomputeDeps extends ProgressModuleDeps {
+	/** Tells the user's devices the state is ready. */
+	publish: Publish;
+	/** `DAY_CLOSE_SPREAD_S`: everyone's day ends at once, so the folds are spread over this long. */
+	daySpreadS: number;
 }
 
 /** A goal to compute the state of, as of its local date `today`. */

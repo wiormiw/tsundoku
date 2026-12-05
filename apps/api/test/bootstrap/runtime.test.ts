@@ -39,6 +39,10 @@ function fakeContainer(events: string[], failing?: string) {
 		valkey: fakeResource('valkey', events, failing === 'valkey'),
 		workerPool: fakeResource('worker-pool', events, failing === 'worker-pool'),
 		realtime: fakeResource('realtime', events, failing === 'realtime'),
+		jobs: {
+			...fakeResource('jobs', events, failing === 'jobs'),
+			run: () => void events.push('run jobs'),
+		},
 	};
 	return {
 		get: (key: keyof typeof values) => values[key],
@@ -46,7 +50,7 @@ function fakeContainer(events: string[], failing?: string) {
 }
 
 describe('start', () => {
-	test('adds resources in order runtime-metrics, database, valkey, worker-pool, realtime', async () => {
+	test('adds resources in order runtime-metrics, database, valkey, worker-pool, realtime, jobs', async () => {
 		const events: string[] = [];
 		const started = await start(fakeContainer(events));
 		expect(started.resources.names()).toEqual([
@@ -55,6 +59,7 @@ describe('start', () => {
 			'valkey',
 			'worker-pool',
 			'realtime',
+			'jobs',
 		]);
 		expect(events.filter((e) => e.startsWith('start'))).toEqual([
 			'start runtime-metrics',
@@ -62,7 +67,9 @@ describe('start', () => {
 			'start valkey',
 			'start worker-pool',
 			'start realtime',
+			'start jobs',
 		]);
+		expect(events.at(-1)).toBe('run jobs');
 		await started.resources[Symbol.asyncDispose]();
 	});
 

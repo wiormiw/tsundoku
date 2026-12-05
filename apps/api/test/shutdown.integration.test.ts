@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { eq } from 'drizzle-orm';
+import { enqueueJobs, inTransaction, outbox } from '@tsundoku/db';
+import { ok } from '@tsundoku/lib/result';
 import { createTicketStore } from '#src/infra/realtime-tickets.ts';
 import {
 	ownerDatabaseUrl,
 	isPostgresReachable,
 	isValkeyReachable,
+	openDatabase,
 	openValkey,
 	valkeyUrl,
 } from './support/infra.ts';
@@ -207,6 +211,33 @@ describe.skipIf(!live)('graceful shutdown', () => {
 		expect(performance.now() - began).toBeLessThan(1500);
 		expect(await slow).toBe('closed');
 	});
+});
+
+describe.skipIf(!live)('durable jobs in the real process', () => {
+	test('ROLE=all runs a waiting job; ROLE=api leaves it alone', async () => {
+		const owner = openDatabase(ownerDatabaseUrl, 1);
+		const key = `test:${Bun.randomUUIDv7()}`;
+		const waiting = async () =>
+			(await owner.db.select().from(outbox).where(eq(outbox.key, key))).length;
+		try {
+			// A goal nobody has: the job finds nothing to do and is done.
+			const payload = { userId: Bun.randomUUIDv7(), goalId: Bun.randomUUIDv7() };
+			await inTransaction(owner.db, async (tx) => {
+				await enqueueJobs(tx, [{ key, type: 'progress.recompute', payload }]);
+				return ok(undefined);
+			});
+			await spawnApi({ ROLE: 'api' }).ready();
+			await Bun.sleep(1500);
+			expect(await waiting()).toBe(1);
+			await spawnApi().ready();
+			const deadline = Date.now() + 5000;
+			while ((await waiting()) > 0 && Date.now() < deadline) await Bun.sleep(50);
+			expect(await waiting()).toBe(0);
+		} finally {
+			await owner.db.delete(outbox).where(eq(outbox.key, key));
+			await owner[Symbol.asyncDispose]();
+		}
+	}, 20_000);
 });
 
 describe('startup failures', () => {

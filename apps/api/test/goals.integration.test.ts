@@ -61,6 +61,8 @@ const env = loadEnv(Env, {
 	SIGNUP_ENABLED: 'true',
 	OBSERVABILITY_LEVEL: 'off',
 	LOG_LEVEL: 'error',
+	// No background jobs: the folds counted below are what the requests cost.
+	ROLE: 'api',
 });
 
 const mails: { to: string; text: string }[] = [];

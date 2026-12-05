@@ -1,5 +1,13 @@
 import type { ServerWebSocket } from 'bun';
-import type { Curriculum, Fact, GoalStateView, StateView } from '@tsundoku/contracts';
+import type {
+	Curriculum,
+	Fact,
+	GoalStateView,
+	JobPayload,
+	JobType,
+	StateView,
+} from '@tsundoku/contracts';
+import type { Lifecycle } from '@tsundoku/lib/lifecycle';
 import type { Db, DatabaseOptions, SqlTarget, Tx, UnreadableSnapshot } from '@tsundoku/db';
 import type { AppError, ErrorKind } from '@tsundoku/lib/errors';
 import type { Result } from '@tsundoku/lib/result';
@@ -351,4 +359,30 @@ export interface Engine {
 	validateCurriculum(curriculum: Curriculum, goal: GoalHeader): CurriculumIssue[];
 	/** The rules with the defaults filled in, as snapshots carry them; throws on rules that do not cohere. */
 	rulesKey(rules: RuleOverrides): string;
+}
+
+/** What runs each type of job. At least once, so a second run of the same job must do no harm. */
+export type JobHandlers = {
+	[T in JobType]: (payload: JobPayload<T>, signal: AbortSignal) => Promise<Result<void, AppError>>;
+};
+
+export interface JobRunnerOptions {
+	database: Pick<SqlTarget, 'db'>;
+	lifecycle: Pick<Lifecycle, 'linkedSignal' | 'signal'>;
+	logger: Logger;
+	/** Valkey's; BullMQ blocks on its connections, so it has its own. */
+	url: string;
+	connectTimeoutMs: number;
+	/** The namespace of BullMQ's keys. */
+	prefix: string;
+	/** `JOB_CONCURRENCY`, `JOB_ATTEMPTS`, `JOB_BACKOFF_MS`, `JOB_TIMEOUT_MS`. */
+	concurrency: number;
+	attempts: number;
+	backoffMs: number;
+	jobTimeoutMs: number;
+	/** `OUTBOX_POLL_MS`, `OUTBOX_BATCH`, `OUTBOX_LEASE_S`, `OUTBOX_MAX_DISPATCHES`. */
+	pollMs: number;
+	batch: number;
+	leaseS: number;
+	maxDispatches: number;
 }
