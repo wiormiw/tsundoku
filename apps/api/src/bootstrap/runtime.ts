@@ -28,6 +28,7 @@ import { createAuthenticate } from '#src/infra/auth.ts';
  */
 const STARTUP_ORDER = [
 	'runtimeMetrics',
+	'shedder',
 	'database',
 	'valkey',
 	'workerPool',
@@ -131,6 +132,7 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 					redirectUris: env.NATIVE_REDIRECT_URIS,
 					flowTtlS: env.NATIVE_FLOW_TTL_S,
 					codeTtlS: env.NATIVE_CODE_TTL_S,
+					trustProxy: env.TRUST_PROXY,
 				}),
 				createGoalsModule(planning),
 				createJournalModule({
@@ -158,6 +160,7 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 					ticketTtlS: env.REALTIME_TICKET_TTL_S,
 				}),
 			],
+			shedder: container.get('shedder'),
 			authenticate,
 			budgetMs: env.REQUEST_TIMEOUT_MS,
 			maxBodyBytes: env.MAX_REQUEST_BODY_BYTES,

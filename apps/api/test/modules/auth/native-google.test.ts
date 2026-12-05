@@ -72,6 +72,7 @@ function build(options: { google?: boolean } = {}) {
 		redirectUris: [REDIRECT],
 		flowTtlS: defaults.NATIVE_FLOW_TTL_S,
 		codeTtlS: defaults.NATIVE_CODE_TTL_S,
+		trustProxy: false,
 	} as unknown as AuthModuleDeps;
 	const app = createApp({
 		logger,

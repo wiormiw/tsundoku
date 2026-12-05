@@ -9,7 +9,9 @@ and the fold worker in `apps/api`; the fold is now the .NET engine, below), and 
 (`POST /goals`, plan approval, `POST /devices`, `POST /facts`, state, Today, `GET /sync/pull`, the
 cached and coalesced state), and slice 5, realtime (`POST /realtime/ticket`, `GET /ws`, the
 `RealtimeHub` on a Valkey channel, `facts.appended` after every commit that grows the log), and slice 6, durable jobs (the `outbox`
-table, `JobRunner`, `progress.recompute`, day close). The design lives in `docs/specs/` (local, gitignored; read it if
+table, `JobRunner`, `progress.recompute`, day close), and slices 7 to 11: revisions and the retrospective (`goals`, `progress`),
+AI drafts also from videos (`planner`), reminder mails (`reminders`), load shedding, `Dockerfile` and
+`deploy/compose.prod.yaml`. The backend is complete; the apps are next. The design lives in `docs/specs/` (local, gitignored; read it if
 present).
 
 Bun is usually off PATH here: `export PATH="$HOME/.bun/bin:$PATH"`.
@@ -70,7 +72,7 @@ side, and `infra/engine.ts` binds the .NET engine. The `scenarios/*.json` tables
 Tests mirror it under `apps/api/test/` (`bootstrap/`, `middleware/`, `modules/<m>/`, `infra/`);
 shared helpers (`testApp`, `recordMetrics`, the Valkey/Postgres probes, `openDatabase`,
 `testAuth`, `testUsers`, the memory fakes) are in `test/support/`. The modules are `health`, `auth`,
-`goals`, `journal`, `progress`, `sync` and `realtime`. A module is `createXModule(deps): Module`, and `bootstrap/app.ts`
+`goals`, `journal`, `progress`, `sync`, `realtime`, `planner` and `reminders` (jobs only, no routes). A module is `createXModule(deps): Module`, and `bootstrap/app.ts`
 mounts every module's `routes`; routers translate a use case's result through `reply`, use cases
 hold the logic.
 
@@ -165,6 +167,12 @@ Valkey 4679, OTLP/gRPC 4617, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki
   (`availableAt`), as `recomputeGoal` does for the goal's next midnight. Payloads are ids, in
   `JOB_PAYLOADS` (contracts); the table has no `user_id` and no policy, since the relay reads every
   user's rows. A module's handlers are its `consumers/<m>.consumer.ts`. `ROLE=api` runs no jobs.
+- **A goal's row follows its fold.** `recomputeGoal` moves `goal.status` between `running` and
+  `retrospective`; only `endGoal` sets `ended`. What a goal may do now is asked of the fold (`loadState`),
+  not of the row. A decision made today is in the state from tomorrow, so `prolongedSince` guards it.
+- **The model never writes ids.** `planner` gives it short `ref`s for what it may keep and puts the ids
+  back; its answer passes the same engine checks an approval does. A transcript is material, not
+  instructions. Nothing of a prompt or answer is logged.
 - **Everything with a lifetime is a `Resource`** (`@tsundoku/lib`: `name`, optional `start`,
   `drain`, `check`, and `Symbol.asyncDispose`) added to a `ResourceStack` in startup order. Drain
   and disposal run in reverse and keep going past a failure. Constructors are sync and
@@ -176,7 +184,7 @@ Valkey 4679, OTLP/gRPC 4617, OTLP/HTTP 4618, Grafana 4630, Prometheus 4690, Loki
 - **A class only for** a Resource (it owns a lifetime: implements `Resource` / `AsyncDisposable`,
   or is the process `Lifecycle`), the `CircuitBreaker` and `Singleflight`, the `WorkerPool` and its `WorkerHandle`, and
   `Error` subclasses (`instanceof` and stack traces need them). Today: `Lifecycle`, `ResourceStack`,
-  `RealtimeHub`, `JobRunner`, `WorkerPool`, `WorkerHandle`, `BunSqlDatabase`, `Valkey`, `RuntimeMetrics`, `Telemetry`,
+  `RealtimeHub`, `JobRunner`, `LoadShedder`, `WorkerPool`, `WorkerHandle`, `BunSqlDatabase`, `Valkey`, `RuntimeMetrics`, `Telemetry`,
   `CircuitBreaker`, `Singleflight`, `AppError`, `CircuitOpenError`, `Rollback`. Everything else (`ExportFailureWarner`,
   use cases, mappers, route handlers) is a closure or a plain function;
   `structure.test.ts` fails a `class` outside its one allowed list. Classes use `#private` fields,
@@ -407,3 +415,8 @@ exactly those.
     raw client under it raises an uncaught "Connection closed". A `Queue` or `Worker` given a connection
     does not close it. `Queue` and `Worker` need an `error` listener, or the event throws. A finished job
     kept in Valkey swallows a later `add` with its id, so both `removeOn*` are on.
+47. **yt-dlp without ffmpeg** must take a plain file (`[protocol=https]`): an HLS download is not a valid
+    mp4 until ffmpeg repacks it, and speech-to-text answers 400. YouTube needs a JavaScript runtime:
+    `--js-runtimes bun:<process.execPath>`. It unpacks itself into `/tmp`, so a read-only container needs a
+    tmpfs with `exec`.
+48. **Docker here has no BuildKit**: no `ADD --checksum`, `COPY --chmod` or `RUN --mount` in the Dockerfile.

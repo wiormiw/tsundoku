@@ -1,4 +1,5 @@
 import { RedisClient, type RedisOptions } from 'bun';
+import { metrics, type ObservableResult } from '@opentelemetry/api';
 import { isAbortOf, untilAborted } from '@tsundoku/lib/abort';
 import { ServiceUnavailable } from '@tsundoku/lib/errors';
 import type { ConnectionOptions, HealthResult, Resource } from '@tsundoku/lib/lifecycle';
@@ -42,6 +43,8 @@ export class Valkey implements Resource {
 		this.#host = URL.canParse(options.url) ? new URL(options.url).hostname : 'unknown';
 	}
 
+	#observe = (result: ObservableResult) => result.observe(this.#command.connected ? 1 : 0);
+
 	/** Application commands. Never subscribe on it: a subscribed connection refuses commands. */
 	get command(): RedisClient {
 		return this.#command;
@@ -77,6 +80,12 @@ export class Valkey implements Resource {
 			if (this.#disposal) throw closed();
 			await untilAborted(this.#command.send('PING', []), limit);
 			if (this.#disposal) throw closed();
+			metrics
+				.getMeter('tsundoku')
+				.createObservableGauge('valkey.connected', {
+					description: '1 while the command connection is up, else 0.',
+				})
+				.addCallback(this.#observe);
 		} catch (error) {
 			// A failed start leaves nothing connecting in the background.
 			this.#subscriber?.close();

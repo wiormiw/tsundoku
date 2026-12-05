@@ -3,6 +3,7 @@ import type { Lifecycle, ResourceStack } from '@tsundoku/lib/lifecycle';
 import type { Logger } from '@tsundoku/lib/log';
 import type { buildContainer } from '#src/bootstrap/container.ts';
 import type { Env } from '#src/bootstrap/config.ts';
+import type { LoadShedder } from '#src/infra/load-shedder.ts';
 import type { RealtimeHub } from '#src/infra/realtime-hub.ts';
 import type { AppEnv, Authenticate, HttpDeps } from '#src/shared/http/types.ts';
 
@@ -49,6 +50,8 @@ export interface AppDeps extends HttpDeps {
 	shutdownRetryAfterS: number;
 	/** Resolves a request's headers to a session; see the session middleware. */
 	authenticate: Authenticate;
+	/** Refuses requests under load, first of all middleware but the request's own context. */
+	shedder: Pick<LoadShedder, 'admit'>;
 	/** Mounts routes that provoke failures; off outside tests and local runs. */
 	debugRoutes: boolean;
 }

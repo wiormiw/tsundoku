@@ -44,8 +44,7 @@ export function problemHandler(options: ProblemHandlerOptions): ErrorHandler<App
 
 		const failure = classify(error, c.get('signal'), shutdown);
 		if (failure instanceof ServiceUnavailable) {
-			// Rarely reached: `server.stop(true)` closes the sockets before `lifecycle.abort` fires, so a
-			// cut-off client usually sees a closed connection, not this 503.
+			// Shutdown, or a service the API needs is away (`orUnavailable`).
 			c.header('retry-after', String(retryAfterS));
 			log.info(
 				{ path: c.req.path, method: c.req.method, requestId },

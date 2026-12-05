@@ -73,6 +73,8 @@ export const Env = v.object({
 	PORT: int({ min: 1, max: 65_535, default: 4600 }),
 	// `api` runs no jobs; the others do. Every role serves HTTP (the probes need it).
 	ROLE: oneOfEnv(['api', 'worker', 'all'], 'all'),
+	// A proxy of ours is in front and nothing else can reach the port: client addresses come from it.
+	TRUST_PROXY: bool(false),
 	REQUEST_TIMEOUT_MS: int({ min: 100, default: 10_000 }),
 	// Bun refuses a larger body before it is read; the body-limit middleware answers it as a 413.
 	MAX_REQUEST_BODY_BYTES: int({ min: 1024, default: 1_048_576 }),
@@ -122,6 +124,14 @@ export const Env = v.object({
 	FACTS_PUSH_MAX: int({ min: 1, default: 500 }),
 	// Facts one GET /sync/pull page carries at most, and the size of a page when none is asked.
 	SYNC_PULL_PAGE_MAX: int({ min: 1, default: 500 }),
+
+	// Load shedding: how many requests run at once adapts between these, down when one takes longer
+	// than the target; past the loop delay or memory share only critical requests are taken.
+	SHED_MIN_IN_FLIGHT: int({ min: 1, default: 20 }),
+	SHED_MAX_IN_FLIGHT: int({ min: 1, default: 500 }),
+	SHED_TARGET_LATENCY_MS: int({ min: 1, default: 1000 }),
+	SHED_MAX_LOOP_DELAY_MS: int({ min: 1, default: 200 }),
+	SHED_MAX_MEMORY_RATIO: ratio(0.9),
 
 	// The share of a running goal's remaining activities one revision may change.
 	PLAN_REVISION_MAX_RATIO: ratio(0.3),

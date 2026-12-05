@@ -10,6 +10,7 @@ import { createAuth } from '#src/infra/auth.ts';
 import { createAuthCodeStore } from '#src/infra/auth-codes.ts';
 import { createEngine } from '#src/infra/engine.ts';
 import { JOB_KEY_PREFIX, JobRunner } from '#src/infra/job-runner.ts';
+import { LoadShedder } from '#src/infra/load-shedder.ts';
 import { createLlm } from '#src/infra/llm.ts';
 import { createLogMailer, createResendMailer } from '#src/infra/mailer.ts';
 import {
@@ -222,6 +223,17 @@ export function buildContainer(env: Env, clock: Clock = systemClock) {
 						batch: env.OUTBOX_BATCH,
 						leaseS: env.OUTBOX_LEASE_S,
 						maxDispatches: env.OUTBOX_MAX_DISPATCHES,
+					}),
+			)
+			.registerFactory(
+				'shedder',
+				() =>
+					new LoadShedder({
+						minInFlight: env.SHED_MIN_IN_FLIGHT,
+						maxInFlight: env.SHED_MAX_IN_FLIGHT,
+						targetLatencyMs: env.SHED_TARGET_LATENCY_MS,
+						maxLoopDelayMs: env.SHED_MAX_LOOP_DELAY_MS,
+						maxMemoryRatio: env.SHED_MAX_MEMORY_RATIO,
 					}),
 			)
 			.registerFactory('runtimeMetrics', () => new RuntimeMetrics())

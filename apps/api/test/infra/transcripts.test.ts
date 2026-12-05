@@ -48,7 +48,7 @@ test('captions are read, with the link after -- and only the two sites allowed',
 test('without captions the audio goes to speech to text; without that there is no transcript', async () => {
 	const ytDlpPath = await fakeYtDlp(
 		'audio',
-		`case "$(cat $0.log | tail -1)" in *--extract-audio*) echo sound > "$out.mp3";; esac`,
+		`case "$(cat $0.log | tail -1)" in *worstaudio*) echo sound > "$out.m4a";; esac`,
 	);
 	const base = { ytDlpPath, maxDurationS: 60, logger: silentLogger() };
 	const sent: string[] = [];

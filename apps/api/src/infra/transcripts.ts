@@ -39,6 +39,9 @@ export function createTranscripts(options: TranscriptOptions): TranscriptSource 
 				'--no-playlist',
 				'--use-extractors',
 				'youtube,instagram',
+				// YouTube needs a JavaScript runtime, and here is one.
+				'--js-runtimes',
+				`bun:${process.execPath}`,
 				'--match-filters',
 				`duration<=?${maxDurationS}`,
 				'--quiet',
@@ -62,7 +65,8 @@ export function createTranscripts(options: TranscriptOptions): TranscriptSource 
 		const [code, stderr] = await Promise.all([proc.exited, new Response(proc.stderr).text()]);
 		signal.throwIfAborted();
 		if (code !== 0) log.warn({ code, reason: stderr.slice(-300) }, 'yt-dlp failed');
-		return (await readdir(dir)).map((file) => join(dir, file));
+		// Its cache is a dot directory beside the download.
+		return (await readdir(dir)).filter((f) => !f.startsWith('.')).map((f) => join(dir, f));
 	}
 
 	async function transcribe(path: string, signal: AbortSignal): Promise<string | undefined> {
@@ -103,11 +107,16 @@ export function createTranscripts(options: TranscriptOptions): TranscriptSource 
 				const vtt = captions.find((path) => path.endsWith('.vtt'));
 				if (vtt) return vttText(await Bun.file(vtt).text()) || undefined;
 				if (!speech) return undefined;
-				// Small enough for the free tiers' upload limit at speech quality.
-				const audio = ['--extract-audio', '--audio-format', 'mp3', '--audio-quality', '9'];
-				const files = await download(url, dir, [...audio, '--max-filesize', '100M'], signal);
-				const mp3 = files.find((path) => path.endsWith('.mp3'));
-				return mp3 ? (await transcribe(mp3, signal)) || undefined : undefined;
+				// The smallest sound there is, as one plain file (a stream needs ffmpeg), sent as it comes: speech needs no more, and the free tiers take
+				// 25 MB.
+				const audio = [
+					'--format',
+					'worstaudio[protocol=https]/worst[protocol=https]',
+					'--max-filesize',
+					'25M',
+				];
+				const [sound] = await download(url, dir, audio, signal);
+				return sound ? (await transcribe(sound, signal)) || undefined : undefined;
 			} finally {
 				await rm(dir, { recursive: true, force: true });
 			}

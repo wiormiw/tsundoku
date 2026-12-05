@@ -11,14 +11,15 @@ import type { AppEnv } from '#src/shared/http/types.ts';
 export const CLIENT_ADDRESS_HEADER = 'x-tsundoku-client-address';
 
 /**
- * The request with the socket's peer address in `CLIENT_ADDRESS_HEADER`, whatever the client sent.
- * The API listens directly, so the peer is the client. A proxy in front (Caddy, B10) will need its
- * address resolved from `x-forwarded-for` against a trusted-proxy list instead.
+ * The request with the client's address in `CLIENT_ADDRESS_HEADER`, whatever the client sent. That is
+ * the socket's peer; behind our own proxy (`TRUST_PROXY`) it is the last `x-forwarded-for` entry,
+ * which the proxy wrote: the ones before it are the client's to make up.
  */
-export function withClientAddress<E extends AppEnv>(c: Context<E>): Request {
+export function withClientAddress<E extends AppEnv>(c: Context<E>, trustProxy: boolean): Request {
 	const headers = new Headers(c.req.raw.headers);
 	headers.delete(CLIENT_ADDRESS_HEADER);
-	const address = peerAddress(c);
+	const forwarded = trustProxy ? headers.get('x-forwarded-for')?.split(',').at(-1)?.trim() : '';
+	const address = forwarded || peerAddress(c);
 	if (address) headers.set(CLIENT_ADDRESS_HEADER, address);
 	return new Request(c.req.raw, { headers });
 }
