@@ -14,6 +14,8 @@ import { valkeyClientOptions } from '#src/infra/valkey.ts';
 /** The namespace of BullMQ's keys in Valkey. */
 export const JOB_KEY_PREFIX = 'jobs';
 
+type JobHandler = (payload: unknown, signal: AbortSignal) => ReturnType<JobHandlers[JobType]>;
+
 interface JobData {
 	payload: unknown;
 	traceparent: string | null;
@@ -139,8 +141,9 @@ export class JobRunner implements Resource {
 	}
 
 	async #process(handlers: JobHandlers, job: Job<JobData>): Promise<void> {
-		const { database, lifecycle, jobTimeoutMs, attempts } = this.#options;
-		const signal = lifecycle.linkedSignal(jobTimeoutMs);
+		const { database, lifecycle, timeouts, attempts } = this.#options;
+		const type = job.name as JobType;
+		const signal = lifecycle.linkedSignal(timeouts[type] ?? 0);
 		const jobId = job.id!;
 		try {
 			const result = await withConsumerSpan(
@@ -148,8 +151,9 @@ export class JobRunner implements Resource {
 				job.data.traceparent ?? undefined,
 				async () => {
 					if (!(job.name in handlers)) throw new Error(`no handler for job ${job.name}`);
-					const type = job.name as JobType;
-					return handlers[type](v.parse(JOB_PAYLOADS[type], job.data.payload), signal);
+					// The payload is the one this type's schema gives; TypeScript cannot tie the two together.
+					const handler = handlers[type] as JobHandler;
+					return handler(v.parse(JOB_PAYLOADS[type], job.data.payload), signal);
 				},
 				{ 'tsundoku.job.id': jobId, 'tsundoku.job.attempt': job.attemptsMade + 1 },
 				signal,

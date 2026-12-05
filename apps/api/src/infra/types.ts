@@ -13,6 +13,9 @@ import type { AppError, ErrorKind } from '@tsundoku/lib/errors';
 import type { Result } from '@tsundoku/lib/result';
 import type { WorkerHandle } from '#src/infra/worker-handle.ts';
 import type { Logger } from '@tsundoku/lib/log';
+import type { Clock } from '@tsundoku/lib/time';
+import type { UserDataDeps } from '#src/shared/db/types.ts';
+import type { Publish } from '#src/shared/ws/types.ts';
 import type { createAuth } from '#src/infra/auth.ts';
 import type { INBOUND, OUTBOUND } from '#src/workers/protocol.ts';
 
@@ -387,11 +390,11 @@ export interface JobRunnerOptions {
 	connectTimeoutMs: number;
 	/** The namespace of BullMQ's keys. */
 	prefix: string;
-	/** `JOB_CONCURRENCY`, `JOB_ATTEMPTS`, `JOB_BACKOFF_MS`, `JOB_TIMEOUT_MS`. */
+	/** `JOB_CONCURRENCY`, `JOB_ATTEMPTS`, `JOB_BACKOFF_MS`, and how long each type may run. */
 	concurrency: number;
 	attempts: number;
 	backoffMs: number;
-	jobTimeoutMs: number;
+	timeouts: Readonly<Record<JobType, number>>;
 	/** `OUTBOX_POLL_MS`, `OUTBOX_BATCH`, `OUTBOX_LEASE_S`, `OUTBOX_MAX_DISPATCHES`. */
 	pollMs: number;
 	batch: number;
@@ -408,3 +411,66 @@ export type StateLoader = (
 	input: FoldTask,
 	signal: AbortSignal,
 ) => Promise<Result<StateView, AppError>>;
+
+/** An OpenAI-compatible API: Groq, OpenRouter and others. */
+export interface LlmProvider {
+	name: string;
+	/** Up to and including `/v1`. */
+	baseUrl: string;
+	apiKey: string;
+	model: string;
+}
+
+export interface LlmOptions {
+	/** In the order they are tried; none turns AI off. */
+	providers: readonly LlmProvider[];
+	timeoutMs: number;
+	breakerFailures: number;
+	breakerResetMs: number;
+	logger: Logger;
+	/** A test's seam. */
+	fetch?: FetchLike;
+}
+
+export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
+
+export interface LlmMessage {
+	role: 'system' | 'user' | 'assistant';
+	content: string;
+}
+
+export interface Llm {
+	enabled: boolean;
+	/** The model's answer, JSON text; undefined when no provider gave one. */
+	complete(messages: readonly LlmMessage[], signal: AbortSignal): Promise<string | undefined>;
+}
+
+export interface TranscriptOptions {
+	ytDlpPath: string;
+	/** For sites that ask for a login; a Netscape cookies file. */
+	cookiesPath?: string | undefined;
+	maxDurationS: number;
+	/** Speech to text, for a video without captions; none reads captions only. */
+	speech?: LlmProvider | undefined;
+	logger: Logger;
+	fetch?: FetchLike;
+}
+
+export interface TranscriptSource {
+	/** What the video says; undefined when that cannot be had. */
+	read(url: string, signal: AbortSignal): Promise<string | undefined>;
+}
+
+/** What a module that checks or changes plans works with. */
+export interface PlanningDeps extends UserDataDeps {
+	/** "Today" of a goal, and the time of the facts the API writes. */
+	clock: Clock;
+	/** Checks a curriculum before it is approved or proposed. */
+	engine: Pick<Engine, 'validateCurriculum'>;
+	/** Which phase a goal is in, and how far, is the fold's answer. */
+	loadState: StateLoader;
+	/** `PLAN_REVISION_MAX_RATIO`: how much of what remains a revision may change. */
+	revisionMaxRatio: number;
+	/** Tells the user's devices what changed. */
+	publish: Publish;
+}

@@ -1,0 +1,305 @@
+{
+	"type": "diff",
+	"version": "9",
+	"dialect": "postgres",
+	"id": "a49d8585-cca0-4c43-80fc-d1307ae6462a",
+	"prevIds": ["fd58a4c4-00e9-43ef-8ebc-db56e3f504a0"],
+	"footprints": [
+		{
+			"statementType": "create_table",
+			"statementTarget": ["table", "public", "plan_draft"],
+			"writes": [
+				"s|tbl|public.plan_draft",
+				"n|tbl|public.plan_draft",
+				"e|tbl|public.plan_draft",
+				"n|rel|public.plan_draft",
+				"n|type|public.plan_draft",
+				"n|rel|public.plan_draft_pkey"
+			],
+			"reads": ["n|sch|public"]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "plan_draft"],
+			"writes": [
+				"s|fk|public.plan_draft.plan_draft_user_id_user_id_fkey",
+				"n|fk|public.plan_draft.plan_draft_user_id_user_id_fkey",
+				"e|fk|public.plan_draft.plan_draft_user_id_user_id_fkey",
+				"n|con|public.plan_draft.plan_draft_user_id_user_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.plan_draft",
+				"n|sch|public",
+				"n|tbl|public.user",
+				"n|sch|public",
+				"n|col|public.plan_draft.user_id",
+				"n|col|public.user.id",
+				"e|uniqueness|public.user.id"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "plan_draft"],
+			"writes": [
+				"s|fk|public.plan_draft.plan_draft_goal_user_fk",
+				"n|fk|public.plan_draft.plan_draft_goal_user_fk",
+				"e|fk|public.plan_draft.plan_draft_goal_user_fk",
+				"n|con|public.plan_draft.plan_draft_goal_user_fk"
+			],
+			"reads": [
+				"n|tbl|public.plan_draft",
+				"n|sch|public",
+				"n|tbl|public.goal",
+				"n|sch|public",
+				"n|col|public.plan_draft.goal_id",
+				"n|col|public.plan_draft.user_id",
+				"n|col|public.goal.id",
+				"n|col|public.goal.user_id",
+				"e|uniqueness|public.goal.id.user_id"
+			]
+		},
+		{
+			"statementType": "create_policy",
+			"statementTarget": ["table", "public", "plan_draft"],
+			"writes": [
+				"s|pol|public.plan_draft.plan_draft_owner",
+				"n|pol|public.plan_draft.plan_draft_owner",
+				"e|pol|public.plan_draft.plan_draft_owner"
+			],
+			"reads": [
+				"n|tbl|public.plan_draft",
+				"n|sch|public",
+				"n|role|tsundoku_app",
+				"e|rls|public.plan_draft"
+			]
+		}
+	],
+	"deltas": [
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"name": "plan_draft",
+				"isRlsEnabled": true,
+				"entityType": "tables"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "plan_draft",
+				"name": "goal_id",
+				"type": "uuid",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "plan_draft",
+				"name": "user_id",
+				"type": "uuid",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "plan_draft",
+				"name": "id",
+				"type": "uuid",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "plan_draft",
+				"name": "state",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "plan_draft",
+				"name": "instructions",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "plan_draft",
+				"name": "video_url",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "plan_draft",
+				"name": "extra_active_days",
+				"type": "integer",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "plan_draft",
+				"name": "proposal",
+				"type": "jsonb",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "plan_draft",
+				"name": "error",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "plan_draft",
+				"name": "requested_at",
+				"type": "timestamp with time zone",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "plan_draft",
+				"name": "plan_draft_user_id_user_id_fkey",
+				"nameExplicit": false,
+				"columns": ["user_id"],
+				"schemaTo": "public",
+				"tableTo": "user",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "CASCADE",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "plan_draft",
+				"name": "plan_draft_goal_user_fk",
+				"nameExplicit": true,
+				"columns": ["goal_id", "user_id"],
+				"schemaTo": "public",
+				"tableTo": "goal",
+				"columnsTo": ["id", "user_id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "CASCADE",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "plan_draft",
+				"name": "plan_draft_pkey",
+				"columns": ["goal_id"],
+				"nameExplicit": false,
+				"entityType": "pks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "plan_draft",
+				"name": "plan_draft_owner",
+				"as": "PERMISSIVE",
+				"for": "ALL",
+				"roles": ["tsundoku_app"],
+				"using": "user_id = nullif(current_setting('app.user_id', true), '')::uuid",
+				"withCheck": "user_id = nullif(current_setting('app.user_id', true), '')::uuid",
+				"entityType": "policies"
+			}
+		}
+	]
+}

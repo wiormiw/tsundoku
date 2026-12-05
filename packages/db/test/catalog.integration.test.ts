@@ -39,6 +39,7 @@ describe.skipIf(!migrated)('the catalog', () => {
 			'goal',
 			'goal_snapshot',
 			'plan',
+			'plan_draft',
 			'user_seq',
 			'user_settings',
 		]);

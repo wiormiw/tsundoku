@@ -5,13 +5,19 @@ import { Singleflight } from '@tsundoku/lib/singleflight';
 import { createLogger } from '@tsundoku/lib/log';
 import { Telemetry } from '@tsundoku/lib/telemetry';
 import { systemClock, type Clock } from '@tsundoku/lib/time';
-import { rulesFromEnv, type Env } from '#src/bootstrap/config.ts';
+import { llmProviders, rulesFromEnv, type Env } from '#src/bootstrap/config.ts';
 import { createAuth } from '#src/infra/auth.ts';
 import { createAuthCodeStore } from '#src/infra/auth-codes.ts';
 import { createEngine } from '#src/infra/engine.ts';
 import { JOB_KEY_PREFIX, JobRunner } from '#src/infra/job-runner.ts';
+import { createLlm } from '#src/infra/llm.ts';
 import { createLogMailer } from '#src/infra/mailer.ts';
-import { AUTH_RATE_LIMIT_PREFIX, createRateLimitStore } from '#src/infra/rate-limit.ts';
+import {
+	AUTH_RATE_LIMIT_PREFIX,
+	createRateLimitStore,
+	DRAFT_RATE_LIMIT_PREFIX,
+} from '#src/infra/rate-limit.ts';
+import { createTranscripts } from '#src/infra/transcripts.ts';
 import { createStateCache, stateCachePrefix } from '#src/infra/state-cache.ts';
 import { RealtimeHub } from '#src/infra/realtime-hub.ts';
 import { createTicketStore } from '#src/infra/realtime-tickets.ts';
@@ -27,6 +33,7 @@ import { WorkerPool } from '#src/infra/worker-pool.ts';
 export function buildContainer(env: Env, clock: Clock = systemClock) {
 	// Once: the workers fold under these overrides and the state cache is namespaced by them.
 	const rules = rulesFromEnv(env);
+	const llm = llmProviders(env);
 	return (
 		new Container()
 			.registerValue('env', env)
@@ -118,6 +125,31 @@ export function buildContainer(env: Env, clock: Clock = systemClock) {
 					logger: c.get('logger'),
 				}),
 			)
+			.registerFactory('draftLimit', (c) =>
+				createRateLimitStore(c.get('valkey'), {
+					prefix: DRAFT_RATE_LIMIT_PREFIX,
+					logger: c.get('logger'),
+					timeoutMs: env.RATE_LIMIT_TIMEOUT_MS,
+				}),
+			)
+			.registerFactory('llm', (c) =>
+				createLlm({
+					providers: llm,
+					timeoutMs: env.LLM_TIMEOUT_MS,
+					breakerFailures: env.LLM_BREAKER_FAILURES,
+					breakerResetMs: env.LLM_BREAKER_RESET_MS,
+					logger: c.get('logger'),
+				}),
+			)
+			.registerFactory('transcripts', (c) =>
+				createTranscripts({
+					ytDlpPath: env.YT_DLP_PATH,
+					cookiesPath: env.YT_DLP_COOKIES,
+					maxDurationS: env.VIDEO_MAX_DURATION_S,
+					speech: llm[0] && { ...llm[0], model: env.SPEECH_MODEL },
+					logger: c.get('logger'),
+				}),
+			)
 			// Holds only in-flight folds; shutdown aborts them.
 			.registerFactory('flights', (c) => new Singleflight({ lifecycle: c.get('lifecycle').signal }))
 			// One transport today, so the setting is validated but not branched on; B9 adds `resend`.
@@ -178,7 +210,10 @@ export function buildContainer(env: Env, clock: Clock = systemClock) {
 						concurrency: env.JOB_CONCURRENCY,
 						attempts: env.JOB_ATTEMPTS,
 						backoffMs: env.JOB_BACKOFF_MS,
-						jobTimeoutMs: env.JOB_TIMEOUT_MS,
+						timeouts: {
+							'progress.recompute': env.JOB_TIMEOUT_MS,
+							'plan.draft': env.DRAFT_TIMEOUT_MS,
+						},
 						pollMs: env.OUTBOX_POLL_MS,
 						batch: env.OUTBOX_BATCH,
 						leaseS: env.OUTBOX_LEASE_S,
