@@ -38,6 +38,7 @@ const catalogue: Record<string, readonly [code: string, status: number]> = {
 	NotInRetrospective: ['goals.not_in_retrospective', 409],
 	AlreadyDecided: ['goals.already_decided', 409],
 	StartDateInPast: ['goals.start_date_in_past', 400],
+	AiOff: ['planner.ai_off', 409],
 	DeviceIdTaken: ['journal.device_id_taken', 409],
 	UnknownDevice: ['journal.unknown_device', 400],
 	TooManyFacts: ['journal.too_many_facts', 400],

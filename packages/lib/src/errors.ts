@@ -49,6 +49,9 @@ export const ErrorCode = {
 		notInRetrospective: 'goals.not_in_retrospective',
 		alreadyDecided: 'goals.already_decided',
 	},
+	planner: {
+		aiOff: 'planner.ai_off',
+	},
 	common: {
 		poolSaturated: 'common.pool.saturated',
 		workerFailed: 'common.worker.failed',
@@ -213,6 +216,10 @@ export const AlreadyDecided = defineError(
 	'The retrospective was already decided today.',
 );
 export type AlreadyDecided = InstanceType<typeof AlreadyDecided>;
+
+/** No AI provider is configured, or the user turned it off; plans are then written by hand. */
+export const AiOff = defineError('conflict', ErrorCode.planner.aiOff, 'AI drafting is off.');
+export type AiOff = InstanceType<typeof AiOff>;
 
 /** A push names a device this user never registered. */
 export const UnknownDevice = defineError(

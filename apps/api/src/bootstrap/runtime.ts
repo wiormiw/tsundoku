@@ -5,6 +5,9 @@ import type { AppContainer } from '#src/bootstrap/types.ts';
 import type { ListenOptions, Served, Started, StopOptions } from '#src/bootstrap/types.ts';
 import { createAuthModule } from '#src/modules/auth/auth.module.ts';
 import { createJournalModule } from '#src/modules/journal/journal.module.ts';
+import { plannerConsumer } from '#src/modules/planner/consumers/planner.consumer.ts';
+import { createPlannerModule } from '#src/modules/planner/planner.module.ts';
+import type { PlannerModuleDeps } from '#src/modules/planner/planner.types.ts';
 import { progressConsumer } from '#src/modules/progress/consumers/progress.consumer.ts';
 import { createProgressModule } from '#src/modules/progress/progress.module.ts';
 import type { ProgressModuleDeps } from '#src/modules/progress/progress.types.ts';
@@ -13,7 +16,7 @@ import { createSyncModule } from '#src/modules/sync/sync.module.ts';
 import { createGoalsModule } from '#src/modules/goals/goals.module.ts';
 import { createHealthModule } from '#src/modules/health/health.module.ts';
 import { createRealtimeModule } from '#src/modules/realtime/realtime.module.ts';
-import type { StateLoader } from '#src/infra/types.ts';
+import type { PlanningDeps, StateLoader } from '#src/infra/types.ts';
 import type { Publish } from '#src/shared/ws/types.ts';
 import { createAuthenticate } from '#src/infra/auth.ts';
 
@@ -89,6 +92,25 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 
 		const stateOf: StateLoader = (input, signal) => loadState(progress, input, signal);
 
+		const planning: PlanningDeps = {
+			database: container.get('database'),
+			logger,
+			clock: container.get('clock'),
+			engine: container.get('engine'),
+			loadState: stateOf,
+			revisionMaxRatio: env.PLAN_REVISION_MAX_RATIO,
+			publish,
+		};
+		const planner: PlannerModuleDeps = {
+			...planning,
+			llm: container.get('llm'),
+			transcripts: container.get('transcripts'),
+			limit: container.get('draftLimit'),
+			dailyMax: env.DRAFT_DAILY_MAX,
+			draftTimeoutMs: env.DRAFT_TIMEOUT_MS,
+			transcriptMaxChars: env.TRANSCRIPT_MAX_CHARS,
+		};
+
 		const app = createApp({
 			logger,
 			lifecycle,
@@ -108,15 +130,7 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 					flowTtlS: env.NATIVE_FLOW_TTL_S,
 					codeTtlS: env.NATIVE_CODE_TTL_S,
 				}),
-				createGoalsModule({
-					database: container.get('database'),
-					logger,
-					clock: container.get('clock'),
-					engine: container.get('engine'),
-					loadState: stateOf,
-					revisionMaxRatio: env.PLAN_REVISION_MAX_RATIO,
-					publish,
-				}),
+				createGoalsModule(planning),
 				createJournalModule({
 					database: container.get('database'),
 					logger,
@@ -124,6 +138,7 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 					publish,
 				}),
 				createProgressModule(progress),
+				createPlannerModule(planner),
 				createSyncModule({
 					database: container.get('database'),
 					logger,
@@ -150,7 +165,7 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 		// Last: a job may start at once, and everything it uses is up.
 		if (env.ROLE !== 'api') {
 			const consumer = { ...progress, publish, daySpreadS: env.DAY_CLOSE_SPREAD_S };
-			container.get('jobs').run(progressConsumer(consumer));
+			container.get('jobs').run({ ...progressConsumer(consumer), ...plannerConsumer(planner) });
 		}
 		return { app, resources, env, logger, lifecycle, realtime };
 	} catch (error) {

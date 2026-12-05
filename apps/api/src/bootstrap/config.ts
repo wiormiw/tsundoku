@@ -10,7 +10,7 @@ import {
 	url,
 } from '@tsundoku/lib/config';
 import { ENGINE_LIBRARY } from '#src/infra/engine.ts';
-import type { RuleOverrides } from '#src/infra/types.ts';
+import type { LlmProvider, RuleOverrides } from '#src/infra/types.ts';
 import { MAIL_TRANSPORTS } from '#src/infra/mailer.ts';
 import {
 	DEFAULT_OBSERVABILITY_LEVEL,
@@ -27,6 +27,13 @@ const ratio = (fallback: number, max = 1) =>
 		v.number('must be a number'),
 		v.minValue(0, 'must be at least 0'),
 		v.maxValue(max, `must be at most ${max}`),
+	);
+
+// Text whose default also stands in for an empty value, as `KEY=` gives in a copied .env.example.
+const filled = (fallback: string) =>
+	v.pipe(
+		v.optional(v.string(), fallback),
+		v.transform((value) => value || fallback),
 	);
 
 // One of the engine's rule numbers, unset unless the deployment overrides it: the defaults live in
@@ -193,13 +200,29 @@ export const Env = v.object({
 	// Mounts routes that exist to provoke failures (a slow request); never on in production.
 	DEBUG_ROUTES: bool(false),
 
-	// Unused until the LLM slice; declared so the keys are documented and validated as strings.
-	LLM_PRIMARY_BASE_URL: v.optional(v.string()),
+	// OpenAI-compatible providers, tried in this order; one without a key is left out, and with none
+	// AI is off.
+	LLM_PRIMARY_BASE_URL: filled('https://api.groq.com/openai/v1'),
 	LLM_PRIMARY_API_KEY: v.optional(v.string()),
-	LLM_PRIMARY_MODEL: v.optional(v.string()),
-	LLM_FALLBACK_BASE_URL: v.optional(v.string()),
+	LLM_PRIMARY_MODEL: filled('qwen/qwen3.8-27b'),
+	LLM_FALLBACK_BASE_URL: filled('https://openrouter.ai/api/v1'),
 	LLM_FALLBACK_API_KEY: v.optional(v.string()),
-	LLM_FALLBACK_MODEL: v.optional(v.string()),
+	LLM_FALLBACK_MODEL: filled('google/gemma-4-31b-it:free'),
+	LLM_TIMEOUT_MS: int({ min: 1000, default: 60_000 }),
+	// A provider failing this often in a row is left alone for the reset time.
+	LLM_BREAKER_FAILURES: int({ min: 1, default: 3 }),
+	LLM_BREAKER_RESET_MS: int({ min: 1000, default: 60_000 }),
+	// AI drafts one user may ask for a day, and how long one may take in all (a video needs reading).
+	DRAFT_DAILY_MAX: int({ min: 1, default: 20 }),
+	DRAFT_TIMEOUT_MS: int({ min: 1000, default: 300_000 }),
+	// Videos: the yt-dlp to run, cookies for sites that want a login, the longest taken, how much of a
+	// transcript the model is given, and the speech-to-text model (on the primary provider) for one
+	// without captions.
+	YT_DLP_PATH: str({ default: 'yt-dlp' }),
+	YT_DLP_COOKIES: v.optional(v.string()),
+	VIDEO_MAX_DURATION_S: int({ min: 1, default: 7200 }),
+	TRANSCRIPT_MAX_CHARS: int({ min: 1000, default: 16_000 }),
+	SPEECH_MODEL: str({ default: 'whisper-large-v3-turbo' }),
 });
 
 export type Env = v.InferOutput<typeof Env>;
@@ -270,6 +293,17 @@ export function rulesFromEnv(env: Env): RuleOverrides {
 			env[key] === undefined ? [] : [[rule, env[key]]],
 		),
 	);
+}
+
+/** The configured LLM providers, in the order they are tried. */
+export function llmProviders(env: Env): LlmProvider[] {
+	return (['PRIMARY', 'FALLBACK'] as const).flatMap((which) => {
+		const apiKey = env[`LLM_${which}_API_KEY`];
+		const baseUrl = env[`LLM_${which}_BASE_URL`];
+		return apiKey
+			? [{ name: which.toLowerCase(), baseUrl, apiKey, model: env[`LLM_${which}_MODEL`] }]
+			: [];
+	});
 }
 
 /** Startup check: settings that are fine on a laptop and wrong in production. */

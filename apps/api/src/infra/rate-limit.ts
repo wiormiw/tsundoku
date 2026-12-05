@@ -9,6 +9,8 @@ import type { Valkey } from '#src/infra/valkey.ts';
 
 /** The Valkey key namespace of better-auth's sign-in and sign-up buckets. */
 export const AUTH_RATE_LIMIT_PREFIX = 'ratelimit:auth:';
+/** The namespace of each user's daily AI drafts. */
+export const DRAFT_RATE_LIMIT_PREFIX = 'ratelimit:draft:';
 
 /**
  * A token bucket per key: `max` tokens, refilled at `max / window` per second, one taken per
