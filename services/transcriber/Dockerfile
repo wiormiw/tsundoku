@@ -1,6 +1,6 @@
 # Speech to text on this machine. The model is fetched on first start into /models (a volume).
 FROM python:3.14-slim
-COPY --from=ghcr.io/astral-sh/uv:0.9 /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.13 /uv /usr/local/bin/uv
 WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never HF_HOME=/models
 COPY pyproject.toml uv.lock ./
