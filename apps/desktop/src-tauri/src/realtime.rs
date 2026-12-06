@@ -42,7 +42,7 @@ pub struct RealtimeDeps {
     pub store: Store,
     pub trigger: SyncTrigger,
     pub ui: Ui,
-    /// Notified when someone signs in, so a signed-out client wakes up.
+    /// Notified on every sign-in and sign-out: a waiting client wakes, a connected one reconnects.
     pub session: Arc<Notify>,
 }
 
@@ -52,14 +52,31 @@ pub struct RealtimeClient;
 enum Ended {
     Cancelled,
     Restart,
+    /// Someone signed in or out: the socket belonged to the old session.
+    Session,
     Lost,
 }
 
 impl RealtimeClient {
     pub fn spawn(supervisor: &Supervisor, deps: RealtimeDeps, config: &Config) {
-        let (min, max) = (config.ws_backoff_min, config.ws_backoff_max);
-        supervisor.spawn("realtime", run(deps, min, max, supervisor.token()));
+        let timing = Timing {
+            min: config.ws_backoff_min,
+            max: config.ws_backoff_max,
+            ping: config.ws_ping_interval,
+        };
+        supervisor.spawn("realtime", run(deps, timing, supervisor.token()));
     }
+}
+
+#[derive(Clone, Copy)]
+struct Timing {
+    min: Duration,
+    max: Duration,
+    ping: Duration,
+}
+
+fn ping() -> Message {
+    Message::text(json!({"type": "ping", "v": 1, "data": {}}).to_string())
 }
 
 fn hello(last_seq: &str) -> Message {
@@ -77,7 +94,8 @@ async fn wait(cancel: &CancellationToken, how_long: Duration) -> bool {
     }
 }
 
-async fn run(deps: RealtimeDeps, min: Duration, max: Duration, cancel: CancellationToken) {
+async fn run(deps: RealtimeDeps, timing: Timing, cancel: CancellationToken) {
+    let Timing { min, max, .. } = timing;
     let mut attempt = 0;
     let mut last_restart: Option<Instant> = None;
     loop {
@@ -109,12 +127,14 @@ async fn run(deps: RealtimeDeps, min: Duration, max: Duration, cancel: Cancellat
             }
         };
         let began = Instant::now();
-        let ended = connect(&deps, &ticket.ticket, &cancel).await;
+        let ended = connect(&deps, &ticket.ticket, timing.ping, &cancel).await;
         if began.elapsed() >= STABLE_AFTER {
             attempt = 0;
         }
         match ended {
             Ended::Cancelled => return,
+            // Straight back to the top, which checks for a token before asking for a ticket.
+            Ended::Session => {}
             // Once at once (the server asked us to go elsewhere); twice in a row backs off.
             Ended::Restart if last_restart.is_none_or(|at| at.elapsed() >= min) => {
                 last_restart = Some(Instant::now());
@@ -129,7 +149,12 @@ async fn run(deps: RealtimeDeps, min: Duration, max: Duration, cancel: Cancellat
     }
 }
 
-async fn connect(deps: &RealtimeDeps, ticket: &str, cancel: &CancellationToken) -> Ended {
+async fn connect(
+    deps: &RealtimeDeps,
+    ticket: &str,
+    ping_every: Duration,
+    cancel: &CancellationToken,
+) -> Ended {
     let mut url = deps.ws_url.clone();
     url.query_pairs_mut().append_pair("ticket", ticket);
     let socket = tokio::select! {
@@ -147,14 +172,28 @@ async fn connect(deps: &RealtimeDeps, ticket: &str, cancel: &CancellationToken) 
     if socket.send(hello(&cursor)).await.is_err() {
         return Ended::Lost;
     }
+    // A socket can die without a FIN (sleep, a new network): ping, and give up after silence.
+    let mut pings = tokio::time::interval_at(Instant::now() + ping_every, ping_every);
+    let mut heard = Instant::now();
     loop {
         let frame = tokio::select! {
             () = cancel.cancelled() => {
                 let _ = socket.close(None).await;
                 return Ended::Cancelled;
             }
+            () = deps.session.notified() => {
+                let _ = socket.close(None).await;
+                return Ended::Session;
+            }
+            _ = pings.tick() => {
+                if heard.elapsed() >= ping_every * 2 || socket.send(ping()).await.is_err() {
+                    return Ended::Lost;
+                }
+                continue;
+            }
             frame = socket.next() => frame,
         };
+        heard = Instant::now();
         match frame {
             Some(Ok(Message::Text(text))) => match parse_server_event(&text) {
                 Ok(Some(event)) => {
@@ -238,11 +277,13 @@ mod tests {
     }
 
     async fn world(min_ms: u64, listen: bool) -> World {
-        world_with(min_ms, listen, MemoryVault::with("t")).await.0
+        world_with(config(min_ms), listen, MemoryVault::with("t"))
+            .await
+            .0
     }
 
     async fn world_with(
-        min_ms: u64,
+        config: Config,
         listen: bool,
         vault: MemoryVault,
     ) -> (World, Arc<Notify>, Arc<MemoryVault>) {
@@ -280,7 +321,7 @@ mod tests {
             session: session.clone(),
         };
         let supervisor = Supervisor::new();
-        RealtimeClient::spawn(&supervisor, deps, &config(min_ms));
+        RealtimeClient::spawn(&supervisor, deps, &config);
         let world = World {
             supervisor,
             triggers,
@@ -423,7 +464,7 @@ mod tests {
 
     #[tokio::test]
     async fn without_a_token_it_waits_for_sign_in() {
-        let (mut w, session, vault) = world_with(50, true, MemoryVault::default()).await;
+        let (mut w, session, vault) = world_with(config(50), true, MemoryVault::default()).await;
         tokio::time::sleep(Duration::from_millis(300)).await;
         assert!(
             w.tickets.lock().unwrap().is_empty(),
@@ -450,5 +491,45 @@ mod tests {
             end,
             Some(Ok(Message::Close(_))) | None | Some(Err(_))
         ));
+    }
+
+    #[tokio::test]
+    async fn a_session_change_drops_the_socket() {
+        let (mut w, session, vault) = world_with(config(50), true, MemoryVault::with("t")).await;
+        let mut socket = accept(&mut w).await;
+        next_text(&mut socket).await;
+        let asked = w.tickets.lock().unwrap().len();
+        vault.clear().unwrap();
+        session.notify_one();
+        let end = tokio::time::timeout(Duration::from_secs(1), socket.next())
+            .await
+            .unwrap();
+        assert!(matches!(
+            end,
+            Some(Ok(Message::Close(_))) | None | Some(Err(_))
+        ));
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(
+            w.tickets.lock().unwrap().len(),
+            asked,
+            "signed out: no new ticket"
+        );
+        w.supervisor.shutdown(Duration::from_secs(1)).await;
+    }
+
+    #[tokio::test]
+    async fn a_silent_socket_is_pinged_then_replaced() {
+        let config = Config {
+            ws_ping_interval: Duration::from_millis(100),
+            ..config(50)
+        };
+        let (mut w, _, _) = world_with(config, true, MemoryVault::with("t")).await;
+        let mut socket = accept(&mut w).await;
+        assert_eq!(next_text(&mut socket).await["type"], "hello");
+        assert_eq!(next_text(&mut socket).await["type"], "ping");
+        // The server never answers: past two intervals the client gives up and reconnects.
+        let _second = accept(&mut w).await;
+        assert!(w.tickets.lock().unwrap().len() >= 2);
+        w.supervisor.shutdown(Duration::from_secs(1)).await;
     }
 }

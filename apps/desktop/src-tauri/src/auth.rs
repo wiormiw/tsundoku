@@ -159,6 +159,9 @@ pub type OnSession = std::sync::Arc<dyn Fn(SessionView) + Send + Sync>;
 
 /// Where Google sends the browser back to; the API allows it in `NATIVE_REDIRECT_URIS`.
 pub const NATIVE_REDIRECT: &str = "tsundoku://auth/callback";
+
+/// Whose data the store holds: `<api base url>|<user id>`.
+const OWNER: &str = "owner";
 const NATIVE_FAILED: &str = "auth.native.failed";
 
 /// A Google sign-in in flight: the verifier its challenge came from, and when it began.
@@ -248,12 +251,15 @@ impl AuthService {
         })
     }
 
-    /// Keeps `token`, then reads who it is for; a token `/me` refuses is not kept.
+    /// Keeps `token`, then reads who it is for; a token `/me` refuses is not kept. The local data
+    /// belongs to one account on one server: another account's is wiped first, or, while some of
+    /// it is not on the server yet, the sign-in is refused.
     async fn adopt(
         &self,
         token: &str,
         cancel: &tokio_util::sync::CancellationToken,
     ) -> Result<SessionView, AppError> {
+        let held = self.engine.lock(cancel).await?;
         self.vault().set(token)?;
         let me = match self.api.me(cancel).await {
             Ok(me) => me,
@@ -262,6 +268,23 @@ impl AuthService {
                 return Err(error);
             }
         };
+        let owner = format!("{}|{}", self.base, me.user.id);
+        let previous = self.store.meta_get(OWNER).await?;
+        if previous.is_some_and(|previous| previous != owner) {
+            let count = self.store.outbox_count().await?;
+            if count > 0 {
+                self.vault().clear()?;
+                return Err(AppError::InvalidInput {
+                    message: format!(
+                        "This device holds {count} change(s) of another account that are not \
+                         on the server yet. Sign in as that account to send them first."
+                    ),
+                });
+            }
+            self.store.wipe().await?;
+        }
+        self.store.meta_set(OWNER, &owner).await?;
+        drop(held);
         let session = self.remember(&me.user).await?;
         (self.on_session)(session.clone());
         Ok(session)
@@ -329,6 +352,9 @@ impl AuthService {
         link: &str,
         cancel: &tokio_util::sync::CancellationToken,
     ) -> Result<SessionView, AppError> {
+        if self.vault().get()?.is_some() {
+            return Err(native_failed("already signed in"));
+        }
         let url = url::Url::parse(link).map_err(|_| native_failed("not a sign-in link"))?;
         if !link.starts_with(NATIVE_REDIRECT) {
             return Err(native_failed("not a sign-in link"));
@@ -374,8 +400,10 @@ impl AuthService {
         force: bool,
         cancel: &tokio_util::sync::CancellationToken,
     ) -> Result<(), AppError> {
+        // Held to the end, so no sync can write the old account's data back after the wipe.
+        let held = self.engine.lock(cancel).await?;
         if self.vault().get()?.is_some() {
-            match self.engine.sync(cancel).await {
+            match self.engine.sync_held(&held, cancel).await {
                 Err(AppError::Cancelled) => return Err(AppError::Cancelled),
                 Err(error) => tracing::info!(%error, "sync before sign-out failed"),
                 Ok(_) => {}
@@ -400,6 +428,7 @@ impl AuthService {
         }
         self.vault().clear()?;
         self.store.wipe().await?;
+        drop(held);
         (self.on_session)(SessionView::default());
         Ok(())
     }
@@ -436,6 +465,7 @@ mod tests {
         auth: AuthService,
         vault: Arc<MemoryVault>,
         store: Store,
+        engine: Arc<SyncEngine>,
         transport: Arc<FakeTransport>,
         sessions: Arc<Mutex<Vec<SessionView>>>,
     }
@@ -468,7 +498,7 @@ mod tests {
         let auth = AuthService::new(
             api,
             store.clone(),
-            engine,
+            engine.clone(),
             "http://127.0.0.1:4600".parse().unwrap(),
             Duration::from_secs(600),
             Arc::new(move |s| seen.lock().unwrap().push(s)),
@@ -477,6 +507,7 @@ mod tests {
             auth,
             vault,
             store,
+            engine,
             transport,
             sessions,
         }
@@ -673,5 +704,87 @@ mod tests {
         let session = w.auth.session(&CancellationToken::new()).await.unwrap();
         assert!(session.signed_in);
         assert_eq!(session.email.as_deref(), Some("a@b.c"));
+    }
+
+    const THIS_OWNER: &str = "http://127.0.0.1:4600/|u";
+
+    #[tokio::test]
+    async fn sign_in_records_whose_data_this_is() {
+        let w = world(MemoryVault::default(), signing_in).await;
+        let cancel = CancellationToken::new();
+        w.auth.sign_in_email("a@b.c", "pw", &cancel).await.unwrap();
+        assert_eq!(
+            w.store.meta_get("owner").await.unwrap().as_deref(),
+            Some(THIS_OWNER)
+        );
+    }
+
+    #[tokio::test]
+    async fn another_account_with_unsynced_facts_is_refused() {
+        let w = world(MemoryVault::default(), signing_in).await;
+        w.store
+            .meta_set("owner", "http://127.0.0.1:4600/|other")
+            .await
+            .unwrap();
+        w.store.enqueue(&queued("b1")).await.unwrap();
+        let answer = w
+            .auth
+            .sign_in_email("a@b.c", "pw", &CancellationToken::new())
+            .await;
+        assert!(
+            matches!(answer, Err(AppError::InvalidInput { .. })),
+            "{answer:?}"
+        );
+        assert_eq!(w.vault.get().unwrap(), None);
+        assert_eq!(w.store.outbox_count().await.unwrap(), 1);
+        assert_eq!(
+            w.store.meta_get("owner").await.unwrap().as_deref(),
+            Some("http://127.0.0.1:4600/|other")
+        );
+    }
+
+    #[tokio::test]
+    async fn another_account_without_unsynced_facts_starts_clean() {
+        let w = world(MemoryVault::default(), signing_in).await;
+        w.store
+            .meta_set("owner", "http://127.0.0.1:4600/|other")
+            .await
+            .unwrap();
+        w.store.meta_set("cursor_of_other", "41").await.unwrap();
+        w.auth
+            .sign_in_email("a@b.c", "pw", &CancellationToken::new())
+            .await
+            .unwrap();
+        assert_eq!(w.store.meta_get("cursor_of_other").await.unwrap(), None);
+        assert_eq!(
+            w.store.meta_get("owner").await.unwrap().as_deref(),
+            Some(THIS_OWNER)
+        );
+    }
+
+    #[tokio::test]
+    async fn google_finish_while_signed_in_is_refused() {
+        let w = world(MemoryVault::with("t"), signing_in).await;
+        let url = w.auth.google_start().unwrap();
+        let link = format!("{NATIVE_REDIRECT}?code=c&state={}", state_of(&url));
+        let answer = w.auth.google_finish(&link, &CancellationToken::new()).await;
+        assert!(answer.is_err());
+        assert!(w.transport.requests().is_empty());
+        assert_eq!(w.vault.get().unwrap().as_deref(), Some("t"));
+    }
+
+    #[tokio::test]
+    async fn sign_out_waits_for_a_running_sync_and_wipes_after_it() {
+        let w = Arc::new(world(MemoryVault::with("t"), offline).await);
+        let cancel = CancellationToken::new();
+        let held = w.engine.lock(&cancel).await.unwrap();
+        let (other, token) = (w.clone(), cancel.clone());
+        let signing_out = tokio::spawn(async move { other.auth.sign_out(true, &token).await });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(!signing_out.is_finished());
+        assert_eq!(w.vault.get().unwrap().as_deref(), Some("t"));
+        drop(held);
+        signing_out.await.unwrap().unwrap();
+        assert_eq!(w.vault.get().unwrap(), None);
     }
 }

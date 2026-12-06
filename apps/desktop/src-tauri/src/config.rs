@@ -18,6 +18,8 @@ pub struct Config {
     pub write_debounce: Duration,
     pub ws_backoff_min: Duration,
     pub ws_backoff_max: Duration,
+    /// How often the client pings; silence for two of these ends the socket (sleep, network change).
+    pub ws_ping_interval: Duration,
     pub shutdown_timeout: Duration,
     pub google_flow_ttl: Duration,
 }
@@ -38,6 +40,7 @@ impl Default for Config {
             write_debounce: Duration::from_secs(1),
             ws_backoff_min: Duration::from_secs(1),
             ws_backoff_max: Duration::from_secs(60),
+            ws_ping_interval: Duration::from_secs(30),
             shutdown_timeout: Duration::from_secs(5),
             google_flow_ttl: Duration::from_secs(600),
         }

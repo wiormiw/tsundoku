@@ -22,7 +22,7 @@ use crate::lifecycle::Supervisor;
 use crate::realtime::{RealtimeClient, RealtimeDeps, UiEvent};
 use crate::scheduler::{OnSignedOut, SyncScheduler, SyncStatus, SyncTrigger, Trigger};
 use crate::store::Store;
-use crate::sync::{DeviceIdentity, SyncConfig, SyncEngine};
+use crate::sync::{DEVICE_ID, DeviceIdentity, SyncConfig, SyncEngine};
 
 /// `http://host/…` becomes `ws://host/ws`, `https` becomes `wss`.
 pub fn ws_url_of(base: &url::Url) -> Result<url::Url, AppError> {
@@ -42,11 +42,11 @@ pub fn ws_url_of(base: &url::Url) -> Result<url::Url, AppError> {
 
 /// This device's id, made once and kept in the store.
 async fn device(store: &Store) -> Result<DeviceIdentity, AppError> {
-    let id = match store.meta_get("device_id").await? {
+    let id = match store.meta_get(DEVICE_ID).await? {
         Some(id) => id,
         None => {
             let id = uuid::Uuid::now_v7().to_string();
-            store.meta_set("device_id", &id).await?;
+            store.meta_set(DEVICE_ID, &id).await?;
             id
         }
     };
@@ -82,18 +82,20 @@ async fn start(handle: AppHandle, dir: &Path) -> Result<AppState, AppError> {
     // Auth, the scheduler and the live link point at each other; the cells close the loop.
     let trigger_cell: Arc<OnceLock<SyncTrigger>> = Arc::default();
     let auth_cell: Arc<OnceLock<Arc<AuthService>>> = Arc::default();
-    let signed_in = Arc::new(Notify::new());
+    let session_changed = Arc::new(Notify::new());
     let on_session: OnSession = {
-        let (handle, trigger_cell, signed_in) =
-            (handle.clone(), trigger_cell.clone(), signed_in.clone());
+        let (handle, trigger_cell, session_changed) = (
+            handle.clone(),
+            trigger_cell.clone(),
+            session_changed.clone(),
+        );
         Arc::new(move |session| {
             let now_signed_in = session.signed_in;
             let _ = SessionChanged(session).emit(&handle);
-            if now_signed_in {
-                signed_in.notify_one();
-                if let Some(trigger) = trigger_cell.get() {
-                    trigger.now(Trigger::Startup);
-                }
+            // The live link belongs to one session: drop it on any change.
+            session_changed.notify_one();
+            if now_signed_in && let Some(trigger) = trigger_cell.get() {
+                trigger.now(Trigger::Startup);
             }
             let _ = DataChanged.emit(&handle);
         })
@@ -133,7 +135,7 @@ async fn start(handle: AppHandle, dir: &Path) -> Result<AppState, AppError> {
         store: store.clone(),
         trigger: trigger.clone(),
         ui,
-        session: signed_in,
+        session: session_changed,
     };
     RealtimeClient::spawn(&supervisor, deps, &config);
 

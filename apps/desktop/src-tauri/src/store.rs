@@ -139,7 +139,7 @@ impl Store {
     /// Puts `state` in place of whatever is held (tests seed fixtures with it).
     #[cfg(any(test, feature = "test-support"))]
     pub async fn replace_state(&self, state: &LocalState) -> Result<(), AppError> {
-        self.wipe().await?;
+        self.clear().await?;
         self.insert_facts(&state.facts).await?;
         let mut tx = self.pool.begin().await?;
         for goal in &state.goals {
@@ -380,9 +380,17 @@ impl Store {
         Ok(())
     }
 
-    /// Forgets everything of the signed-in user, the device identity included (the next user
-    /// registers a device of their own); app settings stay.
+    /// Forgets everything of the signed-in user and gives the device a new id (device ids are
+    /// global, so the next user registers one of their own); app settings stay.
     pub async fn wipe(&self) -> Result<(), AppError> {
+        self.clear().await?;
+        // Outside the transaction is safe: with no id stored, the next start mints one anyway.
+        self.meta_set(crate::sync::DEVICE_ID, &uuid::Uuid::now_v7().to_string())
+            .await
+    }
+
+    /// Empties everything but the settings.
+    async fn clear(&self) -> Result<(), AppError> {
         let mut tx = self.pool.begin().await?;
         for statement in [
             sqlx::query!("delete from facts"),
@@ -558,7 +566,8 @@ mod tests {
             store.setting_get("api_base_url").await.unwrap().as_deref(),
             Some("http://x")
         );
-        assert_eq!(store.meta_get("device_id").await.unwrap(), None);
+        let id = store.meta_get("device_id").await.unwrap().unwrap();
+        assert_ne!(id, "d", "a wipe gives the device a new id");
         assert_eq!(store.outbox_count().await.unwrap(), 0);
     }
 

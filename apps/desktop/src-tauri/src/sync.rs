@@ -15,6 +15,8 @@ use crate::wire::{ClientFact, Outcome, PushFactsBody, PushResultView, RegisterDe
 
 /// The meta key set once the server knows this device.
 const DEVICE_REGISTERED: &str = "device_registered";
+/// The device id in use; `Store::wipe` replaces it, so each session registers a device of its own.
+pub const DEVICE_ID: &str = "device_id";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct DeviceIdentity {
@@ -56,7 +58,12 @@ pub struct SyncEngine {
     api: ApiClient,
     device: DeviceIdentity,
     config: SyncConfig,
+    /// One sync at a time; sign-in and sign-out hold it while they change whose data is stored.
+    gate: tokio::sync::Mutex<()>,
 }
+
+/// Proof that the caller holds the engine (`SyncEngine::lock`).
+pub type Held<'a> = tokio::sync::MutexGuard<'a, ()>;
 
 /// Full jitter: a random wait in `[0, min(max, base * 2^attempt)]`.
 pub fn backoff(base: Duration, max: Duration, attempt: u32) -> Duration {
@@ -72,6 +79,15 @@ impl SyncEngine {
             api,
             device,
             config,
+            gate: tokio::sync::Mutex::new(()),
+        }
+    }
+
+    /// Waits until no sync runs, and keeps any from starting until the guard is dropped.
+    pub async fn lock(&self, cancel: &CancellationToken) -> Result<Held<'_>, AppError> {
+        tokio::select! {
+            () = cancel.cancelled() => Err(AppError::Cancelled),
+            held = self.gate.lock() => Ok(held),
         }
     }
 
@@ -89,6 +105,16 @@ impl SyncEngine {
     }
 
     pub async fn sync(&self, cancel: &CancellationToken) -> Result<SyncReport, AppError> {
+        let held = self.lock(cancel).await?;
+        self.sync_held(&held, cancel).await
+    }
+
+    /// A sync by a caller that already holds the engine.
+    pub async fn sync_held(
+        &self,
+        _held: &Held<'_>,
+        cancel: &CancellationToken,
+    ) -> Result<SyncReport, AppError> {
         let mut report = SyncReport::default();
         if self.store.outbox_count().await? > 0 {
             self.ensure_device(cancel).await?;
@@ -98,12 +124,21 @@ impl SyncEngine {
         Ok(report)
     }
 
+    /// The id the store holds; the configured one until the store has its own.
+    async fn device_id(&self) -> Result<String, AppError> {
+        if let Some(id) = self.store.meta_get(DEVICE_ID).await? {
+            return Ok(id);
+        }
+        self.store.meta_set(DEVICE_ID, &self.device.id).await?;
+        Ok(self.device.id.clone())
+    }
+
     async fn ensure_device(&self, cancel: &CancellationToken) -> Result<(), AppError> {
         if self.store.meta_get(DEVICE_REGISTERED).await?.is_some() {
             return Ok(());
         }
         let body = RegisterDeviceBody {
-            id: self.device.id.clone(),
+            id: self.device_id().await?,
             platform: self.device.platform.clone(),
             name: self.device.name.clone(),
         };
@@ -145,7 +180,7 @@ impl SyncEngine {
         cancel: &CancellationToken,
     ) -> Result<PushResultView, AppError> {
         let body = PushFactsBody {
-            device_id: self.device.id.clone(),
+            device_id: self.device_id().await?,
             facts: batch.to_vec(),
         };
         let mut attempt = 0;
@@ -390,5 +425,53 @@ mod tests {
             backoff(Duration::from_millis(500), Duration::from_secs(10), 0)
                 <= Duration::from_millis(500)
         );
+    }
+
+    #[tokio::test]
+    async fn after_a_wipe_a_new_device_id_is_registered_and_kept() {
+        let transport = Arc::new(FakeTransport::new(accepting));
+        let engine = engine(transport.clone(), 500).await;
+        let cancel = CancellationToken::new();
+        engine.store().enqueue(&fact("b1")).await.unwrap();
+        engine.sync(&cancel).await.unwrap();
+        engine.store().wipe().await.unwrap();
+        engine.store().enqueue(&fact("b2")).await.unwrap();
+        engine.sync(&cancel).await.unwrap();
+        let requests = transport.requests();
+        let registered: Vec<String> = requests
+            .iter()
+            .filter(|r| r.path_and_query == "/devices")
+            .map(|r| r.body.as_ref().unwrap()["id"].as_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(registered.len(), 2);
+        assert_ne!(
+            registered[0], registered[1],
+            "a new session gets a new device"
+        );
+        // A restart reads the id the store holds, the one now registered.
+        let kept = engine.store().meta_get("device_id").await.unwrap();
+        assert_eq!(kept.as_deref(), Some(registered[1].as_str()));
+        let pushed = requests
+            .iter()
+            .rev()
+            .find(|r| r.path_and_query == "/facts")
+            .unwrap();
+        assert_eq!(pushed.body.as_ref().unwrap()["deviceId"], registered[1]);
+    }
+
+    #[tokio::test]
+    async fn sync_waits_for_whoever_holds_the_engine() {
+        let engine = Arc::new(engine(Arc::new(FakeTransport::new(accepting)), 500).await);
+        let cancel = CancellationToken::new();
+        let held = engine.lock(&cancel).await.unwrap();
+        let (other, token) = (engine.clone(), cancel.clone());
+        let running = tokio::spawn(async move { other.sync(&token).await });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(
+            !running.is_finished(),
+            "a sync ran while the engine was held"
+        );
+        drop(held);
+        running.await.unwrap().unwrap();
     }
 }
