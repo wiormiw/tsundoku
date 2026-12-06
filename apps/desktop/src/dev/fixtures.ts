@@ -257,3 +257,45 @@ fixtures.retrospective = {
 		{ activityId: 'cards', name: 'Review flashcards', unit: 'sessions', amount: 19, days: 19 },
 	],
 };
+
+// The wizard: `?draft=failed` makes the planner fail.
+const g3 =
+	fixtures.goal_pages instanceof Array
+		? (fixtures.goal_pages as Record<string, unknown>[])[2]
+		: null;
+const detailWithPlan = fixtures.goal_detail as (args: Record<string, unknown>) => unknown;
+fixtures.goal_detail = (args: Record<string, unknown>) =>
+	args.goalId === 'g3' ? g3 : detailWithPlan(args);
+fixtures.account_settings = {
+	timezone: 'Asia/Jakarta',
+	emailReminders: true,
+	llmEnabled: true,
+	stale: false,
+};
+fixtures.create_goal = ({ body }: Record<string, unknown>) => {
+	const b = body as {
+		title: string;
+		areas: { name: string }[];
+		rangeActiveDays: number;
+		startDate: string;
+	};
+	return {
+		id: 'g3',
+		title: b.title,
+		status: 'drafting',
+		rangeActiveDays: b.rangeActiveDays,
+		startDate: b.startDate,
+		timezone: 'Asia/Jakarta',
+		offlineCapPerMonth: null,
+		areas: b.areas.map((a, i) => ({ id: `g3-area-${i}`, name: a.name })),
+	};
+};
+fixtures.draft = null;
+fixtures.request_draft = {
+	id: 'd1',
+	state: 'requested',
+	proposal: null,
+	error: null,
+	requestedAt: new Date().toISOString(),
+};
+fixtures.approve_plan = null;

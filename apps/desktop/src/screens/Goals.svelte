@@ -23,7 +23,6 @@
 	});
 
 	const STATUS: Record<string, string> = {
-		drafting: 'Setting up',
 		running: 'Running',
 		retrospective: 'Retrospective due',
 		ended: 'Ended',
@@ -80,7 +79,11 @@
 							<span class="areas">{page.goal.areas.map((a) => a.name).join(', ')}</span>
 						</td>
 						<td class:due={page.goal.status === 'retrospective'}>
-							{STATUS[page.goal.status] ?? page.goal.status}
+							{#if page.goal.status === 'drafting'}
+								<a class="continue" href={href(page)}>Continue setup</a>
+							{:else}
+								{STATUS[page.goal.status] ?? page.goal.status}
+							{/if}
 						</td>
 						<td class="right num">
 							{#if page.state}
@@ -150,6 +153,10 @@
 		text-decoration: underline;
 		text-underline-offset: 0.2em;
 		text-decoration-thickness: 1px;
+	}
+	td a.continue {
+		color: var(--accent-ink);
+		font-weight: 400;
 	}
 	.areas {
 		display: block;

@@ -6,6 +6,7 @@
 	import SignIn from './screens/SignIn.svelte';
 	import Goal from './screens/Goal.svelte';
 	import Goals from './screens/Goals.svelte';
+	import NewGoal from './screens/NewGoal.svelte';
 	import Today from './screens/Today.svelte';
 
 	onMount(startApp);
@@ -20,7 +21,9 @@
 			{#key router.route.name.split('.')[0] + (router.route.params.id ?? '')}
 				{#if router.route.name.startsWith('goal.')}
 					<Goal />
-				{:else if router.route.name.startsWith('goals')}
+				{:else if router.route.name === 'goals.new'}
+					<NewGoal />
+				{:else if router.route.name === 'goals'}
 					<Goals />
 				{:else}
 					<Today />

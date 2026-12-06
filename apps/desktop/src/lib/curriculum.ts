@@ -1,4 +1,6 @@
 // A goal's plan, as contracts' `Curriculum` describes it.
+import type { CurriculumIssue } from './bindings.ts';
+
 export const UNITS = ['reps', 'minutes', 'pages', 'sessions', 'count', 'done'] as const;
 export type Unit = (typeof UNITS)[number];
 
@@ -34,4 +36,64 @@ export function asCurriculum(value: unknown): Curriculum | null {
 	if (!value || typeof value !== 'object' || !Array.isArray((value as Curriculum).areas))
 		return null;
 	return value as Curriculum;
+}
+
+export type Issue = Pick<CurriculumIssue, 'code' | 'message'> & {
+	id?: string | null;
+	areaId?: string | null;
+};
+
+export function blankActivity(): Activity {
+	return {
+		id: crypto.randomUUID(),
+		name: '',
+		unit: 'minutes',
+		floor: 15,
+		stretch: 30,
+		cadence: { kind: 'daily' },
+	};
+}
+
+export function blankMilestone(): Milestone {
+	return { id: crypto.randomUUID(), title: '', days: 30, activities: [blankActivity()] };
+}
+
+const amountOk = (n: number) => Number.isInteger(n) && n >= 1;
+
+/**
+ * What the contract itself refuses, so the editor can say it before a round trip. The server's
+ * issues (areas, coverage, duplicate ids) stay the authority.
+ */
+export function localIssues(plan: Curriculum): Issue[] {
+	const issues: Issue[] = [];
+	const add = (code: string, message: string, id: string) => issues.push({ code, message, id });
+	if (plan.areas.length < 1 || plan.areas.length > 3)
+		issues.push({ code: 'local.areas', message: 'A goal has one to three areas' });
+	for (const area of plan.areas) {
+		for (const m of area.milestones) {
+			if (!m.title.trim()) add('local.empty_name', 'Name the milestone', m.id);
+			if (!amountOk(m.days)) add('local.days', 'Days are a whole number, at least 1', m.id);
+			if (m.activities.length === 0)
+				add('local.no_activity', 'A milestone needs an activity', m.id);
+			for (const a of m.activities) {
+				if (!a.name.trim()) add('local.empty_name', 'Name the activity', a.id);
+				if (!amountOk(a.floor) || !amountOk(a.stretch))
+					add('local.amount', 'Amounts are whole numbers, at least 1', a.id);
+				else if (a.stretch < a.floor)
+					add('curriculum.floor_exceeds_stretch', 'The stretch must be at least the floor', a.id);
+				if (a.cadence.kind === 'weekly') {
+					const days = a.cadence.weekdays;
+					if (days.length === 0) add('local.weekdays', 'Pick at least one weekday', a.id);
+					else if (new Set(days).size !== days.length)
+						add('local.weekdays', 'Each weekday once', a.id);
+				}
+			}
+		}
+	}
+	return issues;
+}
+
+/** The messages that belong under the field or block with this id. */
+export function issuesFor(id: string, issues: Issue[]): string[] {
+	return issues.filter((i) => i.id === id || i.areaId === id).map((i) => i.message);
 }
