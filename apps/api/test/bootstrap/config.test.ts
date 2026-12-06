@@ -1,7 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import { loadEnv } from '@tsundoku/lib/config';
 import { createEngine } from '#src/infra/engine.ts';
-import { assertEnvBudgets, assertEnvSafe, Env, rulesFromEnv } from '#src/bootstrap/config.ts';
+import {
+	assertEnvBudgets,
+	assertEnvSafe,
+	Env,
+	llmProviders,
+	rulesFromEnv,
+	speechProvider,
+} from '#src/bootstrap/config.ts';
 
 const required = {
 	DATABASE_URL: 'postgres://u:p@127.0.0.1:4632/db',
@@ -254,4 +261,39 @@ test('.env.example parses and names every Env key', async () => {
 	expect(Object.keys(Env.entries).filter((key) => !named.has(key))).toEqual([]);
 	// AUTH_SECRET is deliberately empty in the example: the operator generates it.
 	expect(() => loadEnv(Env, { ...values, AUTH_SECRET: 'x'.repeat(32) })).not.toThrow();
+});
+
+describe('AI providers', () => {
+	const env = (values: Record<string, string>) =>
+		loadEnv(Env, {
+			DATABASE_URL: 'postgres://u:p@h/db',
+			VALKEY_URL: 'redis://h',
+			AUTH_SECRET: 'x'.repeat(32),
+			...values,
+		});
+
+	test('a provider counts when it has a key; blank URLs and models mean the defaults', () => {
+		expect(llmProviders(env({}))).toEqual([]);
+		const [primary] = llmProviders(
+			env({ LLM_PRIMARY_API_KEY: 'k', LLM_PRIMARY_BASE_URL: '', LLM_PRIMARY_MODEL: '' }),
+		);
+		expect(primary).toMatchObject({ baseUrl: 'https://api.groq.com/openai/v1', apiKey: 'k' });
+		expect(primary?.model).not.toBe('');
+	});
+
+	test('speech goes to the local transcriber when one is set, else to the primary provider', () => {
+		expect(speechProvider(env({}))).toBeUndefined();
+		expect(speechProvider(env({ LLM_PRIMARY_API_KEY: 'k' }))).toMatchObject({
+			name: 'primary',
+			apiKey: 'k',
+			model: 'whisper-large-v3-turbo',
+		});
+		const local = { LLM_PRIMARY_API_KEY: 'k', SPEECH_BASE_URL: 'http://127.0.0.1:4699/v1' };
+		expect(speechProvider(env(local))).toEqual({
+			name: 'speech',
+			baseUrl: 'http://127.0.0.1:4699/v1',
+			apiKey: '',
+			model: 'whisper-large-v3-turbo',
+		});
+	});
 });

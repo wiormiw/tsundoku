@@ -185,6 +185,22 @@ Postgres and Valkey and skip themselves when those are not running.
 Bun exposes no GC numbers, so the dashboard shows heap size and capacity, event loop delay, CPU
 and RSS, not garbage collection pauses.
 
+## Speech to text on your own machine
+
+A plan made from a video without captions needs its audio turned into text. By default that goes to the
+primary AI provider (Groq's Whisper). `services/transcriber` does it locally instead: a small Python
+(FastAPI) service running [faster-whisper](https://github.com/SYSTRAN/faster-whisper), answering the
+same OpenAI-compatible `POST /v1/audio/transcriptions`, so the API only needs its address. No quota, and
+the audio never leaves the machine.
+
+- With the dev stack: `docker compose -f deploy/compose.yaml up -d --wait transcriber`, then
+  `SPEECH_BASE_URL=http://127.0.0.1:4699/v1` in `.env`. The model (`small` by default,
+  `TRANSCRIBER_MODEL`) downloads into a volume on first start.
+- The server compose file runs it and points the API at it.
+- `bun run transcriber:test` runs its lint and tests (it needs [uv](https://docs.astral.sh/uv/)).
+
+On a 16-thread laptop CPU the `small` model transcribed a 19-second clip in about 7 seconds, cold.
+
 ## Observability overhead
 
 `GET /today` with 32 clients for 15 seconds, the API in its container exporting OTLP over gRPC; the

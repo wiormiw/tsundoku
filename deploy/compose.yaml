@@ -34,6 +34,18 @@ services:
       timeout: 3s
       retries: 15
 
+  # Speech to text for plans made from videos (SPEECH_BASE_URL=http://127.0.0.1:4699/v1).
+  transcriber:
+    build: ../services/transcriber
+    volumes: ['whisper-models:/models']
+    ports:
+      - '127.0.0.1:4699:8000'
+    healthcheck:
+      test: ['CMD', 'python', '-c', "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+      interval: 5s
+      retries: 60
+      start_period: 10s
+
   # The app talks only to the collector, which fans out; the same topology as production.
   collector:
     image: otel/opentelemetry-collector-contrib:0.165.0
@@ -123,6 +135,7 @@ services:
 
 volumes:
   pgdata:
+  whisper-models:
   tempo-data:
   loki-data:
   prometheus-data:

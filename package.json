@@ -18,7 +18,8 @@
 		"db:generate": "bun --filter @tsundoku/db generate",
 		"db:generate:custom": "bun --filter @tsundoku/db generate:custom",
 		"db:migrate": "bun --env-file=.env apps/api/scripts/migrate.ts",
-		"check": "bun run format:check && bun run lint && bun run typecheck && bun run engine:build && bun run test"
+		"check": "bun run format:check && bun run lint && bun run typecheck && bun run engine:build && bun run test",
+		"transcriber:test": "cd services/transcriber && uv run ruff check . && uv run ruff format --check . && uv run pytest -q"
 	},
 	"devDependencies": {
 		"@types/bun": "1.4.4",
