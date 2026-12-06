@@ -6,6 +6,7 @@ pub mod auth;
 pub mod config;
 pub mod error;
 pub mod lifecycle;
+pub mod scheduler;
 pub mod store;
 pub mod sync;
 #[cfg(any(test, feature = "test-support"))]

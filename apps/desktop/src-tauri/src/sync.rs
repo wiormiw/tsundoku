@@ -79,6 +79,11 @@ impl SyncEngine {
         &self.store
     }
 
+    /// Whether a token is held (no token: nothing to sync, and nothing is sent).
+    pub fn signed_in(&self) -> bool {
+        matches!(self.api.vault().get(), Ok(Some(_)))
+    }
+
     pub async fn health(&self, cancel: &CancellationToken) -> Result<(), AppError> {
         self.api.health(cancel).await
     }

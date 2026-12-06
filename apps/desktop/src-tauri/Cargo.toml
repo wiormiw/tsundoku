@@ -35,5 +35,6 @@ url = "2.5.9"
 rand = "0.10.4"
 
 [dev-dependencies]
+tokio = { version = "1.54", features = ["test-util"] }
 tsundoku-desktop = { path = ".", features = ["test-support"] }
 wiremock = "0.6.5"
