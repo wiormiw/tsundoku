@@ -19,6 +19,7 @@ pub mod sync;
 #[cfg(any(test, feature = "test-support"))]
 pub mod testing;
 pub mod today;
+pub mod tray;
 pub mod views;
 pub mod wire;
 

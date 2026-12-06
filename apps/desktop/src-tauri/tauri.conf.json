@@ -12,9 +12,23 @@
   "app": {
     "windows": [
       {
+        "label": "main",
         "title": "Tsundoku",
         "width": 960,
         "height": 700
+      },
+      {
+        "label": "quick-log",
+        "title": "Quick log",
+        "url": "quick-log.html",
+        "width": 480,
+        "height": 360,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "visible": false,
+        "center": true,
+        "resizable": false,
+        "skipTaskbar": true
       }
     ],
     "security": {

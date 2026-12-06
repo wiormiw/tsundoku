@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tauri::State;
 use tauri_specta::Event;
@@ -40,7 +40,7 @@ pub struct SessionChanged(pub SessionView);
 pub struct SyncStatusChanged(pub SyncStatus);
 
 /// Local data changed (a sync finished or a log was made): read again.
-#[derive(Debug, Clone, Serialize, specta::Type, tauri_specta::Event)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
 pub struct DataChanged;
 
 #[derive(Debug, Clone, Serialize, specta::Type, tauri_specta::Event)]
@@ -51,7 +51,7 @@ pub struct DraftUpdated {
 }
 
 /// The device settings were saved (theme, voice, reminders, shortcut): apply them.
-#[derive(Debug, Clone, Serialize, specta::Type, tauri_specta::Event)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
 pub struct DeviceSettingsChanged(pub DeviceSettings);
 
 /// A Google sign-in that came back through the deep link and failed.
@@ -690,6 +690,17 @@ pub async fn update_account_settings(
     online::update_account_settings(&state.api, &state.store, &body, &guard.token).await
 }
 
+/// Why the quick-log shortcut is not registered, if it is not.
+#[tauri::command]
+#[specta::specta]
+pub async fn shortcut_error(state: State<'_, AppState>) -> Result<Option<String>, AppError> {
+    Ok(state
+        .store
+        .meta_get(crate::tray::SHORTCUT_ERROR)
+        .await?
+        .filter(|e| !e.is_empty()))
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn device_settings(state: State<'_, AppState>) -> Result<DeviceSettings, AppError> {
@@ -736,6 +747,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             cancel_request,
             device_settings,
             set_device_settings,
+            shortcut_error,
             today,
             goal_detail,
             goal_pages,

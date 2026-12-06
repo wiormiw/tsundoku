@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
-use tauri::{AppHandle, Manager, RunEvent};
+use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_specta::Event;
 use tokio::sync::{Notify, watch};
@@ -13,8 +13,8 @@ use tokio::sync::{Notify, watch};
 use crate::api::{ApiClient, HttpTransport};
 use crate::auth::{AuthService, KeyringVault, OnSession, TokenVault};
 use crate::commands::{
-    AppState, DataChanged, DraftUpdated, Inflight, SessionChanged, SignInFailed, SyncStatusChanged,
-    specta_builder,
+    AppState, DataChanged, DeviceSettingsChanged, DraftUpdated, Inflight, SessionChanged,
+    SignInFailed, SyncStatusChanged, specta_builder,
 };
 use crate::config::Config;
 use crate::error::AppError;
@@ -23,6 +23,9 @@ use crate::realtime::{RealtimeClient, RealtimeDeps, UiEvent};
 use crate::scheduler::{OnSignedOut, SyncScheduler, SyncStatus, SyncTrigger, Trigger};
 use crate::store::Store;
 use crate::sync::{DEVICE_ID, DeviceIdentity, SyncConfig, SyncEngine};
+
+/// The command-line flag a desktop shortcut binds, for desktops without global shortcuts (Wayland).
+const QUICK_LOG_ARG: &str = "--quick-log";
 
 /// `http://host/…` becomes `ws://host/ws`, `https` becomes `wss`.
 pub fn ws_url_of(base: &url::Url) -> Result<url::Url, AppError> {
@@ -177,7 +180,40 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let handle = app.handle().clone();
     let state = tauri::async_runtime::block_on(start(handle.clone(), &dir))?;
     let (auth, cancel) = (state.auth.clone(), state.supervisor.token());
+    let store = state.store.clone();
     app.manage(state);
+
+    let tray = crate::tray::build(&handle)?;
+    app.manage(crate::tray::TrayPresent(tray));
+    let shortcuts = handle.clone();
+    tauri::async_runtime::spawn(async move {
+        let applied = match crate::device::load(&store).await {
+            Ok(settings) => crate::tray::apply_device(&shortcuts, &settings).await,
+            Err(error) => Err(error),
+        };
+        if let Err(error) = applied {
+            tracing::warn!(%error, "shortcut and autostart not applied");
+        }
+        if let Err(error) = crate::tray::refresh(&shortcuts).await {
+            tracing::warn!(%error, "tray not filled");
+        }
+    });
+    let changed = handle.clone();
+    DeviceSettingsChanged::listen_any(app, move |event| {
+        let (handle, settings) = (changed.clone(), event.payload.0);
+        tauri::async_runtime::spawn(async move {
+            if let Err(error) = crate::tray::apply_device(&handle, &settings).await {
+                tracing::warn!(%error, "shortcut and autostart not applied");
+            }
+        });
+    });
+    // `tsundoku --quick-log` as the first launch opens the quick log rather than the main window.
+    if std::env::args().any(|arg| arg == QUICK_LOG_ARG) {
+        if tray && let Some(main) = handle.get_webview_window("main") {
+            let _ = main.hide();
+        }
+        crate::tray::show_quick_log(&handle);
+    }
 
     app.deep_link().on_open_url(move |event| {
         for url in event.urls() {
@@ -201,14 +237,45 @@ pub fn run() {
     let invoke = builder.invoke_handler();
     let app = tauri::Builder::default()
         // First: a second launch (or a deep link opening one) hands its URL to this process.
-        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.set_focus();
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            if argv.iter().any(|arg| arg == QUICK_LOG_ARG) {
+                crate::tray::show_quick_log(app);
+            } else {
+                crate::tray::show_main(app);
             }
         }))
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _shortcut, event| {
+                    if event.state == tauri_plugin_global_shortcut::ShortcutState::Pressed {
+                        crate::tray::show_quick_log(app);
+                    }
+                })
+                .build(),
+        )
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(invoke)
+        // Closing the main window keeps the app in the tray (when there is one); the quick log hides.
+        .on_window_event(|window, event| match event {
+            WindowEvent::CloseRequested { api, .. }
+                if window.label() == crate::tray::QUICK_LOG
+                    || window
+                        .try_state::<crate::tray::TrayPresent>()
+                        .is_some_and(|tray| tray.0) =>
+            {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+            WindowEvent::Focused(false) if window.label() == crate::tray::QUICK_LOG => {
+                let _ = window.hide();
+            }
+            _ => {}
+        })
         .setup(move |app| {
             builder.mount_events(app);
             setup(app)

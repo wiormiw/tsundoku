@@ -28,6 +28,8 @@ export const commands = {
 	cancelRequest: (requestId: string, options?: InvokeOptions) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("cancel_request", { requestId }, options)),
 	deviceSettings: (options?: InvokeOptions) => typedError<DeviceSettings, AppError_Serialize>(__TAURI_INVOKE("device_settings", undefined, options)),
 	setDeviceSettings: (settings: DeviceSettings, options?: InvokeOptions) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("set_device_settings", { settings }, options)),
+	/**  Why the quick-log shortcut is not registered, if it is not. */
+	shortcutError: (options?: InvokeOptions) => typedError<string | null, AppError_Serialize>(__TAURI_INVOKE("shortcut_error", undefined, options)),
 	/**  What every running goal asks today, with what is logged (synced or not). */
 	today: (options?: InvokeOptions) => typedError<TodayGoal[], AppError_Serialize>(__TAURI_INVOKE("today", undefined, options)),
 	goalDetail: (goalId: string, options?: InvokeOptions) => typedError<GoalPage_Serialize | null, AppError_Serialize>(__TAURI_INVOKE("goal_detail", { goalId }, options)),
