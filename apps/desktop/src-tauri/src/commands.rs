@@ -20,6 +20,8 @@ use crate::error::AppError;
 use crate::lifecycle::Supervisor;
 use crate::scheduler::{SyncStatus, SyncTrigger, Trigger};
 use crate::store::{Rejection, Store};
+use crate::today::{self, TodayGoal};
+use crate::views::{GoalInfo, GoalPage, state_of};
 use crate::wire::{ClientFact, now_instant};
 
 /// The largest amount one log may carry; the range check also refuses NaN and infinities (contracts' `ACTIVITY_AMOUNT_MAX`).
@@ -330,6 +332,43 @@ pub async fn set_api_base_url(state: State<'_, AppState>, url: String) -> Result
         .await
 }
 
+/// One goal with its plan and state, from the local copy.
+pub async fn goal_detail_in(store: &Store, goal_id: &str) -> Result<Option<GoalPage>, AppError> {
+    let state = store.load_state().await?;
+    let Some(goal) = state.goals.iter().find(|g| g.id == goal_id) else {
+        return Ok(None);
+    };
+    let plan = state.plans.iter().find(|p| p.goal_id == goal_id);
+    let view = state
+        .states
+        .iter()
+        .find(|s| s.goal_id == goal_id)
+        .map(state_of)
+        .transpose()?;
+    Ok(Some(GoalPage {
+        goal: GoalInfo::from(goal),
+        plan: plan.map(|p| p.plan.curriculum.clone()),
+        plan_version: plan.map(|p| p.plan.version),
+        state: view,
+    }))
+}
+
+/// What every running goal asks today, with what is logged (synced or not).
+#[tauri::command]
+#[specta::specta]
+pub async fn today(state: State<'_, AppState>) -> Result<Vec<TodayGoal>, AppError> {
+    today::today_in(&state.store).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn goal_detail(
+    state: State<'_, AppState>,
+    goal_id: String,
+) -> Result<Option<GoalPage>, AppError> {
+    goal_detail_in(&state.store, &goal_id).await
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn device_settings(state: State<'_, AppState>) -> Result<DeviceSettings, AppError> {
@@ -376,6 +415,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             cancel_request,
             device_settings,
             set_device_settings,
+            today,
+            goal_detail,
         ])
         .events(tauri_specta::collect_events![
             SessionChanged,
@@ -408,6 +449,29 @@ mod tests {
         let store = Store::memory().await.unwrap();
         store.replace_state(&given).await.unwrap();
         store
+    }
+
+    #[tokio::test]
+    async fn goal_detail_joins_goal_plan_and_state() {
+        let store = Store::memory().await.unwrap();
+        store
+            .replace_state(&crate::today::tests::local("running"))
+            .await
+            .unwrap();
+        let page = goal_detail_in(&store, crate::today::tests::GOAL)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(page.goal.title, "Backend engineer");
+        assert_eq!(page.plan_version, Some(1));
+        assert_eq!(page.state.unwrap().active_days_used, 30);
+        assert!(page.plan.unwrap()["areas"].is_array());
+    }
+
+    #[tokio::test]
+    async fn goal_detail_of_unknown_goal_is_none() {
+        let store = Store::memory().await.unwrap();
+        assert!(goal_detail_in(&store, "nope").await.unwrap().is_none());
     }
 
     #[test]

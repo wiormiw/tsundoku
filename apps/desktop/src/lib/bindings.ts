@@ -28,6 +28,9 @@ export const commands = {
 	cancelRequest: (requestId: string, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("cancel_request", { requestId }, options)),
 	deviceSettings: (options?: InvokeOptions) => typedError<DeviceSettings, AppError>(__TAURI_INVOKE("device_settings", undefined, options)),
 	setDeviceSettings: (settings: DeviceSettings, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("set_device_settings", { settings }, options)),
+	/**  What every running goal asks today, with what is logged (synced or not). */
+	today: (options?: InvokeOptions) => typedError<TodayGoal[], AppError>(__TAURI_INVOKE("today", undefined, options)),
+	goalDetail: (goalId: string, options?: InvokeOptions) => typedError<GoalPage_Serialize | null, AppError>(__TAURI_INVOKE("goal_detail", { goalId }, options)),
 };
 
 /** Events */
@@ -50,10 +53,33 @@ export type ActivitySummary = {
 
 export type AppError = { kind: "signedOut" } | { kind: "offline" } | { kind: "cancelled" } | { kind: "api"; status: number; code: string; detail: string } | { kind: "unsyncedFacts"; count: number } | { kind: "invalidInput"; message: string } | { kind: "store"; message: string } | { kind: "keychain"; message: string } | { kind: "internal"; message: string };
 
+export type AreaName = {
+	id: string,
+	name: string,
+};
+
+export type AreaSummary = {
+	areaId: string,
+	multiplier: number | null,
+	base: number | null,
+	replanScale: number | null,
+};
+
+export type Bankruptcy = {
+	areaId: string,
+	date: string,
+};
+
 export type CoachVoice = "firm" | "strict" | "calm";
 
 /**  Local data changed (a sync finished or a log was made): read again. */
 export type DataChanged = null;
+
+export type DebtSummary = {
+	activityId: string,
+	amount: number | null,
+	overdue: boolean,
+};
 
 export type DeviceSettings = {
 	theme: Theme,
@@ -73,11 +99,83 @@ export type DraftUpdated = {
 	state: string,
 };
 
+export type GoalDay = GoalDay_Serialize | GoalDay_Deserialize;
+
+export type GoalDay_Deserialize = {
+	date: string,
+	/**  met, short, offline, skipped, missed or retrospective. */
+	status: string,
+	k?: number | null,
+};
+
+export type GoalDay_Serialize = {
+	date: string,
+	/**  met, short, offline, skipped, missed or retrospective. */
+	status: string,
+	k: number | null,
+};
+
+/**  A goal as a screen shows it (`GoalView` in contracts). */
+export type GoalInfo = GoalInfo_Serialize | GoalInfo_Deserialize;
+
+/**  A goal as a screen shows it (`GoalView` in contracts). */
+export type GoalInfo_Deserialize = {
+	id: string,
+	title: string,
+	/**  drafting, running, retrospective or ended. */
+	status: string,
+	rangeActiveDays: number,
+	startDate: string,
+	timezone: string,
+	offlineCapPerMonth?: number | null,
+	areas: AreaName[],
+};
+
+/**  A goal as a screen shows it (`GoalView` in contracts). */
+export type GoalInfo_Serialize = {
+	id: string,
+	title: string,
+	/**  drafting, running, retrospective or ended. */
+	status: string,
+	rangeActiveDays: number,
+	startDate: string,
+	timezone: string,
+	offlineCapPerMonth: number | null,
+	areas: AreaName[],
+};
+
+/**  One goal with its plan and state, as the goal screens read it. */
+export type GoalPage = GoalPage_Serialize | GoalPage_Deserialize;
+
+/**  One goal with its plan and state, as the goal screens read it. */
+export type GoalPage_Deserialize = {
+	goal: GoalInfo_Deserialize,
+	/**  The curriculum in force (contracts' `Curriculum`), or none before approval. */
+	plan?: unknown | null,
+	planVersion?: number | null,
+	state?: StateView_Deserialize | null,
+};
+
+/**  One goal with its plan and state, as the goal screens read it. */
+export type GoalPage_Serialize = {
+	goal: GoalInfo_Serialize,
+	/**  The curriculum in force (contracts' `Curriculum`), or none before approval. */
+	plan: unknown | null,
+	planVersion: number | null,
+	state: StateView_Serialize | null,
+};
+
 export type GoalSummary = {
 	id: string,
 	title: string,
 	status: string,
 	activities: ActivitySummary[],
+};
+
+export type MonthAllowance = {
+	month: string,
+	used: number,
+	cap: number,
 };
 
 /**  A fact the server refused, and why. */
@@ -86,6 +184,13 @@ export type Rejection = {
 	reason: string,
 	kind: string,
 	at: string,
+};
+
+export type RequiredActivity = {
+	activityId: string,
+	floor: number | null,
+	debtDue: number | null,
+	total: number | null,
 };
 
 export type SessionChanged = SessionChanged_Serialize | SessionChanged_Deserialize;
@@ -111,6 +216,45 @@ export type SessionView_Serialize = {
 /**  A Google sign-in that came back through the deep link and failed. */
 export type SignInFailed = string;
 
+/**  A goal's state as the fold answered it (`StateView` in contracts). */
+export type StateView = StateView_Serialize | StateView_Deserialize;
+
+/**  A goal's state as the fold answered it (`StateView` in contracts). */
+export type StateView_Deserialize = {
+	/**  running, retrospective or ended. */
+	phase: string,
+	today: string,
+	endDate: string,
+	activeDaysUsed: number,
+	activeDaysTotal: number,
+	days: GoalDay_Deserialize[],
+	required: RequiredActivity[],
+	offlineToday: boolean,
+	markedOffline: string[],
+	debt: DebtSummary[],
+	areas: AreaSummary[],
+	allowance: MonthAllowance[],
+	bankruptcies: Bankruptcy[],
+};
+
+/**  A goal's state as the fold answered it (`StateView` in contracts). */
+export type StateView_Serialize = {
+	/**  running, retrospective or ended. */
+	phase: string,
+	today: string,
+	endDate: string,
+	activeDaysUsed: number,
+	activeDaysTotal: number,
+	days: GoalDay_Serialize[],
+	required: RequiredActivity[],
+	offlineToday: boolean,
+	markedOffline: string[],
+	debt: DebtSummary[],
+	areas: AreaSummary[],
+	allowance: MonthAllowance[],
+	bankruptcies: Bankruptcy[],
+};
+
 export type SyncState = "idle" | "syncing" | "offline" | "signedOut";
 
 export type SyncStatus = SyncStatus_Serialize | SyncStatus_Deserialize;
@@ -134,6 +278,29 @@ export type SyncStatus_Serialize = {
 };
 
 export type Theme = "dark" | "light" | "system";
+
+export type TodayActivity = {
+	activityId: string,
+	name: string,
+	unit: string,
+	floor: number | null,
+	debtDue: number | null,
+	total: number | null,
+	loggedToday: number | null,
+	done: boolean,
+};
+
+export type TodayGoal = {
+	goalId: string,
+	title: string,
+	timezone: string,
+	/**  The goal's local date the state answers for. */
+	date: string,
+	offlineToday: boolean,
+	/**  running or retrospective. */
+	phase: string,
+	activities: TodayActivity[],
+};
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {

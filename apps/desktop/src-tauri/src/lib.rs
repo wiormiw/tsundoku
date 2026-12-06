@@ -16,6 +16,8 @@ pub mod store;
 pub mod sync;
 #[cfg(any(test, feature = "test-support"))]
 pub mod testing;
+pub mod today;
+pub mod views;
 pub mod wire;
 
 pub use error::AppError;
