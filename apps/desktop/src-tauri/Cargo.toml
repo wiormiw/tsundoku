@@ -35,6 +35,9 @@ url = "2.5.9"
 rand = "0.10.4"
 tokio-tungstenite = { version = "0.30", features = ["native-tls"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+keyring = "4"
+sha2 = "0.11.3"
+base64 = "0.23.1"
 
 [dev-dependencies]
 tokio = { version = "1.54", features = ["test-util"] }
