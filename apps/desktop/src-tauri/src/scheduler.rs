@@ -104,6 +104,13 @@ pub struct SyncTrigger {
 }
 
 impl SyncTrigger {
+    /// A trigger with no scheduler behind it: the receiver sees what was asked (tests).
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn detached() -> (Self, mpsc::UnboundedReceiver<Trigger>) {
+        let (tx, rx) = mpsc::unbounded_channel();
+        (Self { tx }, rx)
+    }
+
     pub fn now(&self, reason: Trigger) {
         let _ = self.tx.send(reason);
     }

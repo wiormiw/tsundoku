@@ -59,7 +59,7 @@ pub struct SyncEngine {
 }
 
 /// Full jitter: a random wait in `[0, min(max, base * 2^attempt)]`.
-fn backoff(base: Duration, max: Duration, attempt: u32) -> Duration {
+pub fn backoff(base: Duration, max: Duration, attempt: u32) -> Duration {
     let ceiling = base.saturating_mul(2u32.saturating_pow(attempt)).min(max);
     let millis = u64::try_from(ceiling.as_millis()).unwrap_or(u64::MAX);
     Duration::from_millis(rand::random_range(0..=millis))
