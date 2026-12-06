@@ -448,6 +448,23 @@ pub async fn goal_detail_in(store: &Store, goal_id: &str) -> Result<Option<GoalP
     }))
 }
 
+/// Every goal held, newest first, with its plan and state.
+pub async fn goal_pages_in(store: &Store) -> Result<Vec<GoalPage>, AppError> {
+    let mut goals = store.load_state().await?.goals;
+    goals.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+    let mut pages = Vec::new();
+    for goal in goals {
+        pages.extend(goal_detail_in(store, &goal.id).await?);
+    }
+    Ok(pages)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn goal_pages(state: State<'_, AppState>) -> Result<Vec<GoalPage>, AppError> {
+    goal_pages_in(&state.store).await
+}
+
 /// What every running goal asks today, with what is logged (synced or not).
 #[tauri::command]
 #[specta::specta]
@@ -721,6 +738,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             set_device_settings,
             today,
             goal_detail,
+            goal_pages,
             mark_offline,
             rate_debt,
             pending_ratings,
@@ -911,6 +929,19 @@ mod tests {
         assert_eq!(page.plan_version, Some(1));
         assert_eq!(page.state.unwrap().active_days_used, 30);
         assert!(page.plan.unwrap()["areas"].is_array());
+    }
+
+    #[tokio::test]
+    async fn goal_pages_list_newest_first() {
+        let mut held = running();
+        let mut older = crate::today::tests::goal("g0");
+        older.created_at = "2026-01-01T00:00:00.000Z".into();
+        held.goals.insert(0, older);
+        let store = store_with(&held).await;
+        let pages = goal_pages_in(&store).await.unwrap();
+        let ids: Vec<_> = pages.iter().map(|p| p.goal.id.as_str()).collect();
+        assert_eq!(ids, ["g1", "g0"]);
+        assert!(pages[1].state.is_none());
     }
 
     #[tokio::test]

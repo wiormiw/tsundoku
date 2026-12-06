@@ -31,6 +31,7 @@ export const commands = {
 	/**  What every running goal asks today, with what is logged (synced or not). */
 	today: (options?: InvokeOptions) => typedError<TodayGoal[], AppError_Serialize>(__TAURI_INVOKE("today", undefined, options)),
 	goalDetail: (goalId: string, options?: InvokeOptions) => typedError<GoalPage_Serialize | null, AppError_Serialize>(__TAURI_INVOKE("goal_detail", { goalId }, options)),
+	goalPages: (options?: InvokeOptions) => typedError<GoalPage_Serialize[], AppError_Serialize>(__TAURI_INVOKE("goal_pages", undefined, options)),
 	markOffline: (goalId: string, date: string, on: boolean, options?: InvokeOptions) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("mark_offline", { goalId, date, on }, options)),
 	rateDebt: (goalId: string, areaId: string, date: string, rating: DebtRating, options?: InvokeOptions) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("rate_debt", { goalId, areaId, date, rating }, options)),
 	/**  Areas whose debt was just paid off, waiting for a rating. */

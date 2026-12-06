@@ -4,6 +4,8 @@
 	import { app, startApp } from './lib/app.svelte.ts';
 	import { router } from './lib/router.svelte.ts';
 	import SignIn from './screens/SignIn.svelte';
+	import Goal from './screens/Goal.svelte';
+	import Goals from './screens/Goals.svelte';
 	import Today from './screens/Today.svelte';
 
 	onMount(startApp);
@@ -14,9 +16,12 @@
 		<SignIn />
 	{:else}
 		<Shell>
-			{#key router.route.name + (router.route.params.id ?? '')}
-				{#if router.route.name === 'today'}
-					<Today />
+			<!-- A goal's tabs share one page, so switching tabs does not read the goal again. -->
+			{#key router.route.name.split('.')[0] + (router.route.params.id ?? '')}
+				{#if router.route.name.startsWith('goal.')}
+					<Goal />
+				{:else if router.route.name.startsWith('goals')}
+					<Goals />
 				{:else}
 					<Today />
 				{/if}

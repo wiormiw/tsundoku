@@ -17,7 +17,13 @@ const GOAL_TABS = ['plan', 'calendar', 'stats', 'revise', 'retro'] as const;
 const TODAY: Route = { name: 'today', params: {} };
 
 export function parse(hash: string): Route {
-	const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+	const [path = '', search = ''] = hash.replace(/^#\/?/, '').split('?');
+	const query = Object.fromEntries(new URLSearchParams(search));
+	const route = match(path.split('/').filter(Boolean));
+	return { name: route.name, params: { ...query, ...route.params } };
+}
+
+function match(parts: string[]): Route {
 	const [first, second, third] = parts;
 	if (parts.length === 1 && first === 'today') return TODAY;
 	if (parts.length === 1 && first === 'goals') return { name: 'goals', params: {} };

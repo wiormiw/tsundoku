@@ -11,6 +11,9 @@ describe('parse', () => {
 		expect(parse('#/settings')).toEqual({ name: 'settings', params: {} });
 		expect(parse('#/goals/abc/retro')).toEqual({ name: 'goal.retro', params: { id: 'abc' } });
 	});
+	it('reads query parameters', () => {
+		expect(parse('#/goals/new?goal=g1')).toEqual({ name: 'goals.new', params: { goal: 'g1' } });
+	});
 	it('falls back to today', () => {
 		expect(parse('')).toEqual({ name: 'today', params: {} });
 		expect(parse('#/nope')).toEqual({ name: 'today', params: {} });

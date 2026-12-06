@@ -164,3 +164,96 @@ fixtures.goal_detail = ({ goalId }: Record<string, unknown>) =>
 				state: money,
 			};
 fixtures.pending_ratings = [];
+
+const act = (
+	id: string,
+	name: string,
+	unit: string,
+	floor: number,
+	stretch: number,
+	weekdays?: number[],
+) => ({
+	id,
+	name,
+	unit,
+	floor,
+	stretch,
+	cadence: weekdays ? { kind: 'weekly', weekdays } : { kind: 'daily' },
+});
+const backendPlan = {
+	areas: [
+		{
+			id: 'g1-area',
+			name: 'Backend engineering',
+			milestones: [
+				{
+					id: 'm1',
+					title: 'Storage and retrieval',
+					days: 60,
+					activities: [
+						act('read', 'Read Designing Data-Intensive Applications', 'pages', 20, 40),
+						act('code', 'Build the queue project', 'minutes', 45, 90),
+					],
+				},
+				{
+					id: 'm2',
+					title: 'Replication and partitioning',
+					days: 90,
+					activities: [
+						act('read', 'Read Designing Data-Intensive Applications', 'pages', 20, 40),
+						act('cards', 'Review flashcards', 'sessions', 1, 2, [1, 3, 5]),
+					],
+				},
+				{
+					id: 'm3',
+					title: 'Consensus',
+					days: 150,
+					activities: [act('code', 'Build a Raft log', 'minutes', 60, 120)],
+				},
+			],
+		},
+	],
+};
+const detail = fixtures.goal_detail as (args: Record<string, unknown>) => Record<string, unknown>;
+fixtures.goal_detail = (args: Record<string, unknown>) => {
+	const page = detail(args);
+	return args.goalId === 'g1' ? { ...page, plan: backendPlan } : page;
+};
+fixtures.goal_pages = [
+	detail({ goalId: 'g2' }),
+	{ ...detail({ goalId: 'g1' }), plan: backendPlan },
+	{
+		goal: { ...goalInfo('g3', 'Learn Japanese', 200, '2026-12-08'), status: 'drafting' },
+		plan: null,
+		planVersion: null,
+		state: null,
+	},
+];
+fixtures.mark_offline = null;
+fixtures.retrospective = {
+	phase: 'running',
+	endDate: backend.endDate,
+	activeDaysUsed: backend.activeDaysUsed,
+	activeDaysTotal: 300,
+	debt: backend.debt,
+	areas: [],
+	bankruptcies: [{ areaId: 'g1-area', date: '2026-11-02' }],
+	days: { met: 36, short: 9, offline: 2, missed: 3 },
+	activities: [
+		{
+			activityId: 'read',
+			name: 'Read Designing Data-Intensive Applications',
+			unit: 'pages',
+			amount: 912,
+			days: 44,
+		},
+		{
+			activityId: 'code',
+			name: 'Build the queue project',
+			unit: 'minutes',
+			amount: 2310,
+			days: 41,
+		},
+		{ activityId: 'cards', name: 'Review flashcards', unit: 'sessions', amount: 19, days: 19 },
+	],
+};
