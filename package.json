@@ -10,7 +10,7 @@
 		"dev": "bun --filter @tsundoku/api dev",
 		"engine:build": "PATH=\"$HOME/dotnet:$PATH\" dotnet publish engine/src/Tsundoku.Engine.Native -c Release -o engine/artifacts/native --nologo -v quiet",
 		"engine:test": "cd engine && PATH=\"$HOME/dotnet:$PATH\" dotnet test --solution Tsundoku.Engine.slnx",
-		"format": "oxfmt apps packages",
+		"format": "oxfmt apps packages && cargo fmt",
 		"format:check": "oxfmt --check apps packages",
 		"lint": "oxlint --deny-warnings apps packages",
 		"typecheck": "bun run --filter '*' typecheck",
@@ -18,8 +18,10 @@
 		"db:generate": "bun --filter @tsundoku/db generate",
 		"db:generate:custom": "bun --filter @tsundoku/db generate:custom",
 		"db:migrate": "bun --env-file=.env apps/api/scripts/migrate.ts",
-		"check": "bun run format:check && bun run lint && bun run typecheck && bun run engine:build && bun run test",
-		"transcriber:test": "cd services/transcriber && uv run ruff check . && uv run ruff format --check . && uv run mypy src && uv run pytest -q"
+		"check": "bun run format:check && bun run lint && bun run typecheck && bun run engine:build && bun run test && bun run desktop:check",
+		"transcriber:test": "cd services/transcriber && uv run ruff check . && uv run ruff format --check . && uv run mypy src && uv run pytest -q",
+		"desktop:dev": "bun --filter @tsundoku/desktop tauri dev",
+		"desktop:check": "cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test && bun --filter @tsundoku/desktop test"
 	},
 	"devDependencies": {
 		"@types/bun": "1.4.4",
