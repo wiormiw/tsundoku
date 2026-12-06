@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "select count(*) as \"count: i64\" from outbox",
+  "describe": {
+    "columns": [
+      {
+        "name": "count: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8420a2ffc8a61da074ee5000356876ab5b363f8af1e9da4cf455d381a096bfc8"
+}

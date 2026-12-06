@@ -1,0 +1,7 @@
+[workspace]
+resolver = "3"
+members = ["apps/desktop/src-tauri"]
+
+[profile.dev.package."*"]
+# Dependencies optimised once, so a debug build of the app is still quick to run.
+opt-level = 2

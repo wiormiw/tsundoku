@@ -1,0 +1,4 @@
+[env]
+# sqlx::query! reads apps/desktop/src-tauri/.sqlx instead of a live database (`bun run desktop:sqlx`
+# writes it). A shell that sets SQLX_OFFLINE itself wins.
+SQLX_OFFLINE = "true"

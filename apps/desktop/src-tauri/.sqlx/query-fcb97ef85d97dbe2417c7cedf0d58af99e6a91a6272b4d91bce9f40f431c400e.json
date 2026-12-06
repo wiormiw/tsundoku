@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "insert or ignore into facts (id, seq, goal_id, type, json) values (?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "fcb97ef85d97dbe2417c7cedf0d58af99e6a91a6272b4d91bce9f40f431c400e"
+}

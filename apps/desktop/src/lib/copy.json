@@ -1,0 +1,62 @@
+{
+	"pace.behind": {
+		"firm": "{days} days behind pace. Meet today's floors to stop the slide, and log a little extra where you can",
+		"strict": "{days} days behind. At this rate you finish on {date}, not {planned}. Today's floors are not optional",
+		"calm": "{days} days behind pace. Projected finish {date}; planned {planned}"
+	},
+	"pace.ahead": {
+		"firm": "{days} days ahead of pace. Keep meeting the floors and the lead holds",
+		"strict": "{days} days ahead. A lead is spent one skipped day at a time; keep it",
+		"calm": "{days} days ahead of pace. Projected finish {date}; planned {planned}"
+	},
+	"pace.onTrack": {
+		"firm": "On pace for {planned}. Meet today's floors to stay there",
+		"strict": "On pace for {planned}, with no room to spare. Show up today",
+		"calm": "On pace. Projected finish {planned}"
+	},
+	"pace.young": {
+		"firm": "Pace shows after 7 days. {days} to go; meet the floors and it starts strong",
+		"strict": "Pace shows after 7 days. {days} to go; these first days set the rate",
+		"calm": "Pace shows after 7 days; {days} to go"
+	},
+	"debt.due": {
+		"firm": "{amount} of {activity} owed. Pay it with today's floor",
+		"strict": "{amount} of {activity} owed. Pay it before it grows",
+		"calm": "{amount} of {activity} owed"
+	},
+	"debt.overdue": {
+		"firm": "{amount} of {activity} is overdue. Clear it today, a piece at a time",
+		"strict": "{amount} of {activity} is overdue and counts toward bankruptcy. Clear it today",
+		"calm": "{amount} of {activity} overdue"
+	},
+	"today.allMet": {
+		"firm": "Every floor met today. Done is done; stretch only if you want to",
+		"strict": "Floors met. That is the minimum; the stretch is where the lead comes from",
+		"calm": "All floors met today"
+	},
+	"notify.morning": {
+		"firm": "{goal}: {count} floors today. Start with the smallest",
+		"strict": "{goal}: {count} floors today. No excuses this morning",
+		"calm": "{goal}: {count} floors today"
+	},
+	"notify.evening": {
+		"firm": "{goal}: {count} floors still open. There is time to meet them",
+		"strict": "{goal}: {count} floors still open. Unmet floors become debt at midnight",
+		"calm": "{goal}: {count} floors open"
+	},
+	"notify.retro": {
+		"firm": "{goal} has reached its end. Judge it: prolong or end",
+		"strict": "{goal} is waiting for your verdict. Decide today: prolong or end",
+		"calm": "{goal}: retrospective due"
+	},
+	"retro.due": {
+		"firm": "Its days are done. Look at what happened, then prolong or end it",
+		"strict": "Its days are done, and nothing new is scheduled until you decide",
+		"calm": "Retrospective due: prolong or end"
+	},
+	"rating.ask": {
+		"firm": "You paid off the debt in {area}. Was the penalty too easy, about right, or too hard?",
+		"strict": "Debt in {area} is cleared. Was the penalty hard enough?",
+		"calm": "{area} debt paid. Rate the penalty"
+	}
+}

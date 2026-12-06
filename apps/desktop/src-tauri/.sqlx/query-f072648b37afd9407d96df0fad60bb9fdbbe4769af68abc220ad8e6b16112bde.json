@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "select value from meta where key = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "value",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "meta",
+            "name": "value"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f072648b37afd9407d96df0fad60bb9fdbbe4769af68abc220ad8e6b16112bde"
+}

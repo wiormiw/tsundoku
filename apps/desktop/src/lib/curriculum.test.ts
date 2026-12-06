@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import { blankActivity, issuesFor, localIssues, type Curriculum } from './curriculum.ts';
+
+function valid(): Curriculum {
+	return {
+		areas: ['a1', 'a2'].map((id) => ({
+			id,
+			name: `Area ${id}`,
+			milestones: [
+				{
+					id: `${id}-m1`,
+					title: 'First',
+					days: 30,
+					activities: [{ ...blankActivity(), id: `${id}-x`, name: 'Read', floor: 10, stretch: 20 }],
+				},
+			],
+		})),
+	};
+}
+
+describe('localIssues', () => {
+	it('finds nothing in a valid two-area plan', () => {
+		expect(localIssues(valid())).toEqual([]);
+	});
+
+	it('flags a stretch below the floor with the activity id', () => {
+		const plan = valid();
+		const activity = plan.areas[0]!.milestones[0]!.activities[0]!;
+		activity.stretch = 5;
+		expect(localIssues(plan)).toEqual([
+			expect.objectContaining({ code: 'curriculum.floor_exceeds_stretch', id: 'a1-x' }),
+		]);
+	});
+
+	it('flags a milestone with no activity', () => {
+		const plan = valid();
+		plan.areas[1]!.milestones[0]!.activities = [];
+		expect(localIssues(plan)).toEqual([expect.objectContaining({ id: 'a2-m1' })]);
+	});
+
+	it('flags duplicate weekdays', () => {
+		const plan = valid();
+		plan.areas[0]!.milestones[0]!.activities[0]!.cadence = { kind: 'weekly', weekdays: [1, 3, 1] };
+		expect(localIssues(plan)).toEqual([expect.objectContaining({ id: 'a1-x' })]);
+	});
+
+	it('flags an empty name', () => {
+		const plan = valid();
+		plan.areas[0]!.milestones[0]!.title = '  ';
+		expect(localIssues(plan)).toEqual([expect.objectContaining({ id: 'a1-m1' })]);
+	});
+});
+
+describe('issuesFor', () => {
+	it('keeps the messages for one id', () => {
+		const issues = [
+			{ code: 'x', message: 'one', id: 'a', areaId: null },
+			{ code: 'y', message: 'two', id: 'b', areaId: null },
+			{ code: 'z', message: 'three', id: null, areaId: 'a' },
+		];
+		expect(issuesFor('a', issues)).toEqual(['one', 'three']);
+	});
+});

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "insert into goals (id, json) values (?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "84bdd1dba19909f0e9393f64804a76e48e37bfaff14c0e0afb7c1e033535d890"
+}

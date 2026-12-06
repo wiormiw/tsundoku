@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "insert or replace into rejections (id, reason, json, at) values (?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "7227e953102238f9d60083a2701f1d8b30cc7105916f10963652236d355a2ae5"
+}

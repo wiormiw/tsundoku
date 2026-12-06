@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "delete from rejections",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": []
+  },
+  "hash": "a05956ba41a80dd0152b49ef4f81a36975dce8bb60c3f69c06f117934f22c96a"
+}

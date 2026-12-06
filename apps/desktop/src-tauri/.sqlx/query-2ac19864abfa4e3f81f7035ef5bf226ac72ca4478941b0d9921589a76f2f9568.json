@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "select max(seq) as \"max: i64\" from facts",
+  "describe": {
+    "columns": [
+      {
+        "name": "max: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "2ac19864abfa4e3f81f7035ef5bf226ac72ca4478941b0d9921589a76f2f9568"
+}

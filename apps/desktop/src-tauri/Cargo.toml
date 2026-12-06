@@ -1,0 +1,55 @@
+[package]
+name = "tsundoku-desktop"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+publish = false
+
+[lib]
+name = "tsundoku_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[features]
+# Lets the integration tests under tests/ seed the store directly (cfg(test) is invisible there).
+test-support = []
+
+[build-dependencies]
+tauri-build = { version = "2.6", features = [] }
+
+[dependencies]
+tauri = { version = "2.13", features = ["tray-icon"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+thiserror = "2"
+tokio = { version = "1.54", features = ["full"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
+specta = { version = "=2.0.0-rc.28", features = ["derive"] }
+uuid = { version = "1.29.3", features = ["v7", "serde"] }
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+sqlx = { version = "0.9", default-features = false, features = ["sqlite", "runtime-tokio", "macros", "migrate"] }
+reqwest = { version = "0.13", features = ["json"] }
+async-trait = "0.1.92"
+url = "2.5.9"
+rand = "0.10.4"
+tokio-tungstenite = { version = "0.30", features = ["native-tls"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+keyring = "4"
+sha2 = "0.11.3"
+base64 = "0.23.1"
+tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
+tauri-plugin-deep-link = "2"
+tauri-plugin-opener = "2"
+gethostname = "1.1.0"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+specta-typescript = "0.0.15"
+chrono-tz = "0.10"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-autostart = "2"
+tauri-plugin-notification = "2"
+
+[dev-dependencies]
+tokio = { version = "1.54", features = ["test-util"] }
+tsundoku-desktop = { path = ".", features = ["test-support"] }
+wiremock = "0.6.5"

@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "select json from goals order by id",
+  "describe": {
+    "columns": [
+      {
+        "name": "json",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "goals",
+            "name": "json"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ec9ce465824d1077e02d9b9ba978f0853e2938aa794fddc34efae7253c78cccf"
+}

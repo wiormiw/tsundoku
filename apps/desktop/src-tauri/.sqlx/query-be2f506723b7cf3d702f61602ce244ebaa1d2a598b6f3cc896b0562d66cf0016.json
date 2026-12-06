@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "delete from sent where id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "be2f506723b7cf3d702f61602ce244ebaa1d2a598b6f3cc896b0562d66cf0016"
+}

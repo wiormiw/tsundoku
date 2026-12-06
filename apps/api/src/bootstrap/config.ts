@@ -243,6 +243,10 @@ export const Env = v.object({
 	YT_DLP_COOKIES: v.optional(v.string()),
 	VIDEO_MAX_DURATION_S: int({ min: 1, default: 7200 }),
 	TRANSCRIPT_MAX_CHARS: int({ min: 1000, default: 16_000 }),
+	// Speech to text runs here, on services/transcriber, when its URL is set (http://host:port/v1);
+	// otherwise on the primary provider with SPEECH_MODEL. The key only if the service asks for one.
+	SPEECH_BASE_URL: v.optional(url()),
+	SPEECH_API_KEY: v.optional(v.string()),
 	SPEECH_MODEL: str({ default: 'whisper-large-v3-turbo' }),
 });
 
@@ -325,6 +329,16 @@ export function llmProviders(env: Env): LlmProvider[] {
 			? [{ name: which.toLowerCase(), baseUrl, apiKey, model: env[`LLM_${which}_MODEL`] }]
 			: [];
 	});
+}
+
+/** Where speech goes: the local transcriber when one is set, else the primary AI provider. */
+export function speechProvider(env: Env): LlmProvider | undefined {
+	if (env.SPEECH_BASE_URL) {
+		const apiKey = env.SPEECH_API_KEY ?? '';
+		return { name: 'speech', baseUrl: env.SPEECH_BASE_URL, apiKey, model: env.SPEECH_MODEL };
+	}
+	const [primary] = llmProviders(env);
+	return primary && { ...primary, model: env.SPEECH_MODEL };
 }
 
 /** Startup check: settings that are fine on a laptop and wrong in production. */

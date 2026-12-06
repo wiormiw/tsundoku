@@ -1,0 +1,46 @@
+[project]
+name = "transcriber"
+version = "0.2.0"
+description = "Speech to text on this machine: an OpenAI-compatible /v1/audio/transcriptions over faster-whisper."
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "fastapi>=0.120",
+    "faster-whisper>=1.2",
+    # faster-whisper 1.2 opens audio with metadata_errors=, which PyAV 19 removed.
+    "av>=15,<19",
+    "loguru>=0.7",
+    "pydantic-settings>=2.11",
+    "python-multipart>=0.0.20",
+    "uvicorn>=0.38",
+]
+
+[project.scripts]
+transcriber = "transcriber.main:run"
+
+[dependency-groups]
+dev = ["httpx>=0.28", "mypy>=1.18", "pytest>=8.4", "ruff>=0.14"]
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+# The sets that find bugs, not only style: bugbear, async, security, time zones, perf.
+select = ["E", "F", "I", "B", "UP", "ASYNC", "S", "DTZ", "RUF", "PERF", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+[tool.mypy]
+strict = true
+
+[[tool.mypy.overrides]]
+module = ["faster_whisper.*", "av.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["error"]

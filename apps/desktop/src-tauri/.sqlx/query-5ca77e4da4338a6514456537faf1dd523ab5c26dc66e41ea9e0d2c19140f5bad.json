@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "select json from sent order by id",
+  "describe": {
+    "columns": [
+      {
+        "name": "json",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sent",
+            "name": "json"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5ca77e4da4338a6514456537faf1dd523ab5c26dc66e41ea9e0d2c19140f5bad"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "delete from meta",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": []
+  },
+  "hash": "cdb956418ccee370f41ae2d9814c16a9479ec2c276f4f2631debe93c06246cce"
+}

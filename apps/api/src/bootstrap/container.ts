@@ -5,7 +5,7 @@ import { Singleflight } from '@tsundoku/lib/singleflight';
 import { createLogger } from '@tsundoku/lib/log';
 import { Telemetry } from '@tsundoku/lib/telemetry';
 import { systemClock, type Clock } from '@tsundoku/lib/time';
-import { llmProviders, rulesFromEnv, type Env } from '#src/bootstrap/config.ts';
+import { llmProviders, rulesFromEnv, speechProvider, type Env } from '#src/bootstrap/config.ts';
 import { createAuth } from '#src/infra/auth.ts';
 import { createAuthCodeStore } from '#src/infra/auth-codes.ts';
 import { createEngine } from '#src/infra/engine.ts';
@@ -147,7 +147,7 @@ export function buildContainer(env: Env, clock: Clock = systemClock) {
 					ytDlpPath: env.YT_DLP_PATH,
 					cookiesPath: env.YT_DLP_COOKIES,
 					maxDurationS: env.VIDEO_MAX_DURATION_S,
-					speech: llm[0] && { ...llm[0], model: env.SPEECH_MODEL },
+					speech: speechProvider(env),
 					logger: c.get('logger'),
 				}),
 			)
