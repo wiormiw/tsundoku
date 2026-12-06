@@ -3,6 +3,7 @@
 	import Shell from './components/Shell.svelte';
 	import { app, startApp } from './lib/app.svelte.ts';
 	import { router } from './lib/router.svelte.ts';
+	import Settings from './screens/Settings.svelte';
 	import SignIn from './screens/SignIn.svelte';
 	import Goal from './screens/Goal.svelte';
 	import Goals from './screens/Goals.svelte';
@@ -29,6 +30,8 @@
 					<Goal />
 				{:else if router.route.name === 'goals.new'}
 					<NewGoal />
+				{:else if router.route.name === 'settings'}
+					<Settings />
 				{:else if router.route.name === 'goals'}
 					<Goals />
 				{:else}
