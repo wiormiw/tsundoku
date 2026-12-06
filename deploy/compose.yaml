@@ -41,10 +41,12 @@ services:
     ports:
       - '127.0.0.1:4699:8000'
     healthcheck:
-      test: ['CMD', 'python', '-c', "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+      test: ['CMD', 'python', '-c', "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz')"]
       interval: 5s
       retries: 60
       start_period: 10s
+    # TRANSCRIBER_GRACEFUL_SHUTDOWN_S (20) + TRANSCRIBER_SHUTDOWN_TIMEOUT_S (5), and some slack.
+    stop_grace_period: 30s
 
   # The app talks only to the collector, which fans out; the same topology as production.
   collector:

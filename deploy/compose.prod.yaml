@@ -86,10 +86,12 @@ services:
     mem_limit: 2g
     volumes: ['whisper-models:/models']
     healthcheck:
-      test: ['CMD', 'python', '-c', "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+      test: ['CMD', 'python', '-c', "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz')"]
       interval: 10s
       retries: 30
       start_period: 30s
+    # TRANSCRIBER_GRACEFUL_SHUTDOWN_S (20) + TRANSCRIBER_SHUTDOWN_TIMEOUT_S (5), and some slack.
+    stop_grace_period: 30s
 
   caddy:
     <<: *hardened

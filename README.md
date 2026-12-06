@@ -197,7 +197,14 @@ the audio never leaves the machine.
   `SPEECH_BASE_URL=http://127.0.0.1:4699/v1` in `.env`. The model (`small` by default,
   `TRANSCRIBER_MODEL`) downloads into a volume on first start.
 - The server compose file runs it and points the API at it.
-- `bun run transcriber:test` runs its lint and tests (it needs [uv](https://docs.astral.sh/uv/)).
+- `bun run transcriber:test` runs its lint, type check and tests (it needs [uv](https://docs.astral.sh/uv/)).
+
+The model runs in worker processes, not threads, so work nobody waits for any more can be stopped: a
+transcription past `TRANSCRIBER_TIMEOUT_S` (504), or whose client hung up, has its process killed and
+replaced. `TRANSCRIBER_CONCURRENCY` is how many run at once (each process holds its own copy of the
+model). On SIGTERM `/readyz` answers 503 at once, requests in flight get `TRANSCRIBER_GRACEFUL_SHUTDOWN_S`
+to finish, and then the processes are stopped. Logs are JSON lines in the API's shape, with the request
+id. `TRANSCRIBER_API_KEY` makes it ask for a bearer key (the API's `SPEECH_API_KEY`).
 
 On a 16-thread laptop CPU the `small` model transcribed a 19-second clip in about 7 seconds, cold.
 
