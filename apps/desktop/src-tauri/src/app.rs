@@ -271,14 +271,18 @@ pub fn run() {
         .invoke_handler(invoke)
         // Closing the main window keeps the app in the tray (when there is one); the quick log hides.
         .on_window_event(|window, event| match event {
-            WindowEvent::CloseRequested { api, .. }
-                if window.label() == crate::tray::QUICK_LOG
-                    || window
-                        .try_state::<crate::tray::TrayPresent>()
-                        .is_some_and(|tray| tray.0) =>
-            {
+            WindowEvent::CloseRequested { api, .. } => {
+                let tray = window
+                    .try_state::<crate::tray::TrayPresent>()
+                    .is_some_and(|tray| tray.0);
                 api.prevent_close();
-                let _ = window.hide();
+                match crate::tray::close_action(window.label(), tray) {
+                    crate::tray::CloseAction::Hide => {
+                        let _ = window.hide();
+                    }
+                    // Through `RunEvent::ExitRequested`, so the shutdown path runs.
+                    crate::tray::CloseAction::Quit => window.app_handle().exit(0),
+                }
             }
             WindowEvent::Focused(false) if window.label() == crate::tray::QUICK_LOG => {
                 let _ = window.hide();

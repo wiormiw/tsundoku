@@ -4,10 +4,15 @@
 	import { commands, type TodayActivity } from '../lib/bindings.ts';
 	import { describe } from '../lib/errors.ts';
 	import { amount } from '../lib/format.ts';
+	import { parseAmount } from '../lib/quicklog.ts';
 	import FloorBar from './FloorBar.svelte';
 	import StatusMark from './StatusMark.svelte';
 
-	let { goalId, activity }: { goalId: string; activity: TodayActivity } = $props();
+	let {
+		goalId,
+		activity,
+		stale = false,
+	}: { goalId: string; activity: TodayActivity; stale?: boolean } = $props();
 
 	let custom = $state('');
 	let error = $state('');
@@ -19,6 +24,8 @@
 		void shown.set(activity.loggedToday, {
 			duration: prefersReducedMotion.current ? 0 : 200,
 		});
+		// The new figure is in: the buttons may log again.
+		busy = false;
 	});
 
 	const remaining = $derived(Math.max(0, activity.total - activity.loggedToday));
@@ -29,14 +36,22 @@
 		busy = true;
 		error = '';
 		const answer = await commands.logActivity(goalId, activity.activityId, value, null);
-		busy = false;
-		if (answer.status === 'error') error = describe(answer.error);
-		else custom = '';
+		if (answer.status === 'error') {
+			busy = false;
+			error = describe(answer.error);
+			return;
+		}
+		custom = '';
+		// Stay disabled until the figures refresh, so a second click cannot log the same remainder
+		// twice; the timeout covers a refresh that never comes.
+		setTimeout(() => (busy = false), 3000);
 	}
 
 	function logCustom(event: SubmitEvent) {
 		event.preventDefault();
-		void log(Number(custom.replace(',', '.')));
+		const value = parseAmount(custom);
+		if (value === null) error = 'Type a positive number';
+		else void log(value);
 	}
 </script>
 
@@ -59,7 +74,7 @@
 		{/if}
 	</div>
 	<div class="actions">
-		{#if remaining > 0}
+		{#if remaining > 0 && !stale}
 			<button class="btn small" disabled={busy} onclick={() => log(remaining)}
 				>Log {amount(remaining, activity.unit)}</button
 			>

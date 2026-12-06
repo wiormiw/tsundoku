@@ -56,6 +56,7 @@ const backend = {
 		{ activityId: 'cards', floor: 1, debtDue: 0, total: 1 },
 	],
 	offlineToday: false,
+	stale: false,
 	markedOffline: [],
 	debt: [{ activityId: 'read', amount: 6, overdue: false }],
 	areas: [],
@@ -94,6 +95,7 @@ fixtures.today = new URLSearchParams(location.search).has('empty')
 				timezone: 'Asia/Jakarta',
 				date: '2026-12-07',
 				offlineToday: false,
+				stale: false,
 				phase: 'running',
 				activities: [
 					{
@@ -134,6 +136,7 @@ fixtures.today = new URLSearchParams(location.search).has('empty')
 				timezone: 'Asia/Jakarta',
 				date: '2026-12-07',
 				offlineToday: false,
+				stale: false,
 				phase: 'running',
 				activities: [
 					{

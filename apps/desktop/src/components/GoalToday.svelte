@@ -74,12 +74,15 @@
 
 		<div class="grid">
 			<div class="work">
+				{#if today.stale}
+					<p class="secondary">Today's figures arrive with the next sync</p>
+				{/if}
 				{#if today.offlineToday}
 					<p class="secondary">Today is offline. Nothing is asked of it</p>
 				{:else}
 					<ul class="activities">
 						{#each today.activities as activity (activity.activityId)}
-							<ActivityRow goalId={today.goalId} {activity} />
+							<ActivityRow goalId={today.goalId} {activity} stale={today.stale} />
 						{/each}
 					</ul>
 					{#if allMet}<p class="met">{say('today.allMet', voice)}</p>{/if}
@@ -100,7 +103,9 @@
 				{/if}
 
 				<div class="tomorrow">
-					{#if tomorrowOffline}
+					{#if today.stale}
+						<!-- "Tomorrow" is relative to stale figures: wait for today's -->
+					{:else if tomorrowOffline}
 						<span class="secondary">Tomorrow is marked offline</span>
 						<button class="btn small quiet" onclick={() => markTomorrow(false)}>Undo</button>
 					{:else}

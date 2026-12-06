@@ -41,7 +41,9 @@ pub fn tray_items(today: &[TodayGoal]) -> Vec<(String, String)> {
         .flat_map(|goal| {
             goal.activities.iter().map(move |activity| {
                 let left = (activity.total - activity.logged_today).max(0.0);
-                let label = if left > 0.0 {
+                let label = if goal.stale {
+                    format!("{}, today's figures after the next sync", activity.name)
+                } else if left > 0.0 {
                     format!("{}, {} {} left", activity.name, figure(left), activity.unit)
                 } else {
                     format!("{}, floor met", activity.name)
@@ -155,9 +157,10 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
 async fn log_left(app: &AppHandle, goal_id: &str, activity_id: &str) -> Result<(), AppError> {
     let state = app.state::<AppState>();
     let today = today_in(&state.store).await?;
+    // Stale figures are yesterday's: what is left of them is not today's floor.
     let left = today
         .iter()
-        .filter(|g| g.goal_id == goal_id)
+        .filter(|g| g.goal_id == goal_id && !g.stale)
         .flat_map(|g| &g.activities)
         .find(|a| a.activity_id == activity_id)
         .map_or(0.0, |a| (a.total - a.logged_today).max(0.0));
@@ -233,10 +236,35 @@ pub async fn apply_device(app: &AppHandle, settings: &DeviceSettings) -> Result<
     Ok(())
 }
 
+/// What closing a window does.
+#[derive(Debug, PartialEq, Eq)]
+pub enum CloseAction {
+    /// Keep the app running, the window hidden.
+    Hide,
+    /// Quit through the exit path (the hidden quick-log window would otherwise keep the process
+    /// alive with nothing on screen).
+    Quit,
+}
+
+pub fn close_action(label: &str, tray_present: bool) -> CloseAction {
+    if label == QUICK_LOG || tray_present {
+        CloseAction::Hide
+    } else {
+        CloseAction::Quit
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::today::TodayActivity;
+
+    #[test]
+    fn closing_main_without_a_tray_quits() {
+        assert_eq!(close_action("main", false), CloseAction::Quit);
+        assert_eq!(close_action("main", true), CloseAction::Hide);
+        assert_eq!(close_action(QUICK_LOG, false), CloseAction::Hide);
+    }
 
     fn goal(logged: f64) -> TodayGoal {
         TodayGoal {
@@ -245,6 +273,7 @@ mod tests {
             timezone: "Asia/Jakarta".into(),
             date: "2026-12-07".into(),
             offline_today: false,
+            stale: false,
             phase: "running".into(),
             activities: vec![TodayActivity {
                 activity_id: "a1".into(),
@@ -267,6 +296,16 @@ mod tests {
                 "log:g1:a1".to_string(),
                 "Read DDIA, 16 pages left".to_string()
             )]
+        );
+    }
+
+    #[test]
+    fn stale_tray_items_wait_for_the_sync() {
+        let mut stale = goal(30.0);
+        stale.stale = true;
+        assert_eq!(
+            tray_items(&[stale])[0].1,
+            "Read DDIA, today's figures after the next sync"
         );
     }
 

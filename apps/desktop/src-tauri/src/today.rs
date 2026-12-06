@@ -40,6 +40,9 @@ pub struct TodayGoal {
     /// The goal's local date the state answers for.
     pub date: String,
     pub offline_today: bool,
+    /// The goal's local date has moved past `date` and the next state has not arrived: the figures
+    /// are yesterday's, so nothing should log "what is left" from them.
+    pub stale: bool,
     /// running or retrospective.
     pub phase: String,
     pub activities: Vec<TodayActivity>,
@@ -116,6 +119,7 @@ fn local_date(instant: &str, tz: Tz) -> Option<NaiveDate> {
 pub fn today_of(
     state: &LocalState,
     sent: &[crate::wire::ClientFact],
+    now: chrono::DateTime<chrono::Utc>,
 ) -> Result<Vec<TodayGoal>, AppError> {
     let mut logs = Vec::new();
     for f in &state.facts {
@@ -192,6 +196,7 @@ pub fn today_of(
             timezone: goal.timezone.clone(),
             date: view.today.clone(),
             offline_today: view.offline_today,
+            stale: today.is_some_and(|day| now.with_timezone(&tz).date_naive() > day),
             phase: view.phase.clone(),
             activities,
         });
@@ -202,7 +207,7 @@ pub fn today_of(
 pub async fn today_in(store: &Store) -> Result<Vec<TodayGoal>, AppError> {
     let state = store.load_state().await?;
     let sent = store.sent().await?;
-    today_of(&state, &sent)
+    today_of(&state, &sent, chrono::Utc::now())
 }
 
 #[cfg(test)]
@@ -305,7 +310,7 @@ pub(crate) mod tests {
         let mut state = local("running");
         state.facts.push(synced_log("f1", MORNING, 5.0));
         state.outbox.push(client_log("f3", MORNING, 3.0));
-        let today = today_of(&state, &[client_log("f2", MORNING, 4.0)]).unwrap();
+        let today = today_of(&state, &[client_log("f2", MORNING, 4.0)], NOW).unwrap();
         assert_eq!(today.len(), 1);
         let read = &today[0].activities[0];
         assert_eq!(read.name, "Read");
@@ -314,6 +319,19 @@ pub(crate) mod tests {
         assert_eq!(read.debt_due, 6.0);
         assert_eq!(read.logged_today, 12.0);
         assert!(!read.done);
+    }
+
+    /// Noon on 7 December in Jakarta: the state's own day.
+    const NOW: chrono::DateTime<chrono::Utc> =
+        chrono::DateTime::from_timestamp(1_796_619_600, 0).unwrap();
+
+    #[test]
+    fn stale_after_local_midnight() {
+        let state = local("running");
+        assert!(!today_of(&state, &[], NOW).unwrap()[0].stale);
+        // 00:30 on 8 December in Jakarta, before the next state arrives.
+        let after: chrono::DateTime<chrono::Utc> = "2026-12-07T17:30:00Z".parse().unwrap();
+        assert!(today_of(&state, &[], after).unwrap()[0].stale);
     }
 
     #[test]
@@ -327,7 +345,7 @@ pub(crate) mod tests {
         state
             .outbox
             .push(client_log("early", "2026-12-06T16:59:00.000Z", 9.0));
-        let today = today_of(&state, &[]).unwrap();
+        let today = today_of(&state, &[], NOW).unwrap();
         assert_eq!(today[0].activities[0].logged_today, 0.0);
     }
 
@@ -335,7 +353,7 @@ pub(crate) mod tests {
     fn a_fact_in_two_lists_counts_once() {
         let mut state = local("running");
         state.facts.push(synced_log("same", MORNING, 5.0));
-        let today = today_of(&state, &[client_log("same", MORNING, 5.0)]).unwrap();
+        let today = today_of(&state, &[client_log("same", MORNING, 5.0)], NOW).unwrap();
         assert_eq!(today[0].activities[0].logged_today, 5.0);
     }
 
@@ -343,19 +361,22 @@ pub(crate) mod tests {
     fn done_when_total_is_reached() {
         let mut state = local("running");
         state.outbox.push(client_log("f", MORNING, 26.0));
-        assert!(today_of(&state, &[]).unwrap()[0].activities[0].done);
+        assert!(today_of(&state, &[], NOW).unwrap()[0].activities[0].done);
     }
 
     #[test]
     fn ended_goals_are_left_out() {
-        assert!(today_of(&local("ended"), &[]).unwrap().is_empty());
-        assert_eq!(today_of(&local("retrospective"), &[]).unwrap().len(), 1);
+        assert!(today_of(&local("ended"), &[], NOW).unwrap().is_empty());
+        assert_eq!(
+            today_of(&local("retrospective"), &[], NOW).unwrap().len(),
+            1
+        );
     }
 
     #[test]
     fn goal_without_state_is_left_out() {
         let mut state = local("running");
         state.states.clear();
-        assert!(today_of(&state, &[]).unwrap().is_empty());
+        assert!(today_of(&state, &[], NOW).unwrap().is_empty());
     }
 }

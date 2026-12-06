@@ -19,3 +19,17 @@ export function filterActivities<T extends { name: string; goalTitle: string }>(
 		(i) => i.name.toLowerCase().includes(q) || i.goalTitle.toLowerCase().includes(q),
 	);
 }
+
+export type EnterAction = { log: number } | { say: string; failed?: true };
+
+/** What Enter does: the typed amount, else what is left, else nothing with a reason. */
+export function enterAction(typed: string, left: number, stale: boolean): EnterAction {
+	if (typed.trim()) {
+		const value = parseAmount(typed);
+		return value === null ? { say: 'Type a positive number', failed: true } : { log: value };
+	}
+	// Yesterday's figures: their remainder is not today's floor.
+	if (stale)
+		return { say: "Today's figures arrive with the next sync. Type an amount", failed: true };
+	return left > 0 ? { log: left } : { say: 'Floor met' };
+}

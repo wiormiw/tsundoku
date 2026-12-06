@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filterActivities, parseAmount } from './quicklog.ts';
+import { enterAction, filterActivities, parseAmount } from './quicklog.ts';
 
 describe('parseAmount', () => {
 	it('reads either decimal mark and trims', () => {
@@ -27,5 +27,27 @@ describe('filterActivities', () => {
 	});
 	it('keeps everything for an empty query', () => {
 		expect(filterActivities(items, '  ')).toEqual(items);
+	});
+});
+
+describe('enterAction', () => {
+	it('logs the typed amount, comma or not', () => {
+		expect(enterAction('2,5', 10, false)).toEqual({ log: 2.5 });
+	});
+	it('logs what is left on an empty Enter', () => {
+		expect(enterAction('  ', 12, false)).toEqual({ log: 12 });
+	});
+	it('logs nothing when the floor is met', () => {
+		expect(enterAction('', 0, false)).toEqual({ say: 'Floor met' });
+	});
+	it('refuses words', () => {
+		expect(enterAction('abc', 12, false)).toEqual({ say: 'Type a positive number', failed: true });
+	});
+	it("asks for an amount while the figures are yesterday's", () => {
+		expect(enterAction('', 12, true)).toEqual({
+			say: "Today's figures arrive with the next sync. Type an amount",
+			failed: true,
+		});
+		expect(enterAction('3', 12, true)).toEqual({ log: 3 });
 	});
 });

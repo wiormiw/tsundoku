@@ -6,7 +6,7 @@
 	import { commands, events } from '../lib/bindings.ts';
 	import { describe } from '../lib/errors.ts';
 	import { amount as words } from '../lib/format.ts';
-	import { filterActivities, parseAmount } from '../lib/quicklog.ts';
+	import { enterAction, filterActivities } from '../lib/quicklog.ts';
 	import { applyTheme } from '../lib/theme.svelte.ts';
 
 	type Item = {
@@ -16,6 +16,7 @@
 		name: string;
 		unit: string;
 		left: number;
+		stale: boolean;
 	};
 
 	let items = $state<Item[]>([]);
@@ -47,6 +48,7 @@
 					name: a.name,
 					unit: a.unit,
 					left: Math.max(0, a.total - a.loggedToday),
+					stale: g.stale,
 				})),
 			);
 	}
@@ -58,6 +60,7 @@
 		selected = 0;
 		message = '';
 		failed = false;
+		busy = false;
 		await load();
 		await tick();
 		filter?.focus();
@@ -67,22 +70,17 @@
 
 	async function submit() {
 		if (!current || busy) return;
-		const typed = amountText.trim();
-		const value = typed ? parseAmount(typed) : current.left;
-		if (value === null) {
-			failed = true;
-			message = 'Type a positive number';
+		const action = enterAction(amountText, current.left, current.stale);
+		if ('say' in action) {
+			failed = action.failed ?? false;
+			message = action.say;
 			return;
 		}
-		if (value === 0) {
-			failed = false;
-			message = 'Floor met';
-			return;
-		}
+		const value = action.log;
 		busy = true;
 		const answer = await commands.logActivity(current.goalId, current.activityId, value, null);
-		busy = false;
 		if (answer.status === 'error') {
+			busy = false;
 			failed = true;
 			message = describe(answer.error);
 			return;
@@ -130,7 +128,7 @@
 			class="field num amount"
 			bind:value={amountText}
 			inputmode="decimal"
-			placeholder={current && current.left > 0 ? String(Math.round(current.left * 10) / 10) : 'Amount'}
+			placeholder={current && !current.stale && current.left > 0 ? String(Math.round(current.left * 10) / 10) : 'Amount'}
 			aria-label="Amount to log; empty logs what is left"
 		/>
 	</div>
@@ -147,7 +145,7 @@
 				ondblclick={submit}
 			>
 				<span class="name">{item.name}<span class="goal">{item.goalTitle}</span></span>
-				<span class="left num">{item.left > 0 ? `${words(item.left, item.unit)} left` : 'Floor met'}</span>
+				<span class="left num">{item.stale ? 'After the next sync' : item.left > 0 ? `${words(item.left, item.unit)} left` : 'Floor met'}</span>
 			</li>
 		{:else}
 			<li class="none">{items.length ? 'No activity matches' : 'Nothing asked of today'}</li>

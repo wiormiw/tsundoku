@@ -11,6 +11,10 @@ use crate::error::AppError;
 use crate::store::Store;
 use crate::views::state_of;
 
+/// `observe` and `settle` each read, change and write the same meta keys; one at a time, or a
+/// sync's `observe` writes back a prompt that was just answered.
+static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 const SEEN: &str = "debt_seen";
 const PENDING: &str = "ratings_pending";
 const DONE: &str = "ratings_done";
@@ -47,6 +51,7 @@ async fn put<T: Serialize>(store: &Store, key: &str, value: &T) -> Result<(), Ap
 
 /// Reads the newest states and records a prompt for each area whose debt went from some to none.
 pub async fn observe(store: &Store) -> Result<(), AppError> {
+    let _one = LOCK.lock().await;
     let held = store.load_state().await?;
     let before: Seen = read(store, SEEN).await?;
     let mut waiting: BTreeSet<PendingRating> = read(store, PENDING).await?;
@@ -142,6 +147,7 @@ pub async fn settle(
     area_id: &str,
     date: &str,
 ) -> Result<(), AppError> {
+    let _one = LOCK.lock().await;
     let mut waiting: BTreeSet<PendingRating> = read(store, PENDING).await?;
     waiting.retain(|p| !(p.goal_id == goal_id && p.area_id == area_id && p.date == date));
     let mut done: BTreeSet<Key> = read(store, DONE).await?;
@@ -226,6 +232,32 @@ mod tests {
         assert!(pending(&store).await.unwrap().is_empty());
         let seen: Seen = read(&store, SEEN).await.unwrap();
         assert!(seen.is_empty());
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn settle_is_not_undone_by_a_concurrent_observe() {
+        // A rating starts a sync, whose status change runs `observe` while `settle` writes.
+        for _ in 0..50 {
+            let store = seeded().await;
+            observed(&store, 6.0).await;
+            observed(&store, 0.0).await;
+            let (a, b) = tokio::join!(
+                tokio::spawn({
+                    let store = store.clone();
+                    async move { observe(&store).await }
+                }),
+                tokio::spawn({
+                    let store = store.clone();
+                    async move { settle(&store, GOAL, "area1", "2026-12-06").await }
+                }),
+            );
+            a.unwrap().unwrap();
+            b.unwrap().unwrap();
+            assert!(
+                pending(&store).await.unwrap().is_empty(),
+                "the answered prompt came back"
+            );
+        }
     }
 
     #[tokio::test]

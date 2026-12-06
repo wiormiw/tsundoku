@@ -468,6 +468,11 @@ export type TodayGoal = {
 	/**  The goal's local date the state answers for. */
 	date: string,
 	offlineToday: boolean,
+	/**
+	 *  The goal's local date has moved past `date` and the next state has not arrived: the figures
+	 *  are yesterday's, so nothing should log "what is left" from them.
+	 */
+	stale: boolean,
 	/**  running or retrospective. */
 	phase: string,
 	activities: TodayActivity[],

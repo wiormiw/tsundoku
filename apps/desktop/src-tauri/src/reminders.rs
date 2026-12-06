@@ -73,7 +73,8 @@ pub fn due(
             continue;
         };
         let date = now.with_timezone(&tz).date_naive();
-        let open = !goal.offline_today && goal.activities.iter().any(|a| !a.done);
+        // Stale figures are yesterday's: today's floors are all still open.
+        let open = goal.stale || (!goal.offline_today && goal.activities.iter().any(|a| !a.done));
         let kinds: Vec<(ReminderKind, (u32, u32))> = match goal.phase.as_str() {
             "retrospective" => vec![(ReminderKind::Retro, morning)],
             "running" if open => vec![
@@ -132,7 +133,11 @@ async fn notify_due(handle: &AppHandle, store: &Store) -> Result<(), AppError> {
     }
     for slot in slots {
         if let Some(goal) = goals.iter().find(|g| g.goal_id == slot.0) {
-            let open = goal.activities.iter().filter(|a| !a.done).count();
+            let open = if goal.stale {
+                goal.activities.len()
+            } else {
+                goal.activities.iter().filter(|a| !a.done).count()
+            };
             let key = match slot.1 {
                 ReminderKind::Morning => "notify.morning",
                 ReminderKind::Evening => "notify.evening",
@@ -188,6 +193,7 @@ mod tests {
             timezone: tz.into(),
             date: "2026-12-07".into(),
             offline_today: false,
+            stale: false,
             phase: "running".into(),
             activities: vec![TodayActivity {
                 activity_id: "a1".into(),
@@ -228,6 +234,18 @@ mod tests {
                 &fired
             )
             .is_empty()
+        );
+    }
+
+    #[test]
+    fn stale_figures_still_get_the_evening_nudge() {
+        // After midnight the held state is yesterday's, where every floor was met.
+        let mut stale = goal("UTC", true);
+        stale.stale = true;
+        let fired = HashSet::from([slot(ReminderKind::Morning, "2026-12-07")]);
+        assert_eq!(
+            due(at("2026-12-07T20:00:30Z"), &[stale], &settings(), &fired),
+            vec![slot(ReminderKind::Evening, "2026-12-07")]
         );
     }
 
