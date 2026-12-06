@@ -32,6 +32,7 @@ sqlx = { version = "0.9", default-features = false, features = ["sqlite", "runti
 reqwest = { version = "0.13", features = ["json"] }
 async-trait = "0.1.92"
 url = "2.5.9"
+rand = "0.10.4"
 
 [dev-dependencies]
 tsundoku-desktop = { path = ".", features = ["test-support"] }

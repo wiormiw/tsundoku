@@ -193,6 +193,57 @@ fn walk(expected: &Value, actual: &Value, path: &str, found: &mut Vec<String>) {
     }
 }
 
+type Answer =
+    dyn Fn(&crate::api::Request) -> Result<crate::api::Response, crate::AppError> + Send + Sync;
+
+/// A transport whose answers come from a closure; it records every request it was sent.
+pub struct FakeTransport {
+    answer: Box<Answer>,
+    pub sent: std::sync::Mutex<Vec<crate::api::Request>>,
+}
+
+impl FakeTransport {
+    pub fn new(
+        answer: impl Fn(&crate::api::Request) -> Result<crate::api::Response, crate::AppError>
+        + Send
+        + Sync
+        + 'static,
+    ) -> Self {
+        Self {
+            answer: Box::new(answer),
+            sent: std::sync::Mutex::new(Vec::new()),
+        }
+    }
+
+    pub fn requests(&self) -> Vec<crate::api::Request> {
+        self.sent.lock().unwrap().clone()
+    }
+}
+
+#[async_trait::async_trait]
+impl crate::api::Transport for FakeTransport {
+    async fn send(
+        &self,
+        request: crate::api::Request,
+        cancel: &tokio_util::sync::CancellationToken,
+    ) -> Result<crate::api::Response, crate::AppError> {
+        if cancel.is_cancelled() {
+            return Err(crate::AppError::Cancelled);
+        }
+        self.sent.lock().unwrap().push(request.clone());
+        (self.answer)(&request)
+    }
+}
+
+/// A 200 with `body`.
+pub fn ok(body: Value) -> Result<crate::api::Response, crate::AppError> {
+    Ok(crate::api::Response {
+        status: 200,
+        headers: vec![],
+        body,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
