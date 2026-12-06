@@ -130,7 +130,7 @@ async fn start(handle: AppHandle, dir: &Path) -> Result<AppState, AppError> {
         })
     };
     let deps = RealtimeDeps {
-        api,
+        api: api.clone(),
         ws_url: ws_url_of(&base)?,
         store: store.clone(),
         trigger: trigger.clone(),
@@ -160,6 +160,7 @@ async fn start(handle: AppHandle, dir: &Path) -> Result<AppState, AppError> {
 
     trigger.now(Trigger::Startup);
     Ok(AppState {
+        api: api.clone(),
         store,
         auth,
         trigger,

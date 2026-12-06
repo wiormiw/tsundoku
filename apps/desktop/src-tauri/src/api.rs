@@ -13,7 +13,9 @@ use tokio_util::sync::CancellationToken;
 use crate::auth::TokenVault;
 use crate::error::AppError;
 use crate::wire::{
-    MeView, PushFactsBody, PushResultView, RealtimeTicketView, RegisterDeviceBody, SyncPullView,
+    CreateGoalBody, DraftView, GoalView, MeView, PushFactsBody, PushResultView, RealtimeTicketView,
+    RegisterDeviceBody, RequestDraftBody, RetrospectiveView, SettingsView, SyncPullView,
+    UpdateSettingsBody,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -225,6 +227,71 @@ impl ApiClient {
         self.call(Method::POST, "/realtime/ticket", None, cancel)
             .await
     }
+
+    pub async fn create_goal(
+        &self,
+        body: &CreateGoalBody,
+        cancel: &CancellationToken,
+    ) -> Result<GoalView, AppError> {
+        self.call(Method::POST, "/goals", Some(to_json(body)?), cancel)
+            .await
+    }
+
+    pub async fn request_draft(
+        &self,
+        goal_id: &str,
+        body: &RequestDraftBody,
+        cancel: &CancellationToken,
+    ) -> Result<DraftView, AppError> {
+        let path = format!("/goals/{goal_id}/draft");
+        self.call(Method::POST, &path, Some(to_json(body)?), cancel)
+            .await
+    }
+
+    /// The goal's latest draft; none asked for yet is `None`.
+    pub async fn draft(
+        &self,
+        goal_id: &str,
+        cancel: &CancellationToken,
+    ) -> Result<Option<DraftView>, AppError> {
+        let path = format!("/goals/{goal_id}/draft");
+        match self.call(Method::GET, &path, None, cancel).await {
+            Err(AppError::Api { status: 404, .. }) => Ok(None),
+            other => other.map(Some),
+        }
+    }
+
+    /// `plan`, `revision`, `prolong` or `end`: the answer is the goal, which the next pull brings.
+    pub async fn goal_action(
+        &self,
+        goal_id: &str,
+        action: &str,
+        body: Option<Value>,
+        cancel: &CancellationToken,
+    ) -> Result<(), AppError> {
+        let path = format!("/goals/{goal_id}/{action}");
+        self.send(Method::POST, &path, body, true, cancel)
+            .await
+            .map(|_| ())
+    }
+
+    pub async fn retrospective(
+        &self,
+        goal_id: &str,
+        cancel: &CancellationToken,
+    ) -> Result<RetrospectiveView, AppError> {
+        let path = format!("/goals/{goal_id}/retrospective");
+        self.call(Method::GET, &path, None, cancel).await
+    }
+
+    pub async fn update_settings(
+        &self,
+        body: &UpdateSettingsBody,
+        cancel: &CancellationToken,
+    ) -> Result<SettingsView, AppError> {
+        self.call(Method::PATCH, "/me/settings", Some(to_json(body)?), cancel)
+            .await
+    }
 }
 
 /// Anything that kept the server from answering: no connection, a timeout, a body cut short.
@@ -240,6 +307,10 @@ fn problem(status: u16, body: &Value) -> AppError {
         code: text("code").unwrap_or_else(|| format!("http.{status}")),
         detail: text("detail")
             .or_else(|| text("message"))
+            .unwrap_or_default(),
+        issues: body
+            .pointer("/details/issues")
+            .and_then(|issues| serde_json::from_value(issues.clone()).ok())
             .unwrap_or_default(),
     }
 }
@@ -338,7 +409,7 @@ mod tests {
         };
         let answer = api.push(&body, &CancellationToken::new()).await;
         assert!(
-            matches!(answer, Err(AppError::Api { status: 409, code, detail }) if code == "goal.locked" && detail == "why")
+            matches!(answer, Err(AppError::Api { status: 409, code, detail, .. }) if code == "goal.locked" && detail == "why")
         );
     }
 

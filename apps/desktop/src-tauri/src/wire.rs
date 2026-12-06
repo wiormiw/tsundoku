@@ -226,6 +226,116 @@ pub fn parse_server_event(text: &str) -> Result<Option<ServerEvent>, serde_json:
     serde_json::from_value(value).map(Some)
 }
 
+/// One finding of the engine's curriculum checks (a 422's `details.issues`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CurriculumIssue {
+    pub code: String,
+    pub message: String,
+    #[serde(default)]
+    pub area_id: Option<String>,
+    #[serde(default)]
+    pub id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+pub struct NewArea {
+    pub name: String,
+}
+
+/// `POST /goals`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateGoalBody {
+    pub title: String,
+    pub areas: Vec<NewArea>,
+    pub range_active_days: u32,
+    pub start_date: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub offline_cap_per_month: Option<u32>,
+}
+
+/// `POST /goals/:id/draft`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RequestDraftBody {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub instructions: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub video_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extra_active_days: Option<u32>,
+}
+
+/// `GET /goals/:id/draft`: requested, proposed or failed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DraftView {
+    pub id: String,
+    pub state: String,
+    #[specta(type = Option<specta_typescript::Unknown>)]
+    pub proposal: Option<Value>,
+    /// ai_unavailable, no_transcript or invalid_plan.
+    pub error: Option<String>,
+    pub requested_at: String,
+}
+
+/// `POST /goals/:id/plan` and `/revision`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+pub struct PlanBody {
+    #[specta(type = specta_typescript::Unknown)]
+    pub curriculum: Value,
+}
+
+/// `POST /goals/:id/prolong`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ProlongGoalBody {
+    pub extra_active_days: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(type = Option<specta_typescript::Unknown>)]
+    pub curriculum: Option<Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ActivityTotal {
+    pub activity_id: String,
+    pub name: String,
+    pub unit: String,
+    #[specta(type = specta_typescript::Number)]
+    pub amount: f64,
+    pub days: u32,
+}
+
+/// `GET /goals/:id/retrospective`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RetrospectiveView {
+    pub phase: String,
+    pub end_date: String,
+    pub active_days_used: u32,
+    pub active_days_total: u32,
+    pub debt: Vec<crate::views::DebtSummary>,
+    pub areas: Vec<crate::views::AreaSummary>,
+    pub bankruptcies: Vec<crate::views::Bankruptcy>,
+    /// Closed days by status.
+    pub days: std::collections::BTreeMap<String, u32>,
+    pub activities: Vec<ActivityTotal>,
+}
+
+/// `PATCH /me/settings`: only what changes.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateSettingsBody {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub timezone: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub email_reminders: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub llm_enabled: Option<bool>,
+}
+
 /// What a client holds: the tables `GET /sync/pull` fills, and what it made but has not pushed.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct LocalState {

@@ -19,11 +19,16 @@ use crate::debt::{self, PendingRating};
 use crate::device::{self, DeviceSettings};
 use crate::error::AppError;
 use crate::lifecycle::Supervisor;
+use crate::online::{self, AccountSettings};
 use crate::scheduler::{SyncStatus, SyncTrigger, Trigger};
 use crate::store::{Rejection, Store};
 use crate::today::{self, TodayGoal};
 use crate::views::{GoalInfo, GoalPage, state_of};
 use crate::wire::{ClientFact, now_instant};
+use crate::wire::{
+    CreateGoalBody, DraftView, PlanBody, ProlongGoalBody, RequestDraftBody, RetrospectiveView,
+    UpdateSettingsBody,
+};
 
 /// The largest amount one log may carry; the range check also refuses NaN and infinities (contracts' `ACTIVITY_AMOUNT_MAX`).
 const ACTIVITY_AMOUNT_MAX: f64 = 1_000_000_000.0;
@@ -116,6 +121,7 @@ impl Inflight {
 
 pub struct AppState {
     pub store: Store,
+    pub api: crate::api::ApiClient,
     pub auth: Arc<AuthService>,
     pub trigger: SyncTrigger,
     pub status: watch::Receiver<SyncStatus>,
@@ -520,6 +526,155 @@ pub async fn dismiss_rating(
 
 #[tauri::command]
 #[specta::specta]
+pub async fn create_goal(
+    state: State<'_, AppState>,
+    request_id: String,
+    body: CreateGoalBody,
+) -> Result<GoalInfo, AppError> {
+    let guard = state.inflight.begin(&request_id, &state.supervisor.token());
+    online::create_goal(&state.api, &state.trigger, &body, &guard.token).await
+}
+
+/// Asks the AI for a plan; the answer arrives as a `DraftUpdated` event (or by asking `draft`).
+#[tauri::command]
+#[specta::specta]
+pub async fn request_draft(
+    state: State<'_, AppState>,
+    request_id: String,
+    goal_id: String,
+    body: RequestDraftBody,
+) -> Result<DraftView, AppError> {
+    let guard = state.inflight.begin(&request_id, &state.supervisor.token());
+    state.api.request_draft(&goal_id, &body, &guard.token).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn draft(
+    state: State<'_, AppState>,
+    request_id: String,
+    goal_id: String,
+) -> Result<Option<DraftView>, AppError> {
+    let guard = state.inflight.begin(&request_id, &state.supervisor.token());
+    state.api.draft(&goal_id, &guard.token).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn approve_plan(
+    state: State<'_, AppState>,
+    request_id: String,
+    goal_id: String,
+    body: PlanBody,
+) -> Result<(), AppError> {
+    let guard = state.inflight.begin(&request_id, &state.supervisor.token());
+    let body = online::curriculum_body(body.curriculum);
+    online::goal_action(
+        &state.api,
+        &state.trigger,
+        &goal_id,
+        "plan",
+        Some(body),
+        &guard.token,
+    )
+    .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn revise_plan(
+    state: State<'_, AppState>,
+    request_id: String,
+    goal_id: String,
+    body: PlanBody,
+) -> Result<(), AppError> {
+    let guard = state.inflight.begin(&request_id, &state.supervisor.token());
+    let body = online::curriculum_body(body.curriculum);
+    online::goal_action(
+        &state.api,
+        &state.trigger,
+        &goal_id,
+        "revision",
+        Some(body),
+        &guard.token,
+    )
+    .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn prolong_goal(
+    state: State<'_, AppState>,
+    request_id: String,
+    goal_id: String,
+    body: ProlongGoalBody,
+) -> Result<(), AppError> {
+    let guard = state.inflight.begin(&request_id, &state.supervisor.token());
+    let body = online::prolong_body(&body)?;
+    online::goal_action(
+        &state.api,
+        &state.trigger,
+        &goal_id,
+        "prolong",
+        Some(body),
+        &guard.token,
+    )
+    .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn end_goal(
+    state: State<'_, AppState>,
+    request_id: String,
+    goal_id: String,
+) -> Result<(), AppError> {
+    let guard = state.inflight.begin(&request_id, &state.supervisor.token());
+    online::goal_action(
+        &state.api,
+        &state.trigger,
+        &goal_id,
+        "end",
+        None,
+        &guard.token,
+    )
+    .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn retrospective(
+    state: State<'_, AppState>,
+    request_id: String,
+    goal_id: String,
+) -> Result<RetrospectiveView, AppError> {
+    let guard = state.inflight.begin(&request_id, &state.supervisor.token());
+    state.api.retrospective(&goal_id, &guard.token).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn account_settings(
+    state: State<'_, AppState>,
+    request_id: String,
+) -> Result<AccountSettings, AppError> {
+    let guard = state.inflight.begin(&request_id, &state.supervisor.token());
+    online::account_settings(&state.api, &state.store, &guard.token).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn update_account_settings(
+    state: State<'_, AppState>,
+    request_id: String,
+    body: UpdateSettingsBody,
+) -> Result<AccountSettings, AppError> {
+    let guard = state.inflight.begin(&request_id, &state.supervisor.token());
+    online::update_account_settings(&state.api, &state.store, &body, &guard.token).await
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn device_settings(state: State<'_, AppState>) -> Result<DeviceSettings, AppError> {
     device::load(&state.store).await
 }
@@ -570,6 +725,16 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             rate_debt,
             pending_ratings,
             dismiss_rating,
+            create_goal,
+            request_draft,
+            draft,
+            approve_plan,
+            revise_plan,
+            prolong_goal,
+            end_goal,
+            retrospective,
+            account_settings,
+            update_account_settings,
         ])
         .events(tauri_specta::collect_events![
             SessionChanged,

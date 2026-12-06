@@ -9,34 +9,45 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
-	session: (options?: InvokeOptions) => typedError<SessionView_Serialize, AppError>(__TAURI_INVOKE("session", undefined, options)),
-	signInEmail: (requestId: string, email: string, password: string, options?: InvokeOptions) => typedError<SessionView_Serialize, AppError>(__TAURI_INVOKE("sign_in_email", { requestId, email, password }, options)),
+	session: (options?: InvokeOptions) => typedError<SessionView_Serialize, AppError_Serialize>(__TAURI_INVOKE("session", undefined, options)),
+	signInEmail: (requestId: string, email: string, password: string, options?: InvokeOptions) => typedError<SessionView_Serialize, AppError_Serialize>(__TAURI_INVOKE("sign_in_email", { requestId, email, password }, options)),
 	/**  Opens Google's sign-in in the system browser; the answer comes back through the deep link. */
-	signInGoogle: (options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("sign_in_google", undefined, options)),
-	signOut: (requestId: string, force: boolean, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("sign_out", { requestId, force }, options)),
-	syncNow: (options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("sync_now", undefined, options)),
-	syncStatus: (options?: InvokeOptions) => typedError<SyncStatus_Serialize, AppError>(__TAURI_INVOKE("sync_status", undefined, options)),
-	goals: (options?: InvokeOptions) => typedError<GoalSummary[], AppError>(__TAURI_INVOKE("goals", undefined, options)),
-	rejections: (options?: InvokeOptions) => typedError<Rejection[], AppError>(__TAURI_INVOKE("rejections", undefined, options)),
-	logActivity: (goalId: string, activityId: string, amount: number | null, note: string | null, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("log_activity", { goalId, activityId, amount, note }, options)),
-	apiBaseUrl: (options?: InvokeOptions) => typedError<string, AppError>(__TAURI_INVOKE("api_base_url", undefined, options)),
+	signInGoogle: (options?: InvokeOptions) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("sign_in_google", undefined, options)),
+	signOut: (requestId: string, force: boolean, options?: InvokeOptions) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("sign_out", { requestId, force }, options)),
+	syncNow: (options?: InvokeOptions) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("sync_now", undefined, options)),
+	syncStatus: (options?: InvokeOptions) => typedError<SyncStatus_Serialize, AppError_Serialize>(__TAURI_INVOKE("sync_status", undefined, options)),
+	goals: (options?: InvokeOptions) => typedError<GoalSummary[], AppError_Serialize>(__TAURI_INVOKE("goals", undefined, options)),
+	rejections: (options?: InvokeOptions) => typedError<Rejection[], AppError_Serialize>(__TAURI_INVOKE("rejections", undefined, options)),
+	logActivity: (goalId: string, activityId: string, amount: number | null, note: string | null, options?: InvokeOptions) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("log_activity", { goalId, activityId, amount, note }, options)),
+	apiBaseUrl: (options?: InvokeOptions) => typedError<string, AppError_Serialize>(__TAURI_INVOKE("api_base_url", undefined, options)),
 	/**
 	 *  Saves the API address; it is used from the next start. Refused while signed in, since the
 	 *  token and the data belong to the current server.
 	 */
-	setApiBaseUrl: (url: string, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("set_api_base_url", { url }, options)),
-	cancelRequest: (requestId: string, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("cancel_request", { requestId }, options)),
-	deviceSettings: (options?: InvokeOptions) => typedError<DeviceSettings, AppError>(__TAURI_INVOKE("device_settings", undefined, options)),
-	setDeviceSettings: (settings: DeviceSettings, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("set_device_settings", { settings }, options)),
+	setApiBaseUrl: (url: string, options?: InvokeOptions) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("set_api_base_url", { url }, options)),
+	cancelRequest: (requestId: string, options?: InvokeOptions) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("cancel_request", { requestId }, options)),
+	deviceSettings: (options?: InvokeOptions) => typedError<DeviceSettings, AppError_Serialize>(__TAURI_INVOKE("device_settings", undefined, options)),
+	setDeviceSettings: (settings: DeviceSettings, options?: InvokeOptions) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("set_device_settings", { settings }, options)),
 	/**  What every running goal asks today, with what is logged (synced or not). */
-	today: (options?: InvokeOptions) => typedError<TodayGoal[], AppError>(__TAURI_INVOKE("today", undefined, options)),
-	goalDetail: (goalId: string, options?: InvokeOptions) => typedError<GoalPage_Serialize | null, AppError>(__TAURI_INVOKE("goal_detail", { goalId }, options)),
-	markOffline: (goalId: string, date: string, on: boolean, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("mark_offline", { goalId, date, on }, options)),
-	rateDebt: (goalId: string, areaId: string, date: string, rating: DebtRating, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("rate_debt", { goalId, areaId, date, rating }, options)),
+	today: (options?: InvokeOptions) => typedError<TodayGoal[], AppError_Serialize>(__TAURI_INVOKE("today", undefined, options)),
+	goalDetail: (goalId: string, options?: InvokeOptions) => typedError<GoalPage_Serialize | null, AppError_Serialize>(__TAURI_INVOKE("goal_detail", { goalId }, options)),
+	markOffline: (goalId: string, date: string, on: boolean, options?: InvokeOptions) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("mark_offline", { goalId, date, on }, options)),
+	rateDebt: (goalId: string, areaId: string, date: string, rating: DebtRating, options?: InvokeOptions) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("rate_debt", { goalId, areaId, date, rating }, options)),
 	/**  Areas whose debt was just paid off, waiting for a rating. */
-	pendingRatings: (options?: InvokeOptions) => typedError<PendingRating[], AppError>(__TAURI_INVOKE("pending_ratings", undefined, options)),
+	pendingRatings: (options?: InvokeOptions) => typedError<PendingRating[], AppError_Serialize>(__TAURI_INVOKE("pending_ratings", undefined, options)),
 	/**  The rating prompt was closed without an answer; it is not asked again for that day. */
-	dismissRating: (goalId: string, areaId: string, date: string, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("dismiss_rating", { goalId, areaId, date }, options)),
+	dismissRating: (goalId: string, areaId: string, date: string, options?: InvokeOptions) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("dismiss_rating", { goalId, areaId, date }, options)),
+	createGoal: (requestId: string, body: CreateGoalBody_Deserialize, options?: InvokeOptions) => typedError<GoalInfo_Serialize, AppError_Serialize>(__TAURI_INVOKE("create_goal", { requestId, body }, options)),
+	/**  Asks the AI for a plan; the answer arrives as a `DraftUpdated` event (or by asking `draft`). */
+	requestDraft: (requestId: string, goalId: string, body: RequestDraftBody_Deserialize, options?: InvokeOptions) => typedError<DraftView_Serialize, AppError_Serialize>(__TAURI_INVOKE("request_draft", { requestId, goalId, body }, options)),
+	draft: (requestId: string, goalId: string, options?: InvokeOptions) => typedError<DraftView_Serialize | null, AppError_Serialize>(__TAURI_INVOKE("draft", { requestId, goalId }, options)),
+	approvePlan: (requestId: string, goalId: string, body: PlanBody, options?: InvokeOptions) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("approve_plan", { requestId, goalId, body }, options)),
+	revisePlan: (requestId: string, goalId: string, body: PlanBody, options?: InvokeOptions) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("revise_plan", { requestId, goalId, body }, options)),
+	prolongGoal: (requestId: string, goalId: string, body: ProlongGoalBody_Deserialize, options?: InvokeOptions) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("prolong_goal", { requestId, goalId, body }, options)),
+	endGoal: (requestId: string, goalId: string, options?: InvokeOptions) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("end_goal", { requestId, goalId }, options)),
+	retrospective: (requestId: string, goalId: string, options?: InvokeOptions) => typedError<RetrospectiveView, AppError_Serialize>(__TAURI_INVOKE("retrospective", { requestId, goalId }, options)),
+	accountSettings: (requestId: string, options?: InvokeOptions) => typedError<AccountSettings, AppError_Serialize>(__TAURI_INVOKE("account_settings", { requestId }, options)),
+	updateAccountSettings: (requestId: string, body: UpdateSettingsBody_Deserialize, options?: InvokeOptions) => typedError<AccountSettings, AppError_Serialize>(__TAURI_INVOKE("update_account_settings", { requestId, body }, options)),
 };
 
 /** Events */
@@ -50,6 +61,14 @@ export const events = {
 };
 
 /* Types */
+/**  The account's settings; `stale` when the server could not be asked and these are the last known. */
+export type AccountSettings = {
+	timezone: string,
+	emailReminders: boolean,
+	llmEnabled: boolean,
+	stale: boolean,
+};
+
 export type ActivitySummary = {
 	id: string,
 	name: string,
@@ -57,7 +76,23 @@ export type ActivitySummary = {
 	floor: number,
 };
 
-export type AppError = { kind: "signedOut" } | { kind: "offline" } | { kind: "cancelled" } | { kind: "api"; status: number; code: string; detail: string } | { kind: "unsyncedFacts"; count: number } | { kind: "invalidInput"; message: string } | { kind: "store"; message: string } | { kind: "keychain"; message: string } | { kind: "internal"; message: string };
+export type ActivityTotal = {
+	activityId: string,
+	name: string,
+	unit: string,
+	amount: number,
+	days: number,
+};
+
+export type AppError = AppError_Serialize | AppError_Deserialize;
+
+export type AppError_Deserialize = { kind: "signedOut" } | { kind: "offline" } | { kind: "cancelled" } | { kind: "api"; status: number; code: string; detail: string; 
+/**  The engine's findings when a curriculum was refused; empty otherwise. */
+issues: CurriculumIssue_Deserialize[] } | { kind: "unsyncedFacts"; count: number } | { kind: "invalidInput"; message: string } | { kind: "store"; message: string } | { kind: "keychain"; message: string } | { kind: "internal"; message: string };
+
+export type AppError_Serialize = { kind: "signedOut" } | { kind: "offline" } | { kind: "cancelled" } | { kind: "api"; status: number; code: string; detail: string; 
+/**  The engine's findings when a curriculum was refused; empty otherwise. */
+issues: CurriculumIssue_Serialize[] } | { kind: "unsyncedFacts"; count: number } | { kind: "invalidInput"; message: string } | { kind: "store"; message: string } | { kind: "keychain"; message: string } | { kind: "internal"; message: string };
 
 export type AreaName = {
 	id: string,
@@ -77,6 +112,46 @@ export type Bankruptcy = {
 };
 
 export type CoachVoice = "firm" | "strict" | "calm";
+
+/**  `POST /goals`. */
+export type CreateGoalBody = CreateGoalBody_Serialize | CreateGoalBody_Deserialize;
+
+/**  `POST /goals`. */
+export type CreateGoalBody_Deserialize = {
+	title: string,
+	areas: NewArea[],
+	rangeActiveDays: number,
+	startDate: string,
+	offlineCapPerMonth?: number | null,
+};
+
+/**  `POST /goals`. */
+export type CreateGoalBody_Serialize = {
+	title: string,
+	areas: NewArea[],
+	rangeActiveDays: number,
+	startDate: string,
+	offlineCapPerMonth?: number,
+};
+
+/**  One finding of the engine's curriculum checks (a 422's `details.issues`). */
+export type CurriculumIssue = CurriculumIssue_Serialize | CurriculumIssue_Deserialize;
+
+/**  One finding of the engine's curriculum checks (a 422's `details.issues`). */
+export type CurriculumIssue_Deserialize = {
+	code: string,
+	message: string,
+	areaId?: string | null,
+	id?: string | null,
+};
+
+/**  One finding of the engine's curriculum checks (a 422's `details.issues`). */
+export type CurriculumIssue_Serialize = {
+	code: string,
+	message: string,
+	areaId: string | null,
+	id: string | null,
+};
 
 /**  Local data changed (a sync finished or a log was made): read again. */
 export type DataChanged = null;
@@ -105,6 +180,29 @@ export type DeviceSettingsChanged = DeviceSettings;
 export type DraftUpdated = {
 	goalId: string,
 	state: string,
+};
+
+/**  `GET /goals/:id/draft`: requested, proposed or failed. */
+export type DraftView = DraftView_Serialize | DraftView_Deserialize;
+
+/**  `GET /goals/:id/draft`: requested, proposed or failed. */
+export type DraftView_Deserialize = {
+	id: string,
+	state: string,
+	proposal?: unknown | null,
+	/**  ai_unavailable, no_transcript or invalid_plan. */
+	error?: string | null,
+	requestedAt: string,
+};
+
+/**  `GET /goals/:id/draft`: requested, proposed or failed. */
+export type DraftView_Serialize = {
+	id: string,
+	state: string,
+	proposal: unknown | null,
+	/**  ai_unavailable, no_transcript or invalid_plan. */
+	error: string | null,
+	requestedAt: string,
 };
 
 export type GoalDay = GoalDay_Serialize | GoalDay_Deserialize;
@@ -186,11 +284,35 @@ export type MonthAllowance = {
 	cap: number,
 };
 
+export type NewArea = {
+	name: string,
+};
+
 export type PendingRating = {
 	goalId: string,
 	areaId: string,
 	areaName: string,
 	date: string,
+};
+
+/**  `POST /goals/:id/plan` and `/revision`. */
+export type PlanBody = {
+	curriculum: unknown,
+};
+
+/**  `POST /goals/:id/prolong`. */
+export type ProlongGoalBody = ProlongGoalBody_Serialize | ProlongGoalBody_Deserialize;
+
+/**  `POST /goals/:id/prolong`. */
+export type ProlongGoalBody_Deserialize = {
+	extraActiveDays: number,
+	curriculum?: unknown | null,
+};
+
+/**  `POST /goals/:id/prolong`. */
+export type ProlongGoalBody_Serialize = {
+	extraActiveDays: number,
+	curriculum?: unknown,
 };
 
 /**  A fact the server refused, and why. */
@@ -201,11 +323,42 @@ export type Rejection = {
 	at: string,
 };
 
+/**  `POST /goals/:id/draft`. */
+export type RequestDraftBody = RequestDraftBody_Serialize | RequestDraftBody_Deserialize;
+
+/**  `POST /goals/:id/draft`. */
+export type RequestDraftBody_Deserialize = {
+	instructions?: string | null,
+	videoUrl?: string | null,
+	extraActiveDays?: number | null,
+};
+
+/**  `POST /goals/:id/draft`. */
+export type RequestDraftBody_Serialize = {
+	instructions?: string,
+	videoUrl?: string,
+	extraActiveDays?: number,
+};
+
 export type RequiredActivity = {
 	activityId: string,
 	floor: number,
 	debtDue: number,
 	total: number,
+};
+
+/**  `GET /goals/:id/retrospective`. */
+export type RetrospectiveView = {
+	phase: string,
+	endDate: string,
+	activeDaysUsed: number,
+	activeDaysTotal: number,
+	debt: DebtSummary[],
+	areas: AreaSummary[],
+	bankruptcies: Bankruptcy[],
+	/**  Closed days by status. */
+	days: { [key in string]: number },
+	activities: ActivityTotal[],
 };
 
 export type SessionChanged = SessionChanged_Serialize | SessionChanged_Deserialize;
@@ -315,6 +468,23 @@ export type TodayGoal = {
 	/**  running or retrospective. */
 	phase: string,
 	activities: TodayActivity[],
+};
+
+/**  `PATCH /me/settings`: only what changes. */
+export type UpdateSettingsBody = UpdateSettingsBody_Serialize | UpdateSettingsBody_Deserialize;
+
+/**  `PATCH /me/settings`: only what changes. */
+export type UpdateSettingsBody_Deserialize = {
+	timezone?: string | null,
+	emailReminders?: boolean | null,
+	llmEnabled?: boolean | null,
+};
+
+/**  `PATCH /me/settings`: only what changes. */
+export type UpdateSettingsBody_Serialize = {
+	timezone?: string,
+	emailReminders?: boolean,
+	llmEnabled?: boolean,
 };
 
 /* Tauri Specta runtime */

@@ -185,6 +185,7 @@ fn native_failed(detail: &str) -> AppError {
         status: 400,
         code: NATIVE_FAILED.into(),
         detail: detail.into(),
+        issues: vec![],
     }
 }
 

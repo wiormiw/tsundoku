@@ -11,6 +11,7 @@ pub mod debt;
 pub mod device;
 pub mod error;
 pub mod lifecycle;
+pub mod online;
 pub mod realtime;
 pub mod scheduler;
 pub mod store;

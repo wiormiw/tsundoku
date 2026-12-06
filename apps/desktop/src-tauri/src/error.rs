@@ -16,6 +16,8 @@ pub enum AppError {
         status: u16,
         code: String,
         detail: String,
+        /// The engine's findings when a curriculum was refused; empty otherwise.
+        issues: Vec<crate::wire::CurriculumIssue>,
     },
     #[error("{count} facts are not synced yet")]
     UnsyncedFacts { count: u32 },
@@ -39,11 +41,12 @@ mod tests {
             status: 409,
             code: "x".into(),
             detail: "d".into(),
+            issues: vec![],
         };
         let json = serde_json::to_value(&error).unwrap_or_default();
         assert_eq!(
             json,
-            serde_json::json!({"kind":"api","status":409,"code":"x","detail":"d"})
+            serde_json::json!({"kind":"api","status":409,"code":"x","detail":"d","issues":[]})
         );
     }
 
