@@ -142,6 +142,7 @@ async fn start(handle: AppHandle, dir: &Path) -> Result<AppState, AppError> {
     };
     RealtimeClient::spawn(&supervisor, deps, &config);
 
+    let reminders_handle = handle.clone();
     // Tell the webview each status change; a finished sync also means the data changed.
     let mut watched = status.clone();
     let cancel = supervisor.token();
@@ -160,6 +161,13 @@ async fn start(handle: AppHandle, dir: &Path) -> Result<AppState, AppError> {
             let _ = DataChanged.emit(&handle);
         }
     });
+
+    crate::reminders::spawn(
+        &supervisor,
+        reminders_handle,
+        store.clone(),
+        config.reminder_tick,
+    );
 
     trigger.now(Trigger::Startup);
     Ok(AppState {
@@ -253,6 +261,7 @@ pub fn run() {
                 })
                 .build(),
         )
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,

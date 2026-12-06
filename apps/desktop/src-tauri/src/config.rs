@@ -22,6 +22,8 @@ pub struct Config {
     pub ws_ping_interval: Duration,
     pub shutdown_timeout: Duration,
     pub google_flow_ttl: Duration,
+    /// How often reminders are checked (also right after local data changes).
+    pub reminder_tick: Duration,
 }
 
 impl Default for Config {
@@ -43,6 +45,7 @@ impl Default for Config {
             ws_ping_interval: Duration::from_secs(30),
             shutdown_timeout: Duration::from_secs(5),
             google_flow_ttl: Duration::from_secs(600),
+            reminder_tick: Duration::from_secs(60),
         }
     }
 }

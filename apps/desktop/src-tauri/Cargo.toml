@@ -47,6 +47,7 @@ specta-typescript = "0.0.15"
 chrono-tz = "0.10"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-autostart = "2"
+tauri-plugin-notification = "2"
 
 [dev-dependencies]
 tokio = { version = "1.54", features = ["test-util"] }
