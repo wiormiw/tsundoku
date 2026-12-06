@@ -66,9 +66,9 @@ export type AreaName = {
 
 export type AreaSummary = {
 	areaId: string,
-	multiplier: number | null,
-	base: number | null,
-	replanScale: number | null,
+	multiplier: number,
+	base: number,
+	replanScale: number,
 };
 
 export type Bankruptcy = {
@@ -85,7 +85,7 @@ export type DebtRating = "easy" | "right" | "hard";
 
 export type DebtSummary = {
 	activityId: string,
-	amount: number | null,
+	amount: number,
 	overdue: boolean,
 };
 
@@ -203,9 +203,9 @@ export type Rejection = {
 
 export type RequiredActivity = {
 	activityId: string,
-	floor: number | null,
-	debtDue: number | null,
-	total: number | null,
+	floor: number,
+	debtDue: number,
+	total: number,
 };
 
 export type SessionChanged = SessionChanged_Serialize | SessionChanged_Deserialize;
@@ -298,10 +298,10 @@ export type TodayActivity = {
 	activityId: string,
 	name: string,
 	unit: string,
-	floor: number | null,
-	debtDue: number | null,
-	total: number | null,
-	loggedToday: number | null,
+	floor: number,
+	debtDue: number,
+	total: number,
+	loggedToday: number,
 	done: boolean,
 };
 

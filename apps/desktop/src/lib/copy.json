@@ -20,14 +20,14 @@
 		"calm": "Pace shows after 7 days; {days} to go"
 	},
 	"debt.due": {
-		"firm": "{amount} {unit} of {activity} owed, due {date}. Pay it with today's floor",
-		"strict": "{amount} {unit} of {activity} owed by {date}. Pay it before it grows",
-		"calm": "{amount} {unit} of {activity} due {date}"
+		"firm": "{amount} of {activity} owed. Pay it with today's floor",
+		"strict": "{amount} of {activity} owed. Pay it before it grows",
+		"calm": "{amount} of {activity} owed"
 	},
 	"debt.overdue": {
-		"firm": "{amount} {unit} of {activity} is overdue. Clear it today, a piece at a time",
-		"strict": "{amount} {unit} of {activity} is overdue and counts toward bankruptcy. Clear it today",
-		"calm": "{amount} {unit} of {activity} overdue"
+		"firm": "{amount} of {activity} is overdue. Clear it today, a piece at a time",
+		"strict": "{amount} of {activity} is overdue and counts toward bankruptcy. Clear it today",
+		"calm": "{amount} of {activity} overdue"
 	},
 	"today.allMet": {
 		"firm": "Every floor met today. Done is done; stretch only if you want to",

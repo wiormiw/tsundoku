@@ -20,9 +20,13 @@ pub struct TodayActivity {
     pub activity_id: String,
     pub name: String,
     pub unit: String,
+    #[specta(type = specta_typescript::Number)]
     pub floor: f64,
+    #[specta(type = specta_typescript::Number)]
     pub debt_due: f64,
+    #[specta(type = specta_typescript::Number)]
     pub total: f64,
+    #[specta(type = specta_typescript::Number)]
     pub logged_today: f64,
     pub done: bool,
 }

@@ -20,8 +20,11 @@ pub struct GoalDay {
 #[serde(rename_all = "camelCase")]
 pub struct RequiredActivity {
     pub activity_id: String,
+    #[specta(type = specta_typescript::Number)]
     pub floor: f64,
+    #[specta(type = specta_typescript::Number)]
     pub debt_due: f64,
+    #[specta(type = specta_typescript::Number)]
     pub total: f64,
 }
 
@@ -29,6 +32,7 @@ pub struct RequiredActivity {
 #[serde(rename_all = "camelCase")]
 pub struct DebtSummary {
     pub activity_id: String,
+    #[specta(type = specta_typescript::Number)]
     pub amount: f64,
     pub overdue: bool,
 }
@@ -37,8 +41,11 @@ pub struct DebtSummary {
 #[serde(rename_all = "camelCase")]
 pub struct AreaSummary {
     pub area_id: String,
+    #[specta(type = specta_typescript::Number)]
     pub multiplier: f64,
+    #[specta(type = specta_typescript::Number)]
     pub base: f64,
+    #[specta(type = specta_typescript::Number)]
     pub replan_scale: f64,
 }
 

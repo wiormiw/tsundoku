@@ -18,3 +18,149 @@ export const fixtures: Record<string, unknown> = {
 	},
 	api_base_url: 'http://127.0.0.1:4600',
 };
+
+// Two goals: one behind with debt, one young.
+function history(
+	pattern: string,
+	start: string,
+): { date: string; status: string; k: number | null }[] {
+	const status: Record<string, string> = {
+		m: 'met',
+		s: 'short',
+		o: 'offline',
+		x: 'missed',
+		k: 'skipped',
+	};
+	let k = 0;
+	return [...pattern].map((c, i) => {
+		const date = new Date(Date.parse(`${start}T00:00:00Z`) + i * 86_400_000)
+			.toISOString()
+			.slice(0, 10);
+		const s = status[c] ?? 'met';
+		const active = s !== 'offline' && s !== 'skipped';
+		return { date, status: s, k: active ? k++ : null };
+	});
+}
+
+const backendDays = history('mmmmsmmxmmommmsmmmmsmxmmmsmmommsmmmsmxmmmmsmmmsmmm', '2026-10-18');
+const backend = {
+	phase: 'running',
+	today: '2026-12-07',
+	endDate: '2027-08-26',
+	activeDaysUsed: backendDays.filter((d) => d.k !== null).length,
+	activeDaysTotal: 300,
+	days: backendDays,
+	required: [
+		{ activityId: 'read', floor: 20, debtDue: 6, total: 26 },
+		{ activityId: 'code', floor: 45, debtDue: 0, total: 45 },
+		{ activityId: 'cards', floor: 1, debtDue: 0, total: 1 },
+	],
+	offlineToday: false,
+	markedOffline: [],
+	debt: [{ activityId: 'read', amount: 6, overdue: false }],
+	areas: [],
+	allowance: [{ month: '2026-12', used: 1, cap: 4 }],
+	bankruptcies: [],
+};
+const moneyDays = history('mmmm', '2026-12-03');
+const money = {
+	...backend,
+	endDate: '2027-12-02',
+	activeDaysUsed: 4,
+	activeDaysTotal: 365,
+	days: moneyDays,
+	required: [{ activityId: 'budget', floor: 15, debtDue: 0, total: 15 }],
+	debt: [],
+	allowance: [{ month: '2026-12', used: 0, cap: 2 }],
+};
+
+const goalInfo = (id: string, title: string, range: number, start: string) => ({
+	id,
+	title,
+	status: 'running',
+	rangeActiveDays: range,
+	startDate: start,
+	timezone: 'Asia/Jakarta',
+	offlineCapPerMonth: 4,
+	areas: [{ id: `${id}-area`, name: title }],
+});
+
+fixtures.today = new URLSearchParams(location.search).has('empty')
+	? []
+	: [
+			{
+				goalId: 'g1',
+				title: 'Cracked backend engineer',
+				timezone: 'Asia/Jakarta',
+				date: '2026-12-07',
+				offlineToday: false,
+				phase: 'running',
+				activities: [
+					{
+						activityId: 'read',
+						name: 'Read Designing Data-Intensive Applications',
+						unit: 'pages',
+						floor: 20,
+						debtDue: 6,
+						total: 26,
+						loggedToday: 14,
+						done: false,
+					},
+					{
+						activityId: 'code',
+						name: 'Build the queue project',
+						unit: 'minutes',
+						floor: 45,
+						debtDue: 0,
+						total: 45,
+						loggedToday: 45,
+						done: true,
+					},
+					{
+						activityId: 'cards',
+						name: 'Review flashcards',
+						unit: 'sessions',
+						floor: 1,
+						debtDue: 0,
+						total: 1,
+						loggedToday: 0,
+						done: false,
+					},
+				],
+			},
+			{
+				goalId: 'g2',
+				title: 'Financial freedom',
+				timezone: 'Asia/Jakarta',
+				date: '2026-12-07',
+				offlineToday: false,
+				phase: 'running',
+				activities: [
+					{
+						activityId: 'budget',
+						name: 'Track spending',
+						unit: 'minutes',
+						floor: 15,
+						debtDue: 0,
+						total: 15,
+						loggedToday: 0,
+						done: false,
+					},
+				],
+			},
+		];
+fixtures.goal_detail = ({ goalId }: Record<string, unknown>) =>
+	goalId === 'g1'
+		? {
+				goal: goalInfo('g1', 'Cracked backend engineer', 300, '2026-10-18'),
+				plan: null,
+				planVersion: 1,
+				state: backend,
+			}
+		: {
+				goal: goalInfo('g2', 'Financial freedom', 365, '2026-12-03'),
+				plan: null,
+				planVersion: 1,
+				state: money,
+			};
+fixtures.pending_ratings = [];
