@@ -10,9 +10,31 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [{ "title": "Tsundoku", "width": 960, "height": 700 }],
-    "security": { "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'" }
+    "windows": [
+      {
+        "title": "Tsundoku",
+        "width": 960,
+        "height": 700
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'"
+    }
   },
-  "bundle": { "active": true, "targets": "all", "icon": ["icons/icon.png"] },
-  "plugins": {}
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/icon.png"
+    ]
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "tsundoku"
+        ]
+      }
+    }
+  }
 }

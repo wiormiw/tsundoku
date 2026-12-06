@@ -2,7 +2,9 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 pub mod api;
+mod app;
 pub mod auth;
+pub mod commands;
 pub mod config;
 pub mod error;
 pub mod lifecycle;
@@ -29,8 +31,5 @@ fn init_logging() {
 
 pub fn run() {
     init_logging();
-    if let Err(error) = tauri::Builder::default().run(tauri::generate_context!()) {
-        tracing::error!(%error, "the app failed to start");
-        std::process::exit(1);
-    }
+    app::run();
 }

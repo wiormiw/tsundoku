@@ -84,6 +84,12 @@ async fn run(deps: RealtimeDeps, min: Duration, max: Duration, cancel: Cancellat
         if cancel.is_cancelled() {
             return;
         }
+        if !matches!(deps.api.vault().get(), Ok(Some(_))) {
+            tokio::select! {
+                () = cancel.cancelled() => return,
+                () = deps.session.notified() => continue,
+            }
+        }
         let ticket = match deps.api.ticket(&cancel).await {
             Ok(ticket) => ticket,
             Err(AppError::Cancelled) => return,
@@ -205,7 +211,7 @@ async fn handle(deps: &RealtimeDeps, event: ServerEvent) -> Option<Reply> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::auth::MemoryVault;
+    use crate::auth::{MemoryVault, TokenVault};
     use crate::testing::{FakeTransport, ok};
     use crate::wire::Fact;
     use std::sync::Mutex;
@@ -232,6 +238,14 @@ mod tests {
     }
 
     async fn world(min_ms: u64, listen: bool) -> World {
+        world_with(min_ms, listen, MemoryVault::with("t")).await.0
+    }
+
+    async fn world_with(
+        min_ms: u64,
+        listen: bool,
+        vault: MemoryVault,
+    ) -> (World, Arc<Notify>, Arc<MemoryVault>) {
         let (conn_tx, connections) = mpsc::unbounded_channel();
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -252,7 +266,9 @@ mod tests {
             seen.lock().unwrap().push(Instant::now());
             ok(json!({"ticket": "tk", "expiresInS": 30}))
         });
-        let api = ApiClient::new(Arc::new(transport), Arc::new(MemoryVault::with("t")));
+        let vault = Arc::new(vault);
+        let api = ApiClient::new(Arc::new(transport), vault.clone());
+        let session = Arc::new(Notify::new());
         let store = Store::memory().await.unwrap();
         let (trigger, triggers) = SyncTrigger::detached();
         let deps = RealtimeDeps {
@@ -261,17 +277,18 @@ mod tests {
             store: store.clone(),
             trigger,
             ui: Arc::new(|_| {}),
-            session: Arc::new(Notify::new()),
+            session: session.clone(),
         };
         let supervisor = Supervisor::new();
         RealtimeClient::spawn(&supervisor, deps, &config(min_ms));
-        World {
+        let world = World {
             supervisor,
             triggers,
             connections,
             tickets,
             store,
-        }
+        };
+        (world, session, vault)
     }
 
     async fn next_text(socket: &mut Socket) -> serde_json::Value {
@@ -402,6 +419,21 @@ mod tests {
                 pair[1] - pair[0]
             );
         }
+    }
+
+    #[tokio::test]
+    async fn without_a_token_it_waits_for_sign_in() {
+        let (mut w, session, vault) = world_with(50, true, MemoryVault::default()).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(
+            w.tickets.lock().unwrap().is_empty(),
+            "no ticket asked for while signed out"
+        );
+        vault.set("t").unwrap();
+        session.notify_one();
+        let mut socket = accept(&mut w).await;
+        assert_eq!(next_text(&mut socket).await["type"], "hello");
+        w.supervisor.shutdown(Duration::from_secs(1)).await;
     }
 
     #[tokio::test]

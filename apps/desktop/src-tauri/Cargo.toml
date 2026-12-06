@@ -38,6 +38,12 @@ futures-util = { version = "0.3.34", default-features = false, features = ["sink
 keyring = "4"
 sha2 = "0.11.3"
 base64 = "0.23.1"
+tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
+tauri-plugin-deep-link = "2"
+tauri-plugin-opener = "2"
+gethostname = "1.1.0"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+specta-typescript = "0.0.15"
 
 [dev-dependencies]
 tokio = { version = "1.54", features = ["test-util"] }

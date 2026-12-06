@@ -1,0 +1,462 @@
+//! What the webview may call, and what it hears. Commands are thin: they find the piece of the app
+//! that does the work and hand it a cancellation token.
+//!
+//! Pattern (new here): `#[specta::specta]` next to `#[tauri::command]` lets `tauri-specta` write
+//! `src/lib/bindings.ts`, so the Svelte side calls typed functions instead of `invoke("name")`.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use serde::Serialize;
+use serde_json::{Value, json};
+use tauri::State;
+use tauri_specta::Event;
+use tokio::sync::watch;
+use tokio_util::sync::CancellationToken;
+
+use crate::auth::{AuthService, SessionView};
+use crate::error::AppError;
+use crate::lifecycle::Supervisor;
+use crate::scheduler::{SyncStatus, SyncTrigger, Trigger};
+use crate::store::{Rejection, Store};
+use crate::wire::{ClientFact, now_instant};
+
+/// The largest amount one log may carry; the range check also refuses NaN and infinities (contracts' `ACTIVITY_AMOUNT_MAX`).
+const ACTIVITY_AMOUNT_MAX: f64 = 1_000_000_000.0;
+
+#[derive(Debug, Clone, Serialize, specta::Type, tauri_specta::Event)]
+pub struct SessionChanged(pub SessionView);
+
+#[derive(Debug, Clone, Serialize, specta::Type, tauri_specta::Event)]
+pub struct SyncStatusChanged(pub SyncStatus);
+
+/// Local data changed (a sync finished or a log was made): read again.
+#[derive(Debug, Clone, Serialize, specta::Type, tauri_specta::Event)]
+pub struct DataChanged;
+
+#[derive(Debug, Clone, Serialize, specta::Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub struct DraftUpdated {
+    pub goal_id: String,
+    pub state: String,
+}
+
+/// A Google sign-in that came back through the deep link and failed.
+#[derive(Debug, Clone, Serialize, specta::Type, tauri_specta::Event)]
+pub struct SignInFailed(pub String);
+
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ActivitySummary {
+    pub id: String,
+    pub name: String,
+    pub unit: String,
+    pub floor: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct GoalSummary {
+    pub id: String,
+    pub title: String,
+    pub status: String,
+    pub activities: Vec<ActivitySummary>,
+}
+
+/// Cancellation tokens of commands in flight, by the request id the UI gave them.
+#[derive(Default)]
+pub struct Inflight {
+    tokens: Mutex<HashMap<String, CancellationToken>>,
+}
+
+/// Removes its request from `Inflight` when the command ends, however it ends.
+pub struct InflightGuard<'a> {
+    inflight: &'a Inflight,
+    id: String,
+    pub token: CancellationToken,
+}
+
+impl Drop for InflightGuard<'_> {
+    fn drop(&mut self) {
+        self.inflight.map().remove(&self.id);
+    }
+}
+
+impl Inflight {
+    fn map(&self) -> std::sync::MutexGuard<'_, HashMap<String, CancellationToken>> {
+        self.tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    pub fn begin(&self, id: &str, parent: &CancellationToken) -> InflightGuard<'_> {
+        let token = parent.child_token();
+        self.map().insert(id.into(), token.clone());
+        InflightGuard {
+            inflight: self,
+            id: id.into(),
+            token,
+        }
+    }
+
+    pub fn cancel(&self, id: &str) {
+        if let Some(token) = self.map().remove(id) {
+            token.cancel();
+        }
+    }
+}
+
+pub struct AppState {
+    pub store: Store,
+    pub auth: Arc<AuthService>,
+    pub trigger: SyncTrigger,
+    pub status: watch::Receiver<SyncStatus>,
+    pub inflight: Inflight,
+    pub supervisor: Arc<Supervisor>,
+    pub config: crate::config::Config,
+}
+
+fn activities_of(curriculum: &Value) -> Vec<ActivitySummary> {
+    let list = |value: &Value, key: &str| value[key].as_array().cloned().unwrap_or_default();
+    list(curriculum, "areas")
+        .iter()
+        .flat_map(|area| list(area, "milestones"))
+        .flat_map(|milestone| list(&milestone, "activities"))
+        .filter_map(|activity| {
+            Some(ActivitySummary {
+                id: activity["id"].as_str()?.into(),
+                name: activity["name"].as_str()?.into(),
+                unit: activity["unit"].as_str()?.into(),
+                floor: u32::try_from(activity["floor"].as_u64()?).ok()?,
+            })
+        })
+        .collect()
+}
+
+/// Every goal held, with the activities of its current plan.
+pub async fn goals_in(store: &Store) -> Result<Vec<GoalSummary>, AppError> {
+    let state = store.load_state().await?;
+    Ok(state
+        .goals
+        .into_iter()
+        .map(|goal| {
+            let plan = state.plans.iter().find(|p| p.goal_id == goal.id);
+            GoalSummary {
+                activities: plan
+                    .map(|p| activities_of(&p.plan.curriculum))
+                    .unwrap_or_default(),
+                id: goal.id,
+                title: goal.title,
+                status: goal.status,
+            }
+        })
+        .collect())
+}
+
+/// Records an `activity.logged` fact in the outbox and asks for a sync.
+pub async fn log_activity_in(
+    store: &Store,
+    trigger: &SyncTrigger,
+    goal_id: &str,
+    activity_id: &str,
+    amount: f64,
+    note: Option<String>,
+) -> Result<ClientFact, AppError> {
+    if !(0.0..=ACTIVITY_AMOUNT_MAX).contains(&amount) {
+        return Err(AppError::InvalidInput {
+            message: format!("amount must be 0 to {ACTIVITY_AMOUNT_MAX}"),
+        });
+    }
+    let known = goals_in(store)
+        .await?
+        .into_iter()
+        .find(|goal| goal.id == goal_id)
+        .is_some_and(|goal| goal.activities.iter().any(|a| a.id == activity_id));
+    if !known {
+        return Err(AppError::InvalidInput {
+            message: "that activity is not in this goal's plan".into(),
+        });
+    }
+    let mut data = json!({ "activityId": activity_id, "amount": amount });
+    if let Some(note) = note.filter(|n| !n.trim().is_empty()) {
+        data["note"] = Value::String(note);
+    }
+    let fact = ClientFact {
+        id: uuid::Uuid::now_v7().to_string(),
+        goal_id: Some(goal_id.into()),
+        kind: "activity.logged".into(),
+        v: 1,
+        occurred_at: now_instant(),
+        data,
+    };
+    store.enqueue(&fact).await?;
+    trigger.now(Trigger::LocalWrite);
+    Ok(fact)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn session(state: State<'_, AppState>) -> Result<SessionView, AppError> {
+    state.auth.session(&state.supervisor.token()).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn sign_in_email(
+    state: State<'_, AppState>,
+    request_id: String,
+    email: String,
+    password: String,
+) -> Result<SessionView, AppError> {
+    let guard = state.inflight.begin(&request_id, &state.supervisor.token());
+    state
+        .auth
+        .sign_in_email(&email, &password, &guard.token)
+        .await
+}
+
+/// Opens Google's sign-in in the system browser; the answer comes back through the deep link.
+#[tauri::command]
+#[specta::specta]
+pub async fn sign_in_google(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), AppError> {
+    use tauri_plugin_opener::OpenerExt;
+    let url = state.auth.google_start()?;
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|error| AppError::Internal {
+            message: error.to_string(),
+        })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn sign_out(
+    state: State<'_, AppState>,
+    request_id: String,
+    force: bool,
+) -> Result<(), AppError> {
+    let guard = state.inflight.begin(&request_id, &state.supervisor.token());
+    state.auth.sign_out(force, &guard.token).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn sync_now(state: State<'_, AppState>) -> Result<(), AppError> {
+    state.trigger.now(Trigger::Manual);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn sync_status(state: State<'_, AppState>) -> Result<SyncStatus, AppError> {
+    Ok(state.status.borrow().clone())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn goals(state: State<'_, AppState>) -> Result<Vec<GoalSummary>, AppError> {
+    goals_in(&state.store).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn rejections(state: State<'_, AppState>) -> Result<Vec<Rejection>, AppError> {
+    state.store.rejections().await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn log_activity(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    goal_id: String,
+    activity_id: String,
+    amount: f64,
+    note: Option<String>,
+) -> Result<(), AppError> {
+    log_activity_in(
+        &state.store,
+        &state.trigger,
+        &goal_id,
+        &activity_id,
+        amount,
+        note,
+    )
+    .await?;
+    let _ = DataChanged.emit(&app);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn api_base_url(state: State<'_, AppState>) -> Result<String, AppError> {
+    Ok(state.config.api_base_url.clone())
+}
+
+/// Saves the API address; it is used from the next start. Refused while signed in, since the
+/// token and the data belong to the current server.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_api_base_url(state: State<'_, AppState>, url: String) -> Result<(), AppError> {
+    let parsed = url::Url::parse(&url).map_err(|_| AppError::InvalidInput {
+        message: "not a URL".into(),
+    })?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err(AppError::InvalidInput {
+            message: "the URL must start with http:// or https://".into(),
+        });
+    }
+    if state
+        .auth
+        .session(&state.supervisor.token())
+        .await?
+        .signed_in
+    {
+        return Err(AppError::InvalidInput {
+            message: "sign out before changing the server".into(),
+        });
+    }
+    state
+        .store
+        .setting_set("api_base_url", parsed.as_str().trim_end_matches('/'))
+        .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn cancel_request(
+    state: State<'_, AppState>,
+    request_id: String,
+) -> Result<(), AppError> {
+    state.inflight.cancel(&request_id);
+    Ok(())
+}
+
+/// The typed bindings builder: every command and event the webview sees.
+pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
+    tauri_specta::Builder::<tauri::Wry>::new()
+        .commands(tauri_specta::collect_commands![
+            session,
+            sign_in_email,
+            sign_in_google,
+            sign_out,
+            sync_now,
+            sync_status,
+            goals,
+            rejections,
+            log_activity,
+            api_base_url,
+            set_api_base_url,
+            cancel_request,
+        ])
+        .events(tauri_specta::collect_events![
+            SessionChanged,
+            SyncStatusChanged,
+            DataChanged,
+            DraftUpdated,
+            SignInFailed,
+        ])
+        .error_handling(tauri_specta::ErrorHandlingMode::Result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::{fill_instants, load_scenarios};
+    use crate::wire::LocalState;
+
+    const GOAL: &str = "01930000-0000-7000-8000-00000000a001";
+    const ACTIVITY: &str = "01930000-0000-7000-8000-00000000a301";
+
+    async fn store_with_a_plan() -> Store {
+        let (_, scenario) = load_scenarios()
+            .into_iter()
+            .find(|(n, _)| n == "004-push-ok")
+            .unwrap();
+        let mut given: LocalState =
+            serde_json::from_value(fill_instants(&scenario.given.as_local_state())).unwrap();
+        given.outbox.clear();
+        let store = Store::memory().await.unwrap();
+        store.replace_state(&given).await.unwrap();
+        store
+    }
+
+    #[test]
+    fn export_bindings() {
+        // `cargo test` keeps src/lib/bindings.ts in step with the commands; the file is committed.
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/lib/bindings.ts");
+        specta_builder()
+            .export(specta_typescript::Typescript::default().header("// @ts-nocheck\n// Generated by tauri-specta from src-tauri (cargo test); do not edit.\n"), &path)
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn goals_list_the_plan_activities() {
+        let store = store_with_a_plan().await;
+        let goals = goals_in(&store).await.unwrap();
+        assert_eq!(goals.len(), 1);
+        assert_eq!(goals[0].activities[0].id, ACTIVITY);
+        assert_eq!(goals[0].activities[0].floor, 10);
+    }
+
+    #[tokio::test]
+    async fn log_activity_rejects_unknown_activity() {
+        let store = store_with_a_plan().await;
+        let (trigger, _rx) = SyncTrigger::detached();
+        let answer = log_activity_in(&store, &trigger, GOAL, "not-in-plan", 10.0, None).await;
+        assert!(matches!(answer, Err(AppError::InvalidInput { .. })));
+        assert_eq!(store.outbox_count().await.unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn log_activity_rejects_non_finite_amount() {
+        let store = store_with_a_plan().await;
+        let (trigger, _rx) = SyncTrigger::detached();
+        for amount in [f64::NAN, f64::INFINITY, -1.0, 1e10] {
+            let answer = log_activity_in(&store, &trigger, GOAL, ACTIVITY, amount, None).await;
+            assert!(
+                matches!(answer, Err(AppError::InvalidInput { .. })),
+                "{amount}"
+            );
+        }
+        assert_eq!(store.outbox_count().await.unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn log_activity_enqueues_and_triggers() {
+        let store = store_with_a_plan().await;
+        let (trigger, mut rx) = SyncTrigger::detached();
+        let fact = log_activity_in(
+            &store,
+            &trigger,
+            GOAL,
+            ACTIVITY,
+            10.0,
+            Some("felt good".into()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(fact.kind, "activity.logged");
+        assert_eq!(fact.data["note"], "felt good");
+        assert!(uuid::Uuid::try_parse(&fact.id).is_ok());
+        assert_eq!(store.outbox_batch(10).await.unwrap(), vec![fact]);
+        assert_eq!(rx.try_recv().unwrap(), Trigger::LocalWrite);
+    }
+
+    #[test]
+    fn inflight_cancel_reaches_the_command_and_the_guard_cleans_up() {
+        let inflight = Inflight::default();
+        let root = CancellationToken::new();
+        {
+            let guard = inflight.begin("r1", &root);
+            inflight.cancel("r1");
+            assert!(guard.token.is_cancelled());
+        }
+        let guard = inflight.begin("r2", &root);
+        drop(guard);
+        assert!(inflight.map().is_empty());
+    }
+}

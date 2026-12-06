@@ -7,7 +7,7 @@
 		"build": "vite build",
 		"tauri": "tauri",
 		"typecheck": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
-		"test": "vitest run --passWithNoTests"
+		"test": "vitest run"
 	},
 	"dependencies": {
 		"@tauri-apps/api": "2.13.0"
