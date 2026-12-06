@@ -200,7 +200,7 @@ const backendPlan = {
 					title: 'Replication and partitioning',
 					days: 90,
 					activities: [
-						act('read', 'Read Designing Data-Intensive Applications', 'pages', 20, 40),
+						act('read2', 'Read Designing Data-Intensive Applications', 'pages', 20, 40),
 						act('cards', 'Review flashcards', 'sessions', 1, 2, [1, 3, 5]),
 					],
 				},
@@ -208,7 +208,7 @@ const backendPlan = {
 					id: 'm3',
 					title: 'Consensus',
 					days: 150,
-					activities: [act('code', 'Build a Raft log', 'minutes', 60, 120)],
+					activities: [act('raft', 'Build a Raft log', 'minutes', 60, 120)],
 				},
 			],
 		},
@@ -299,3 +299,6 @@ fixtures.request_draft = {
 	requestedAt: new Date().toISOString(),
 };
 fixtures.approve_plan = null;
+fixtures.revise_plan = null;
+fixtures.prolong_goal = null;
+fixtures.end_goal = null;

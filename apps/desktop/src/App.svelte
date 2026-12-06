@@ -7,6 +7,8 @@
 	import Goal from './screens/Goal.svelte';
 	import Goals from './screens/Goals.svelte';
 	import NewGoal from './screens/NewGoal.svelte';
+	import Retro from './screens/Retro.svelte';
+	import Revise from './screens/Revise.svelte';
 	import Today from './screens/Today.svelte';
 
 	onMount(startApp);
@@ -19,7 +21,11 @@
 		<Shell>
 			<!-- A goal's tabs share one page, so switching tabs does not read the goal again. -->
 			{#key router.route.name.split('.')[0] + (router.route.params.id ?? '')}
-				{#if router.route.name.startsWith('goal.')}
+				{#if router.route.name === 'goal.revise'}
+					<Revise />
+				{:else if router.route.name === 'goal.retro'}
+					<Retro />
+				{:else if router.route.name.startsWith('goal.')}
 					<Goal />
 				{:else if router.route.name === 'goals.new'}
 					<NewGoal />
