@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "select json from outbox order by n",
+  "describe": {
+    "columns": [
+      {
+        "name": "json",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "outbox",
+            "name": "json"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "eef743c46c04ab1bf7f63749edb4f95c1465a5e39f7c92d07b1061f2d788e5d1"
+}

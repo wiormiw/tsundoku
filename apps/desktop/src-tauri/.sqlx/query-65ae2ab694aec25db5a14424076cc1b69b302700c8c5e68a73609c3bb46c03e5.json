@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "delete from outbox",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": []
+  },
+  "hash": "65ae2ab694aec25db5a14424076cc1b69b302700c8c5e68a73609c3bb46c03e5"
+}

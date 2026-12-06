@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "delete from states",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": []
+  },
+  "hash": "065ead21040442ebe473606437da04255b10b1893d8b8454ff38db3bb6479c55"
+}

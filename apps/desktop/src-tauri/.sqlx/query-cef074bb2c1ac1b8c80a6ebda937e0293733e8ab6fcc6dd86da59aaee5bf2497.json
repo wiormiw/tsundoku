@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "select json from plans order by goal_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "json",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "plans",
+            "name": "json"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "cef074bb2c1ac1b8c80a6ebda937e0293733e8ab6fcc6dd86da59aaee5bf2497"
+}

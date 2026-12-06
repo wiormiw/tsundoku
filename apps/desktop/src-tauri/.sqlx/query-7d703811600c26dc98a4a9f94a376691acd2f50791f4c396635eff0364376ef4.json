@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "insert into plans (goal_id, json) values (?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "7d703811600c26dc98a4a9f94a376691acd2f50791f4c396635eff0364376ef4"
+}

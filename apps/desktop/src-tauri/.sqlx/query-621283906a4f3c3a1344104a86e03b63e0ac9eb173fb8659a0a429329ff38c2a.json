@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "select json from facts order by seq",
+  "describe": {
+    "columns": [
+      {
+        "name": "json",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "facts",
+            "name": "json"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "621283906a4f3c3a1344104a86e03b63e0ac9eb173fb8659a0a429329ff38c2a"
+}

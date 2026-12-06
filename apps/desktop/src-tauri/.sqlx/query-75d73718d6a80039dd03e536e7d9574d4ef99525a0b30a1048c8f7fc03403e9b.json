@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "select json from states order by goal_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "json",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "states",
+            "name": "json"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "75d73718d6a80039dd03e536e7d9574d4ef99525a0b30a1048c8f7fc03403e9b"
+}

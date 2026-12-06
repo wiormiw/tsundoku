@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "delete from facts",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": []
+  },
+  "hash": "7b9a37d4b5703299921367129e86a9a50e0dea2455abf2c042018edcf321cea4"
+}

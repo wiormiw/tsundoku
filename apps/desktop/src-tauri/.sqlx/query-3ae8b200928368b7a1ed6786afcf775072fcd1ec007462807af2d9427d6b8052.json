@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "insert into outbox (id, json) values (?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "3ae8b200928368b7a1ed6786afcf775072fcd1ec007462807af2d9427d6b8052"
+}

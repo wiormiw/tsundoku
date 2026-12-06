@@ -2,7 +2,7 @@
 name = "tsundoku-desktop"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.92"
+rust-version = "1.94"
 publish = false
 
 [lib]
@@ -28,6 +28,7 @@ tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
 specta = { version = "=2.0.0-rc.28", features = ["derive"] }
 uuid = { version = "1.29.3", features = ["v7", "serde"] }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+sqlx = { version = "0.9", default-features = false, features = ["sqlite", "runtime-tokio", "macros", "migrate"] }
 
 [dev-dependencies]
 tsundoku-desktop = { path = ".", features = ["test-support"] }
