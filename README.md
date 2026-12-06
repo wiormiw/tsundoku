@@ -110,9 +110,10 @@ costs the folds.
 ## Status
 
 The backend is complete: accounts, goals and plans, the journal, sync, live updates, background jobs,
-AI drafts, retrospectives, reminders, and a setup for one server. The desktop app has its foundation
-(sign-in, local store, sync, live updates, a plain shell); its designed screens and the Android app
-are next.
+AI drafts, retrospectives, reminders, and a setup for one server. The desktop app is complete: sign-in,
+the local store, sync and live updates, and its screens (Today, goals with plan, calendar and stats,
+the goal wizard, revisions, the retrospective, settings), plus the tray, quick log and reminders. The
+Android app is next.
 
 ## Run the backend locally
 
@@ -217,6 +218,17 @@ system keychain. The webview calls typed commands (`src/lib/bindings.ts`, genera
 and listens for events. Changes are written locally first and pushed when the server answers, so the
 app works offline.
 
+What it shows: Today (each running goal's floors with one-tap logging, the pace forecast against the
+deadline, debt, and offline days), a page per goal (plan, calendar where coming days can be marked
+offline, stats), a wizard that drafts a plan with AI or by hand, revisions shown as a diff with the
+change budget, the retrospective (prolong or end), and settings (dark, light or system theme; a firm,
+strict or calm coach voice for every nudge; reminder times). Closing the window keeps the app in the
+tray, whose menu logs what is left of a floor in one click. The quick-log window opens from the tray,
+a global shortcut, or `tsundoku --quick-log`; on Wayland, where global shortcuts do not work, bind that
+command in the desktop's own shortcut settings. Morning and evening reminders are local notifications,
+in each goal's timezone. On Linux the tray needs `libayatana-appindicator`; without it the app runs
+without a tray and closing the window quits.
+
 You need Rust 1.94, the [Tauri prerequisites](https://tauri.app/start/prerequisites/) (on Linux
 `webkit2gtk-4.1`), and a Secret Service keyring (GNOME Keyring or KWallet) for the token.
 
@@ -225,6 +237,10 @@ bun run dev              # the API, in another terminal
 bun run desktop:dev      # builds and opens the app against http://127.0.0.1:4600
 bun run desktop:check    # cargo fmt, clippy, tests, and the webview's tests
 ```
+
+To look at the screens without Rust, run `bun run dev` in `apps/desktop` and open
+`http://localhost:4611/?mock#/today` (add `&theme=light`, or `?mock=signedout`): a dev-only stand-in
+answers the commands from `src/dev/fixtures.ts`.
 
 The server address can be changed on the sign-in screen (it applies at the next start). Google
 sign-in opens the system browser and comes back through the `tsundoku://` link, which a dev build
