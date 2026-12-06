@@ -188,17 +188,105 @@ pub async fn log_activity_in(
     if let Some(note) = note.filter(|n| !n.trim().is_empty()) {
         data["note"] = Value::String(note);
     }
-    let fact = ClientFact {
+    write(
+        store,
+        trigger,
+        client_fact(goal_id, "activity.logged", data),
+    )
+    .await
+}
+
+/// A fact made on this device now, with a fresh id.
+fn client_fact(goal_id: &str, kind: &str, data: Value) -> ClientFact {
+    ClientFact {
         id: uuid::Uuid::now_v7().to_string(),
         goal_id: Some(goal_id.into()),
-        kind: "activity.logged".into(),
+        kind: kind.into(),
         v: 1,
         occurred_at: now_instant(),
         data,
-    };
+    }
+}
+
+async fn write(
+    store: &Store,
+    trigger: &SyncTrigger,
+    fact: ClientFact,
+) -> Result<ClientFact, AppError> {
     store.enqueue(&fact).await?;
     trigger.now(Trigger::LocalWrite);
     Ok(fact)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub enum DebtRating {
+    Easy,
+    Right,
+    Hard,
+}
+
+/// Marks (or unmarks) a day OFFLINE. The last state answers what it can at once (a mark must be
+/// made by the day before, within the month's allowance); without one the server decides.
+pub async fn mark_offline_in(
+    store: &Store,
+    trigger: &SyncTrigger,
+    goal_id: &str,
+    date: &str,
+    on: bool,
+) -> Result<ClientFact, AppError> {
+    if chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").is_err() {
+        return Err(AppError::InvalidInput {
+            message: format!("{date} is not a date"),
+        });
+    }
+    let held = store.load_state().await?;
+    if let Some(view) = held
+        .states
+        .iter()
+        .find(|s| s.goal_id == goal_id)
+        .map(state_of)
+        .transpose()?
+    {
+        // ISO dates compare as text.
+        if date <= view.today.as_str() {
+            return Err(AppError::InvalidInput {
+                message: "A day can be marked offline only until the day before it".into(),
+            });
+        }
+        let full = view
+            .allowance
+            .iter()
+            .any(|a| date.starts_with(&a.month) && a.used >= a.cap);
+        if on && full {
+            return Err(AppError::InvalidInput {
+                message: "This month's offline days are used up".into(),
+            });
+        }
+    }
+    let kind = if on {
+        "day.marked_offline"
+    } else {
+        "day.unmarked_offline"
+    };
+    write(
+        store,
+        trigger,
+        client_fact(goal_id, kind, json!({ "date": date })),
+    )
+    .await
+}
+
+pub async fn rate_debt_in(
+    store: &Store,
+    trigger: &SyncTrigger,
+    goal_id: &str,
+    area_id: &str,
+    date: &str,
+    rating: DebtRating,
+) -> Result<ClientFact, AppError> {
+    let data = json!({ "areaId": area_id, "date": date, "rating": rating });
+    write(store, trigger, client_fact(goal_id, "debt.rated", data)).await
 }
 
 #[tauri::command]
@@ -371,6 +459,43 @@ pub async fn goal_detail(
 
 #[tauri::command]
 #[specta::specta]
+pub async fn mark_offline(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    goal_id: String,
+    date: String,
+    on: bool,
+) -> Result<(), AppError> {
+    mark_offline_in(&state.store, &state.trigger, &goal_id, &date, on).await?;
+    let _ = DataChanged.emit(&app);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn rate_debt(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    goal_id: String,
+    area_id: String,
+    date: String,
+    rating: DebtRating,
+) -> Result<(), AppError> {
+    rate_debt_in(
+        &state.store,
+        &state.trigger,
+        &goal_id,
+        &area_id,
+        &date,
+        rating,
+    )
+    .await?;
+    let _ = DataChanged.emit(&app);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn device_settings(state: State<'_, AppState>) -> Result<DeviceSettings, AppError> {
     device::load(&state.store).await
 }
@@ -417,6 +542,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             set_device_settings,
             today,
             goal_detail,
+            mark_offline,
+            rate_debt,
         ])
         .events(tauri_specta::collect_events![
             SessionChanged,
@@ -449,6 +576,133 @@ mod tests {
         let store = Store::memory().await.unwrap();
         store.replace_state(&given).await.unwrap();
         store
+    }
+
+    async fn store_with(state: &LocalState) -> Store {
+        let store = Store::memory().await.unwrap();
+        store.replace_state(state).await.unwrap();
+        store
+    }
+
+    fn running() -> LocalState {
+        crate::today::tests::local("running")
+    }
+
+    #[tokio::test]
+    async fn marking_tomorrow_writes_the_fact() {
+        let store = store_with(&running()).await;
+        let (trigger, mut rx) = SyncTrigger::detached();
+        let fact = mark_offline_in(
+            &store,
+            &trigger,
+            crate::today::tests::GOAL,
+            "2026-12-08",
+            true,
+        )
+        .await
+        .unwrap();
+        assert_eq!(fact.kind, "day.marked_offline");
+        assert_eq!(fact.data, json!({"date": "2026-12-08"}));
+        assert_eq!(store.outbox_count().await.unwrap(), 1);
+        assert!(rx.try_recv().is_ok());
+    }
+
+    #[tokio::test]
+    async fn marking_today_or_earlier_is_refused() {
+        let store = store_with(&running()).await;
+        let (trigger, _rx) = SyncTrigger::detached();
+        for date in ["2026-12-07", "2026-12-01"] {
+            let answer =
+                mark_offline_in(&store, &trigger, crate::today::tests::GOAL, date, true).await;
+            assert!(
+                matches!(answer, Err(AppError::InvalidInput { .. })),
+                "{date}"
+            );
+        }
+        assert_eq!(store.outbox_count().await.unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn marking_past_the_cap_is_refused() {
+        let mut state = running();
+        state.states[0].state["allowance"] = json!([{"month":"2026-12","used":4,"cap":4}]);
+        let store = store_with(&state).await;
+        let (trigger, _rx) = SyncTrigger::detached();
+        let answer = mark_offline_in(
+            &store,
+            &trigger,
+            crate::today::tests::GOAL,
+            "2026-12-09",
+            true,
+        )
+        .await;
+        assert!(matches!(answer, Err(AppError::InvalidInput { .. })));
+        // Another month has its own allowance.
+        mark_offline_in(
+            &store,
+            &trigger,
+            crate::today::tests::GOAL,
+            "2027-01-02",
+            true,
+        )
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn unmarking_writes_the_unmark_fact() {
+        let mut state = running();
+        state.states[0].state["allowance"] = json!([{"month":"2026-12","used":4,"cap":4}]);
+        let store = store_with(&state).await;
+        let (trigger, _rx) = SyncTrigger::detached();
+        let fact = mark_offline_in(
+            &store,
+            &trigger,
+            crate::today::tests::GOAL,
+            "2026-12-09",
+            false,
+        )
+        .await
+        .unwrap();
+        assert_eq!(fact.kind, "day.unmarked_offline");
+    }
+
+    #[tokio::test]
+    async fn without_a_state_the_mark_is_written() {
+        let mut state = running();
+        state.states.clear();
+        let store = store_with(&state).await;
+        let (trigger, _rx) = SyncTrigger::detached();
+        mark_offline_in(
+            &store,
+            &trigger,
+            crate::today::tests::GOAL,
+            "2026-12-01",
+            true,
+        )
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn rating_writes_debt_rated() {
+        let store = store_with(&running()).await;
+        let (trigger, _rx) = SyncTrigger::detached();
+        let fact = rate_debt_in(
+            &store,
+            &trigger,
+            crate::today::tests::GOAL,
+            "area1",
+            "2026-12-06",
+            DebtRating::Hard,
+        )
+        .await
+        .unwrap();
+        assert_eq!(fact.kind, "debt.rated");
+        assert_eq!(
+            fact.data,
+            json!({"areaId": "area1", "date": "2026-12-06", "rating": "hard"})
+        );
     }
 
     #[tokio::test]

@@ -31,6 +31,8 @@ export const commands = {
 	/**  What every running goal asks today, with what is logged (synced or not). */
 	today: (options?: InvokeOptions) => typedError<TodayGoal[], AppError>(__TAURI_INVOKE("today", undefined, options)),
 	goalDetail: (goalId: string, options?: InvokeOptions) => typedError<GoalPage_Serialize | null, AppError>(__TAURI_INVOKE("goal_detail", { goalId }, options)),
+	markOffline: (goalId: string, date: string, on: boolean, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("mark_offline", { goalId, date, on }, options)),
+	rateDebt: (goalId: string, areaId: string, date: string, rating: DebtRating, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("rate_debt", { goalId, areaId, date, rating }, options)),
 };
 
 /** Events */
@@ -74,6 +76,8 @@ export type CoachVoice = "firm" | "strict" | "calm";
 
 /**  Local data changed (a sync finished or a log was made): read again. */
 export type DataChanged = null;
+
+export type DebtRating = "easy" | "right" | "hard";
 
 export type DebtSummary = {
 	activityId: string,
