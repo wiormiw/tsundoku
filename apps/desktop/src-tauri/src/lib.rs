@@ -4,6 +4,9 @@
 pub mod config;
 pub mod error;
 pub mod lifecycle;
+#[cfg(any(test, feature = "test-support"))]
+pub mod testing;
+pub mod wire;
 
 pub use error::AppError;
 

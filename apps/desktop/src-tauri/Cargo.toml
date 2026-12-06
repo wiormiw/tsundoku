@@ -19,13 +19,15 @@ tauri-build = { version = "2.6", features = [] }
 [dependencies]
 tauri = { version = "2.13", features = [] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
 thiserror = "2"
 tokio = { version = "1.54", features = ["full"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
 specta = { version = "=2.0.0-rc.28", features = ["derive"] }
+uuid = { version = "1.29.3", features = ["v7", "serde"] }
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 
 [dev-dependencies]
 tsundoku-desktop = { path = ".", features = ["test-support"] }
