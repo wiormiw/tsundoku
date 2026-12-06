@@ -1,0 +1,83 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: custom "Instrument"
+ * paper: oklch(0.19 0.004 265) dark / oklch(0.97 0.002 100) light · accent: oklch(0.76 0.14 70) amber · display: IBM Plex Sans · body: IBM Plex Sans · figures: IBM Plex Mono
+ * nav: top bar, wordmark + Today, Goals, Settings + sync note · signature: the amber bookmark that marks today · states: loading, empty, error, full
+ * axes: graphite/plex/amber · posture: instrument panel · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R5 V4 · weakest: S, a graphite tool could be any tracker; the pace line and the today bookmark carry the product instead of chrome */
+
+/* One graphite ramp, one amber accent. Status colours are toned down and always travel with a glyph. */
+:root,
+:root[data-theme='dark'] {
+	color-scheme: dark;
+	--bg: #141518;
+	--raised: #1b1c20;
+	--sunken: #0f1012;
+	--text: #e9e9e6;
+	--text-2: #a9aaad;
+	--text-3: #75777b;
+	--line: rgb(233 233 230 / 0.08);
+	--line-strong: rgb(233 233 230 / 0.14);
+	--accent: #e9a640;
+	--accent-ink: #f2b65e;
+	--on-accent: #1d1305;
+	--focus: #f2b65e;
+	--met: #79b487;
+	--short: #d2a04e;
+	--offline: #8794a8;
+	--skipped: #8c8e92;
+	--missed: #d27a68;
+	--shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+}
+
+:root[data-theme='light'] {
+	color-scheme: light;
+	--bg: #f6f6f3;
+	--raised: #fdfdfb;
+	--sunken: #ecece8;
+	--text: #18191b;
+	--text-2: #54565a;
+	--text-3: #808286;
+	--line: rgb(24 25 27 / 0.09);
+	--line-strong: rgb(24 25 27 / 0.16);
+	--accent: #e29a2c;
+	--accent-ink: #8a5300;
+	--on-accent: #1d1305;
+	--focus: #8a5300;
+	--met: #2f7a45;
+	--short: #946512;
+	--offline: #56647a;
+	--skipped: #6c6e72;
+	--missed: #a8452f;
+	--shadow: 0 8px 24px rgb(24 25 27 / 0.12);
+}
+
+:root {
+	--font-ui: 'IBM Plex Sans', system-ui, sans-serif;
+	--font-num: 'IBM Plex Mono', ui-monospace, monospace;
+
+	/* Ratio 1.2 from 13px. */
+	--fs-1: 13px;
+	--fs-2: 15.6px;
+	--fs-3: 18.7px;
+	--fs-4: 22.5px;
+	--fs-5: 27px;
+	--fs-6: 32.4px;
+
+	--sp-1: 4px;
+	--sp-2: 8px;
+	--sp-3: 12px;
+	--sp-4: 16px;
+	--sp-5: 20px;
+	--sp-6: 24px;
+	--sp-7: 32px;
+	--sp-8: 48px;
+
+	--r-ctl: 6px;
+	--r-panel: 10px;
+	--ctl-h: 36px;
+	--container: 1120px;
+
+	--ease: cubic-bezier(0.2, 0, 0, 1);
+	--dur-micro: 120ms;
+	--dur-short: 200ms;
+	--dur-enter: 320ms;
+}
