@@ -29,6 +29,10 @@ specta = { version = "=2.0.0-rc.28", features = ["derive"] }
 uuid = { version = "1.29.3", features = ["v7", "serde"] }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 sqlx = { version = "0.9", default-features = false, features = ["sqlite", "runtime-tokio", "macros", "migrate"] }
+reqwest = { version = "0.13", features = ["json"] }
+async-trait = "0.1.92"
+url = "2.5.9"
 
 [dev-dependencies]
 tsundoku-desktop = { path = ".", features = ["test-support"] }
+wiremock = "0.6.5"
