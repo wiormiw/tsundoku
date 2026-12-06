@@ -15,6 +15,7 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::auth::{AuthService, SessionView};
+use crate::debt::{self, PendingRating};
 use crate::device::{self, DeviceSettings};
 use crate::error::AppError;
 use crate::lifecycle::Supervisor;
@@ -490,6 +491,29 @@ pub async fn rate_debt(
         rating,
     )
     .await?;
+    debt::settle(&state.store, &goal_id, &area_id, &date).await?;
+    let _ = DataChanged.emit(&app);
+    Ok(())
+}
+
+/// Areas whose debt was just paid off, waiting for a rating.
+#[tauri::command]
+#[specta::specta]
+pub async fn pending_ratings(state: State<'_, AppState>) -> Result<Vec<PendingRating>, AppError> {
+    debt::pending(&state.store).await
+}
+
+/// The rating prompt was closed without an answer; it is not asked again for that day.
+#[tauri::command]
+#[specta::specta]
+pub async fn dismiss_rating(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    goal_id: String,
+    area_id: String,
+    date: String,
+) -> Result<(), AppError> {
+    debt::settle(&state.store, &goal_id, &area_id, &date).await?;
     let _ = DataChanged.emit(&app);
     Ok(())
 }
@@ -544,6 +568,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             goal_detail,
             mark_offline,
             rate_debt,
+            pending_ratings,
+            dismiss_rating,
         ])
         .events(tauri_specta::collect_events![
             SessionChanged,

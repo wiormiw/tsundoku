@@ -33,6 +33,10 @@ export const commands = {
 	goalDetail: (goalId: string, options?: InvokeOptions) => typedError<GoalPage_Serialize | null, AppError>(__TAURI_INVOKE("goal_detail", { goalId }, options)),
 	markOffline: (goalId: string, date: string, on: boolean, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("mark_offline", { goalId, date, on }, options)),
 	rateDebt: (goalId: string, areaId: string, date: string, rating: DebtRating, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("rate_debt", { goalId, areaId, date, rating }, options)),
+	/**  Areas whose debt was just paid off, waiting for a rating. */
+	pendingRatings: (options?: InvokeOptions) => typedError<PendingRating[], AppError>(__TAURI_INVOKE("pending_ratings", undefined, options)),
+	/**  The rating prompt was closed without an answer; it is not asked again for that day. */
+	dismissRating: (goalId: string, areaId: string, date: string, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("dismiss_rating", { goalId, areaId, date }, options)),
 };
 
 /** Events */
@@ -180,6 +184,13 @@ export type MonthAllowance = {
 	month: string,
 	used: number,
 	cap: number,
+};
+
+export type PendingRating = {
+	goalId: string,
+	areaId: string,
+	areaName: string,
+	date: string,
 };
 
 /**  A fact the server refused, and why. */

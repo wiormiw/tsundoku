@@ -142,6 +142,7 @@ async fn start(handle: AppHandle, dir: &Path) -> Result<AppState, AppError> {
     // Tell the webview each status change; a finished sync also means the data changed.
     let mut watched = status.clone();
     let cancel = supervisor.token();
+    let observed = store.clone();
     supervisor.spawn("status-events", async move {
         loop {
             tokio::select! {
@@ -150,6 +151,9 @@ async fn start(handle: AppHandle, dir: &Path) -> Result<AppState, AppError> {
             }
             let now = watched.borrow_and_update().clone();
             let _ = SyncStatusChanged(now).emit(&handle);
+            if let Err(error) = crate::debt::observe(&observed).await {
+                tracing::warn!(%error, "debt prompts not updated");
+            }
             let _ = DataChanged.emit(&handle);
         }
     });
