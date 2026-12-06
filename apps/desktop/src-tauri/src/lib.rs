@@ -6,6 +6,8 @@ mod app;
 pub mod auth;
 pub mod commands;
 pub mod config;
+pub mod copy;
+pub mod device;
 pub mod error;
 pub mod lifecycle;
 pub mod realtime;

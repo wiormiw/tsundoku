@@ -26,11 +26,14 @@ export const commands = {
 	 */
 	setApiBaseUrl: (url: string, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("set_api_base_url", { url }, options)),
 	cancelRequest: (requestId: string, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("cancel_request", { requestId }, options)),
+	deviceSettings: (options?: InvokeOptions) => typedError<DeviceSettings, AppError>(__TAURI_INVOKE("device_settings", undefined, options)),
+	setDeviceSettings: (settings: DeviceSettings, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("set_device_settings", { settings }, options)),
 };
 
 /** Events */
 export const events = {
 	dataChanged: makeEvent<DataChanged, DataChanged>("data-changed"),
+	deviceSettingsChanged: makeEvent<DeviceSettingsChanged, DeviceSettingsChanged>("device-settings-changed"),
 	draftUpdated: makeEvent<DraftUpdated, DraftUpdated>("draft-updated"),
 	sessionChanged: makeEvent<SessionChanged_Serialize, SessionChanged_Deserialize>("session-changed"),
 	signInFailed: makeEvent<SignInFailed, SignInFailed>("sign-in-failed"),
@@ -47,8 +50,23 @@ export type ActivitySummary = {
 
 export type AppError = { kind: "signedOut" } | { kind: "offline" } | { kind: "cancelled" } | { kind: "api"; status: number; code: string; detail: string } | { kind: "unsyncedFacts"; count: number } | { kind: "invalidInput"; message: string } | { kind: "store"; message: string } | { kind: "keychain"; message: string } | { kind: "internal"; message: string };
 
+export type CoachVoice = "firm" | "strict" | "calm";
+
 /**  Local data changed (a sync finished or a log was made): read again. */
 export type DataChanged = null;
+
+export type DeviceSettings = {
+	theme: Theme,
+	coachVoice: CoachVoice,
+	/**  Local time, `HH:MM`. */
+	morningReminder: string,
+	eveningReminder: string,
+	quickLogShortcut: string,
+	startAtLogin: boolean,
+};
+
+/**  The device settings were saved (theme, voice, reminders, shortcut): apply them. */
+export type DeviceSettingsChanged = DeviceSettings;
 
 export type DraftUpdated = {
 	goalId: string,
@@ -114,6 +132,8 @@ export type SyncStatus_Serialize = {
 	lastOk: string | null,
 	pending: number,
 };
+
+export type Theme = "dark" | "light" | "system";
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {

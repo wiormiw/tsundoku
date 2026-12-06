@@ -15,6 +15,7 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::auth::{AuthService, SessionView};
+use crate::device::{self, DeviceSettings};
 use crate::error::AppError;
 use crate::lifecycle::Supervisor;
 use crate::scheduler::{SyncStatus, SyncTrigger, Trigger};
@@ -40,6 +41,10 @@ pub struct DraftUpdated {
     pub goal_id: String,
     pub state: String,
 }
+
+/// The device settings were saved (theme, voice, reminders, shortcut): apply them.
+#[derive(Debug, Clone, Serialize, specta::Type, tauri_specta::Event)]
+pub struct DeviceSettingsChanged(pub DeviceSettings);
 
 /// A Google sign-in that came back through the deep link and failed.
 #[derive(Debug, Clone, Serialize, specta::Type, tauri_specta::Event)]
@@ -327,6 +332,24 @@ pub async fn set_api_base_url(state: State<'_, AppState>, url: String) -> Result
 
 #[tauri::command]
 #[specta::specta]
+pub async fn device_settings(state: State<'_, AppState>) -> Result<DeviceSettings, AppError> {
+    device::load(&state.store).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn set_device_settings(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    settings: DeviceSettings,
+) -> Result<(), AppError> {
+    device::save(&state.store, &settings).await?;
+    let _ = DeviceSettingsChanged(settings).emit(&app);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn cancel_request(
     state: State<'_, AppState>,
     request_id: String,
@@ -351,6 +374,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             api_base_url,
             set_api_base_url,
             cancel_request,
+            device_settings,
+            set_device_settings,
         ])
         .events(tauri_specta::collect_events![
             SessionChanged,
@@ -358,6 +383,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             DataChanged,
             DraftUpdated,
             SignInFailed,
+            DeviceSettingsChanged,
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }
