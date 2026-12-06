@@ -1,7 +1,7 @@
 """The app factory. The lifespan is the composition root: it builds the engine, registers its close,
 and says ready only once the model is loaded."""
 
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -23,7 +23,7 @@ def create_app(
     lifecycle = lifecycle or Lifecycle(settings.shutdown_timeout_s)
 
     @asynccontextmanager
-    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         built = engine(settings)
         app.state.engine = built
         lifecycle.on_shutdown("engine", built.close)
