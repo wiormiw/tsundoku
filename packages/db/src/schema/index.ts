@@ -6,3 +6,4 @@ export * from './facts.ts';
 export * from './goals.ts';
 export * from './outbox.ts';
 export * from './planner.ts';
+export * from './trials.ts';

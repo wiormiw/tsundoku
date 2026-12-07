@@ -1,0 +1,687 @@
+{
+	"type": "diff",
+	"version": "9",
+	"dialect": "postgres",
+	"id": "3c58f02f-fb43-4a40-bfbb-9069febb9c79",
+	"prevIds": ["ace26767-3c45-4bfd-b9f2-ab54e0e29782"],
+	"footprints": [
+		{
+			"statementType": "create_table",
+			"statementTarget": ["table", "public", "milestone_help"],
+			"writes": [
+				"s|tbl|public.milestone_help",
+				"n|tbl|public.milestone_help",
+				"e|tbl|public.milestone_help",
+				"n|rel|public.milestone_help",
+				"n|type|public.milestone_help",
+				"n|rel|public.milestone_help_pkey"
+			],
+			"reads": ["n|sch|public"]
+		},
+		{
+			"statementType": "create_table",
+			"statementTarget": ["table", "public", "trial_attempt"],
+			"writes": [
+				"s|tbl|public.trial_attempt",
+				"n|tbl|public.trial_attempt",
+				"e|tbl|public.trial_attempt",
+				"n|rel|public.trial_attempt",
+				"n|type|public.trial_attempt",
+				"n|rel|public.trial_attempt_pkey"
+			],
+			"reads": ["n|sch|public"]
+		},
+		{
+			"statementType": "create_index",
+			"statementTarget": ["index", "public", "trial_attempt", "trial_attempt_open_uq"],
+			"writes": [
+				"s|idx|public.trial_attempt_open_uq",
+				"n|idx|public.trial_attempt_open_uq",
+				"e|idx|public.trial_attempt_open_uq",
+				"n|rel|public.trial_attempt_open_uq"
+			],
+			"reads": [
+				"n|tbl|public.trial_attempt",
+				"n|sch|public",
+				"n|col|public.trial_attempt.goal_id",
+				"n|col|public.trial_attempt.milestone_id"
+			]
+		},
+		{
+			"statementType": "create_index",
+			"statementTarget": ["index", "public", "trial_attempt", "trial_attempt_user_started_idx"],
+			"writes": [
+				"s|idx|public.trial_attempt_user_started_idx",
+				"n|idx|public.trial_attempt_user_started_idx",
+				"e|idx|public.trial_attempt_user_started_idx",
+				"n|rel|public.trial_attempt_user_started_idx"
+			],
+			"reads": [
+				"n|tbl|public.trial_attempt",
+				"n|sch|public",
+				"n|col|public.trial_attempt.user_id",
+				"n|col|public.trial_attempt.started_at"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "milestone_help"],
+			"writes": [
+				"s|fk|public.milestone_help.milestone_help_user_id_user_id_fkey",
+				"n|fk|public.milestone_help.milestone_help_user_id_user_id_fkey",
+				"e|fk|public.milestone_help.milestone_help_user_id_user_id_fkey",
+				"n|con|public.milestone_help.milestone_help_user_id_user_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.milestone_help",
+				"n|sch|public",
+				"n|tbl|public.user",
+				"n|sch|public",
+				"n|col|public.milestone_help.user_id",
+				"n|col|public.user.id",
+				"e|uniqueness|public.user.id"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "milestone_help"],
+			"writes": [
+				"s|fk|public.milestone_help.milestone_help_goal_user_fk",
+				"n|fk|public.milestone_help.milestone_help_goal_user_fk",
+				"e|fk|public.milestone_help.milestone_help_goal_user_fk",
+				"n|con|public.milestone_help.milestone_help_goal_user_fk"
+			],
+			"reads": [
+				"n|tbl|public.milestone_help",
+				"n|sch|public",
+				"n|tbl|public.goal",
+				"n|sch|public",
+				"n|col|public.milestone_help.goal_id",
+				"n|col|public.milestone_help.user_id",
+				"n|col|public.goal.id",
+				"n|col|public.goal.user_id",
+				"e|uniqueness|public.goal.id.user_id"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "trial_attempt"],
+			"writes": [
+				"s|fk|public.trial_attempt.trial_attempt_user_id_user_id_fkey",
+				"n|fk|public.trial_attempt.trial_attempt_user_id_user_id_fkey",
+				"e|fk|public.trial_attempt.trial_attempt_user_id_user_id_fkey",
+				"n|con|public.trial_attempt.trial_attempt_user_id_user_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.trial_attempt",
+				"n|sch|public",
+				"n|tbl|public.user",
+				"n|sch|public",
+				"n|col|public.trial_attempt.user_id",
+				"n|col|public.user.id",
+				"e|uniqueness|public.user.id"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "trial_attempt"],
+			"writes": [
+				"s|fk|public.trial_attempt.trial_attempt_goal_user_fk",
+				"n|fk|public.trial_attempt.trial_attempt_goal_user_fk",
+				"e|fk|public.trial_attempt.trial_attempt_goal_user_fk",
+				"n|con|public.trial_attempt.trial_attempt_goal_user_fk"
+			],
+			"reads": [
+				"n|tbl|public.trial_attempt",
+				"n|sch|public",
+				"n|tbl|public.goal",
+				"n|sch|public",
+				"n|col|public.trial_attempt.goal_id",
+				"n|col|public.trial_attempt.user_id",
+				"n|col|public.goal.id",
+				"n|col|public.goal.user_id",
+				"e|uniqueness|public.goal.id.user_id"
+			]
+		},
+		{
+			"statementType": "create_policy",
+			"statementTarget": ["table", "public", "milestone_help"],
+			"writes": [
+				"s|pol|public.milestone_help.milestone_help_owner",
+				"n|pol|public.milestone_help.milestone_help_owner",
+				"e|pol|public.milestone_help.milestone_help_owner"
+			],
+			"reads": [
+				"n|tbl|public.milestone_help",
+				"n|sch|public",
+				"n|role|tsundoku_app",
+				"e|rls|public.milestone_help"
+			]
+		},
+		{
+			"statementType": "create_policy",
+			"statementTarget": ["table", "public", "trial_attempt"],
+			"writes": [
+				"s|pol|public.trial_attempt.trial_attempt_owner",
+				"n|pol|public.trial_attempt.trial_attempt_owner",
+				"e|pol|public.trial_attempt.trial_attempt_owner"
+			],
+			"reads": [
+				"n|tbl|public.trial_attempt",
+				"n|sch|public",
+				"n|role|tsundoku_app",
+				"e|rls|public.trial_attempt"
+			]
+		}
+	],
+	"deltas": [
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"name": "milestone_help",
+				"isRlsEnabled": true,
+				"entityType": "tables"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"name": "trial_attempt",
+				"isRlsEnabled": true,
+				"entityType": "tables"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "milestone_help",
+				"name": "goal_id",
+				"type": "uuid",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "milestone_help",
+				"name": "milestone_id",
+				"type": "uuid",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "milestone_help",
+				"name": "user_id",
+				"type": "uuid",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "milestone_help",
+				"name": "count",
+				"type": "integer",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "0",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "trial_attempt",
+				"name": "id",
+				"type": "uuid",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "trial_attempt",
+				"name": "user_id",
+				"type": "uuid",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "trial_attempt",
+				"name": "goal_id",
+				"type": "uuid",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "trial_attempt",
+				"name": "milestone_id",
+				"type": "uuid",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "trial_attempt",
+				"name": "state",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "trial_attempt",
+				"name": "rubric",
+				"type": "jsonb",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "trial_attempt",
+				"name": "explanation",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "''",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "trial_attempt",
+				"name": "evidence",
+				"type": "jsonb",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "trial_attempt",
+				"name": "followups",
+				"type": "jsonb",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "trial_attempt",
+				"name": "result",
+				"type": "jsonb",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "trial_attempt",
+				"name": "self_scored",
+				"type": "boolean",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "false",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "trial_attempt",
+				"name": "provider",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "trial_attempt",
+				"name": "started_at",
+				"type": "timestamp with time zone",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "trial_attempt",
+				"name": "submitted_at",
+				"type": "timestamp with time zone",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "trial_attempt",
+				"name": "time_taken_s",
+				"type": "integer",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "trial_attempt",
+				"name": "trial_attempt_open_uq",
+				"nameExplicit": true,
+				"columns": [
+					{
+						"value": "goal_id",
+						"isExpression": false,
+						"asc": true,
+						"nullsFirst": false,
+						"opclass": null
+					},
+					{
+						"value": "milestone_id",
+						"isExpression": false,
+						"asc": true,
+						"nullsFirst": false,
+						"opclass": null
+					}
+				],
+				"isUnique": true,
+				"where": "state in ('drafting', 'asking', 'answering', 'grading', 'grading_failed')",
+				"with": "",
+				"method": "btree",
+				"concurrently": false,
+				"entityType": "indexes"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "trial_attempt",
+				"name": "trial_attempt_user_started_idx",
+				"nameExplicit": true,
+				"columns": [
+					{
+						"value": "user_id",
+						"isExpression": false,
+						"asc": true,
+						"nullsFirst": false,
+						"opclass": null
+					},
+					{
+						"value": "started_at",
+						"isExpression": false,
+						"asc": true,
+						"nullsFirst": false,
+						"opclass": null
+					}
+				],
+				"isUnique": false,
+				"where": null,
+				"with": "",
+				"method": "btree",
+				"concurrently": false,
+				"entityType": "indexes"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "milestone_help",
+				"name": "milestone_help_user_id_user_id_fkey",
+				"nameExplicit": false,
+				"columns": ["user_id"],
+				"schemaTo": "public",
+				"tableTo": "user",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "CASCADE",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "milestone_help",
+				"name": "milestone_help_goal_user_fk",
+				"nameExplicit": true,
+				"columns": ["goal_id", "user_id"],
+				"schemaTo": "public",
+				"tableTo": "goal",
+				"columnsTo": ["id", "user_id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "CASCADE",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "trial_attempt",
+				"name": "trial_attempt_user_id_user_id_fkey",
+				"nameExplicit": false,
+				"columns": ["user_id"],
+				"schemaTo": "public",
+				"tableTo": "user",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "CASCADE",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "trial_attempt",
+				"name": "trial_attempt_goal_user_fk",
+				"nameExplicit": true,
+				"columns": ["goal_id", "user_id"],
+				"schemaTo": "public",
+				"tableTo": "goal",
+				"columnsTo": ["id", "user_id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "CASCADE",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "milestone_help",
+				"name": "milestone_help_pkey",
+				"columns": ["goal_id", "milestone_id"],
+				"nameExplicit": false,
+				"entityType": "pks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "trial_attempt",
+				"name": "trial_attempt_pkey",
+				"columns": ["id"],
+				"nameExplicit": false,
+				"entityType": "pks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "trial_attempt",
+				"name": "trial_attempt_state_check",
+				"value": "state in ('drafting', 'asking', 'answering', 'grading', 'passed', 'not_yet', 'grading_failed')",
+				"entityType": "checks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "milestone_help",
+				"name": "milestone_help_owner",
+				"as": "PERMISSIVE",
+				"for": "ALL",
+				"roles": ["tsundoku_app"],
+				"using": "user_id = nullif(current_setting('app.user_id', true), '')::uuid",
+				"withCheck": "user_id = nullif(current_setting('app.user_id', true), '')::uuid",
+				"entityType": "policies"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "trial_attempt",
+				"name": "trial_attempt_owner",
+				"as": "PERMISSIVE",
+				"for": "ALL",
+				"roles": ["tsundoku_app"],
+				"using": "user_id = nullif(current_setting('app.user_id', true), '')::uuid",
+				"withCheck": "user_id = nullif(current_setting('app.user_id', true), '')::uuid",
+				"entityType": "policies"
+			}
+		}
+	]
+}

@@ -15,3 +15,4 @@ export * from './progress.ts';
 export * from './realtime.ts';
 export * from './sync-scenario.ts';
 export * from './sync.ts';
+export * from './trials.ts';
