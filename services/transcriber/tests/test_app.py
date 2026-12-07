@@ -126,11 +126,14 @@ def test_logs_are_json_lines_with_the_request_id(capsys) -> None:  # type: ignor
     assert all(line["service"] == "tsundoku-transcriber" for line in lines)
 
 
-def test_a_client_that_hangs_up_cancels_the_work() -> None:
+def test_a_client_that_hangs_up_cancels_the_work(capsys) -> None:  # type: ignore[no-untyped-def]
     import socket
 
     import uvicorn
 
+    from transcriber.logs import configure_logging
+
+    configure_logging("INFO", as_json=True)
     fake = FakeEngine(delay_s=30)
     app = create_app(Settings(), engine=lambda _: fake)  # type: ignore[arg-type,return-value]
     server = uvicorn.Server(uvicorn.Config(app, port=0, log_config=None, lifespan="on"))
@@ -154,3 +157,10 @@ def test_a_client_that_hangs_up_cancels_the_work() -> None:
     assert fake.cancelled.wait(2)
     server.should_exit = True
     thread.join(5)
+    # The hang-up is no failure of ours: no unhandled error, no 500 in the request line.
+    lines = [
+        json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")
+    ]
+    assert not [line for line in lines if line["level"] == "error"]
+    assert [line for line in lines if line["msg"] == "request"]
+    assert all(line.get("status") != 500 for line in lines)

@@ -1,6 +1,7 @@
 """The routes: probes, and speech to text in OpenAI's shape so callers need no change."""
 
 import asyncio
+import contextlib
 import tempfile
 from collections.abc import Awaitable
 from typing import Annotated
@@ -54,8 +55,13 @@ async def _unless_gone[T](request: Request, work: Awaitable[T]) -> T:
         gone.cancel()
         if not job.done():
             job.cancel()
+            # cancel() only asks: until the job has run its cleanup it is neither done nor
+            # cancelled, and reading it raises InvalidStateError.
+            with contextlib.suppress(asyncio.CancelledError):
+                await job
     if job.cancelled():
-        raise asyncio.CancelledError("client closed the request")
+        # Nobody reads it; it keeps the hang-up out of the error log and off the 500s.
+        raise ProblemError(499, "common.request.cancelled", "Cancelled", "The client hung up.")
     return job.result()
 
 
