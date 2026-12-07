@@ -16,12 +16,23 @@ little of it every day, and makes skipping cost something without making the pla
   large the plan goes bankrupt and is revised, with a cost.
 - **Retrospective.** At the end of the range you look back and judge the goal honestly.
 - **No early exit.** Once a goal starts, you finish it.
+- **Trials.** A milestone can end with a trial that proves it was learned, not only attended: you
+  explain the idea as if teaching a junior and show it (your code, your own figures, or a worked
+  answer), optionally against a clock that does not pause. A grader asks two or three follow-up
+  questions about the weakest parts, then scores the fixed four criteria (correct, complete, limits,
+  follow-ups) and the milestone's own, each met, partly or not met, quoting your words for every
+  score. It passes at 70 with nothing unmet; "Not yet" lists what to practise, and you can retry at
+  any time. Passed explanations stay as lessons. With the AI off you score yourself, marked
+  self-scored.
+- **Help when stuck.** On a hard activity, "I'm stuck" climbs a ladder one rung at a time: a nudge,
+  the approach, the full explanation. Hints are kept for a day and never count toward a trial.
 
 ### AI
 
 The AI is an optional helper on a free tier: Groq with a Qwen model first, an OpenRouter free
-model as the fallback. It only drafts and revises plans, from your own words or from a YouTube or
-Instagram video, and nothing starts until you approve it. Tsundoku works with the AI switched off or
+model as the fallback. It drafts and revises plans, from your own words or from a YouTube or Instagram
+video, and nothing starts until you approve it; it also grades trials (temperature 0, a quote for
+every score) and writes hints. Your figures go to it only inside a trial you hand in. Tsundoku works with the AI switched off or
 out of quota: you write the plan yourself. Prompts are never logged.
 
 ## Engine
@@ -112,7 +123,7 @@ costs the folds.
 The backend is complete: accounts, goals and plans, the journal, sync, live updates, background jobs,
 AI drafts, retrospectives, reminders, and a setup for one server. The desktop app is complete: sign-in,
 the local store, sync and live updates, and its screens (Today, goals with plan, calendar and stats,
-the goal wizard, revisions, the retrospective, settings), plus the tray, quick log and reminders. The
+the goal wizard, revisions, the retrospective, trials and help when stuck, settings), plus the tray, quick log and reminders. The
 Android app is next.
 
 ## Run the backend locally
