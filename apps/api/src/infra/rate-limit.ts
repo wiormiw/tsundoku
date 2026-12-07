@@ -13,6 +13,8 @@ export const AUTH_RATE_LIMIT_PREFIX = 'ratelimit:auth:';
 export const DRAFT_RATE_LIMIT_PREFIX = 'ratelimit:draft:';
 /** The namespace of each user's daily trial attempts. */
 export const TRIAL_RATE_LIMIT_PREFIX = 'ratelimit:trial:';
+/** The namespace of each user's daily hints. */
+export const HELP_RATE_LIMIT_PREFIX = 'ratelimit:help:';
 
 /**
  * A token bucket per key: `max` tokens, refilled at `max / window` per second, one taken per

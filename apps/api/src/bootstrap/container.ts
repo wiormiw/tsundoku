@@ -18,11 +18,13 @@ import {
 	createRateLimitStore,
 	DRAFT_RATE_LIMIT_PREFIX,
 	TRIAL_RATE_LIMIT_PREFIX,
+	HELP_RATE_LIMIT_PREFIX,
 } from '#src/infra/rate-limit.ts';
 import { createTranscripts } from '#src/infra/transcripts.ts';
 import { createStateCache, stateCachePrefix } from '#src/infra/state-cache.ts';
 import { RealtimeHub } from '#src/infra/realtime-hub.ts';
 import { createTicketStore } from '#src/infra/realtime-tickets.ts';
+import { createHintStore } from '#src/infra/hints.ts';
 import { RuntimeMetrics } from '#src/infra/runtime-metrics.ts';
 import { Valkey } from '#src/infra/valkey.ts';
 import { WorkerPool } from '#src/infra/worker-pool.ts';
@@ -141,6 +143,14 @@ export function buildContainer(env: Env, clock: Clock = systemClock) {
 					timeoutMs: env.RATE_LIMIT_TIMEOUT_MS,
 				}),
 			)
+			.registerFactory('helpLimit', (c) =>
+				createRateLimitStore(c.get('valkey'), {
+					prefix: HELP_RATE_LIMIT_PREFIX,
+					logger: c.get('logger'),
+					timeoutMs: env.RATE_LIMIT_TIMEOUT_MS,
+				}),
+			)
+			.registerFactory('hints', (c) => createHintStore(c.get('valkey')))
 			.registerFactory('llm', (c) =>
 				createLlm({
 					providers: llm,
@@ -228,6 +238,7 @@ export function buildContainer(env: Env, clock: Clock = systemClock) {
 							'reminder.send': env.JOB_TIMEOUT_MS,
 							'trial.followups': env.DRAFT_TIMEOUT_MS,
 							'trial.grade': env.DRAFT_TIMEOUT_MS,
+							'help.hint': env.DRAFT_TIMEOUT_MS,
 						},
 						pollMs: env.OUTBOX_POLL_MS,
 						batch: env.OUTBOX_BATCH,

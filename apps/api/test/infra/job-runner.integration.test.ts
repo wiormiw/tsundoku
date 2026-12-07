@@ -52,6 +52,7 @@ function startRunner(goalId: string, handler: Recompute, over: Partial<JobRunner
 			'reminder.send': 5000,
 			'trial.followups': 5000,
 			'trial.grade': 5000,
+			'help.hint': 5000,
 		},
 		pollMs: 20,
 		batch: defaults.OUTBOX_BATCH,
@@ -67,6 +68,7 @@ function startRunner(goalId: string, handler: Recompute, over: Partial<JobRunner
 		'reminder.send': async () => ok(undefined),
 		'trial.followups': async () => ok(undefined),
 		'trial.grade': async () => ok(undefined),
+		'help.hint': async () => ok(undefined),
 	});
 	return { runner, lifecycle };
 }

@@ -18,6 +18,8 @@ export const JOB_PAYLOADS = {
 	'trial.followups': v.object({ userId: Uuid, attemptId: Uuid }),
 	/** Grades an answered trial attempt with the AI. */
 	'trial.grade': v.object({ userId: Uuid, attemptId: Uuid }),
+	/** Writes one hint for a stuck activity; the request itself waits in Valkey. */
+	'help.hint': v.object({ userId: Uuid, requestId: Uuid }),
 	/** Mails one reminder and books the next; without a slot it only books. */
 	'reminder.send': v.object({
 		userId: Uuid,

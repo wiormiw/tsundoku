@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { OPEN_ATTEMPT_STATES, type TrialAttemptState } from '@tsundoku/contracts';
 import { milestoneHelp, trialAttempt, userSettings, type Tx } from '@tsundoku/db';
 import type { AttemptRow } from '#src/modules/trials/trials.types.ts';
@@ -118,4 +118,20 @@ export async function helpCounts(
 		.where(and(eq(milestoneHelp.userId, userId), eq(milestoneHelp.goalId, goalId)))
 		.orderBy(asc(milestoneHelp.milestoneId));
 	return new Map(rows.map((r) => [r.milestoneId, r.count]));
+}
+
+/** One more time help was asked for on the milestone. */
+export async function countHelp(
+	tx: Tx,
+	userId: string,
+	goalId: string,
+	milestoneId: string,
+): Promise<void> {
+	await tx
+		.insert(milestoneHelp)
+		.values({ userId, goalId, milestoneId, count: 1 })
+		.onConflictDoUpdate({
+			target: [milestoneHelp.goalId, milestoneHelp.milestoneId],
+			set: { count: sql`${milestoneHelp.count} + 1` },
+		});
 }

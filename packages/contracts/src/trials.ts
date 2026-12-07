@@ -178,3 +178,8 @@ export const ModelGrade = v.object({
 	practise: v.optional(v.array(said), []),
 });
 export type ModelGrade = v.InferOutput<typeof ModelGrade>;
+
+export const ModelHint = v.object({
+	hint: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(6000)),
+});
+export type ModelHint = v.InferOutput<typeof ModelHint>;

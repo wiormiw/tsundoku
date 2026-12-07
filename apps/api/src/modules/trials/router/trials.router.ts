@@ -1,6 +1,8 @@
 import { Hono } from 'hono';
 import {
 	AnswersBody,
+	HelpBody,
+	HelpView,
 	SaveAttemptBody,
 	SelfScoreBody,
 	TrialAttemptView,
@@ -12,8 +14,10 @@ import { jsonBody } from '#src/middleware/validate.ts';
 import type { TrialsModuleDeps } from '#src/modules/trials/trials.types.ts';
 import { answerAttempt } from '#src/modules/trials/use-cases/answer-attempt.ts';
 import { discardAttempt } from '#src/modules/trials/use-cases/discard-attempt.ts';
+import { getHelp } from '#src/modules/trials/use-cases/get-help.ts';
 import { getRecord } from '#src/modules/trials/use-cases/get-record.ts';
 import { regradeAttempt } from '#src/modules/trials/use-cases/regrade-attempt.ts';
+import { requestHelp } from '#src/modules/trials/use-cases/request-help.ts';
 import { saveAttempt } from '#src/modules/trials/use-cases/save-attempt.ts';
 import { selfScoreAttempt } from '#src/modules/trials/use-cases/self-score-attempt.ts';
 import { startAttempt } from '#src/modules/trials/use-cases/start-attempt.ts';
@@ -66,6 +70,17 @@ export function trialsRouter(deps: TrialsModuleDeps) {
 			const { user } = requireUser(c);
 			const input = { userId: user.id, attemptId: c.req.param('aid'), body: c.req.valid('json') };
 			return respond(c, await selfScoreAttempt(deps, input, c.var.signal), TrialAttemptView);
+		})
+		.post('/goals/:id/activities/:aid/help', signedIn, jsonBody(HelpBody), async (c) => {
+			const { user } = requireUser(c);
+			const { id: goalId, aid: activityId } = c.req.param();
+			const input = { userId: user.id, goalId, activityId, body: c.req.valid('json') };
+			return respond(c, await requestHelp(deps, input, c.var.signal), HelpView, 202);
+		})
+		.get('/help/:rid', signedIn, async (c) => {
+			const { user } = requireUser(c);
+			const input = { userId: user.id, requestId: c.req.param('rid') };
+			return respond(c, await getHelp(deps, input, c.var.signal), HelpView);
 		})
 		.delete('/attempts/:aid', signedIn, async (c) => {
 			const { user } = requireUser(c);

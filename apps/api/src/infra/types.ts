@@ -319,6 +319,13 @@ export interface TicketStore {
 	take(ticket: string, signal: AbortSignal): Promise<string | undefined>;
 }
 
+/** Short-lived text by key, gone after its ttl: hints for a stuck activity, kept a day. */
+export interface HintStore {
+	put(key: string, value: string, ttlS: number, signal: AbortSignal): Promise<void>;
+	/** Undefined once its ttl has passed, or never put. */
+	get(key: string, signal: AbortSignal): Promise<string | undefined>;
+}
+
 /** What the hub needs of a Bun socket. Compared by identity, so it is always the raw socket. */
 export type HubSocket = Pick<ServerWebSocket<unknown>, 'send' | 'close'>;
 

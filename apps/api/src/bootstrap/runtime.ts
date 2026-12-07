@@ -125,6 +125,10 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 			passMark: env.TRIAL_PASS_MARK,
 			followups: env.TRIAL_FOLLOWUPS,
 			dailyMax: env.TRIAL_DAILY_MAX,
+			helpLimit: container.get('helpLimit'),
+			helpDailyMax: env.HELP_DAILY_MAX,
+			helpTtlS: env.HELP_TTL_S,
+			hints: container.get('hints'),
 		};
 
 		const app = createApp({

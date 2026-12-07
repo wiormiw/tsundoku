@@ -6,6 +6,7 @@ import type { WorkerPool } from '#src/infra/worker-pool.ts';
 import type { TrialsModuleDeps } from '#src/modules/trials/trials.types.ts';
 import { engine } from '../../support/engine.ts';
 import { defaults } from '../../support/env.ts';
+import { memoryHints } from '../../support/hints.ts';
 import { unlimited } from '../../support/rate-limit.ts';
 import {
 	app,
@@ -112,6 +113,10 @@ export function trialsWorld(
 		publish: (_user, event) => void sent.push(event),
 		llm: model.llm,
 		limit: unlimited,
+		helpLimit: unlimited,
+		hints: memoryHints(clock),
+		helpDailyMax: defaults.HELP_DAILY_MAX,
+		helpTtlS: defaults.HELP_TTL_S,
 		providers: ['primary', 'fallback'],
 		passMark: defaults.TRIAL_PASS_MARK,
 		followups: defaults.TRIAL_FOLLOWUPS,
