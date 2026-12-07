@@ -97,3 +97,12 @@ export function localIssues(plan: Curriculum): Issue[] {
 export function issuesFor(id: string, issues: Issue[]): string[] {
 	return issues.filter((i) => i.id === id || i.areaId === id).map((i) => i.message);
 }
+
+/** The API's limit on areas open at once, across goals (`MAX_GOAL_AREAS` in contracts). */
+export const MAX_GOAL_AREAS = 3;
+
+/** How many areas a new goal may still have: ended goals free theirs. */
+export function areasLeft(goals: { status: string; areas: unknown[] }[]): number {
+	const open = goals.filter((g) => g.status !== 'ended').reduce((n, g) => n + g.areas.length, 0);
+	return Math.max(0, MAX_GOAL_AREAS - open);
+}

@@ -6,6 +6,7 @@
 	import X from '@lucide/svelte/icons/x';
 	import { commands, type DraftView, type GoalInfo } from '../lib/bindings.ts';
 	import {
+		areasLeft,
 		asCurriculum,
 		blankMilestone,
 		localIssues,
@@ -33,6 +34,8 @@
 	let busy = $state(false);
 	let llmEnabled = $state(false);
 	let resuming = $state(false);
+	// Areas a new goal may still take (the API allows three open across goals).
+	let left = $state(3);
 
 	// Step 1
 	let title = $state('');
@@ -50,6 +53,9 @@
 	onMount(() => {
 		void call((id) => commands.accountSettings(id)).then((answer) => {
 			llmEnabled = answer.status === 'ok' && answer.data.llmEnabled;
+		});
+		void commands.goalPages().then((answer) => {
+			if (answer.status === 'ok') left = areasLeft(answer.data.map((p) => p.goal));
 		});
 		const resume = router.route.params.goal;
 		if (resume) void reopen(resume);
@@ -179,6 +185,9 @@
 
 	{#if resuming}
 		<div class="skeleton" style:height="160px"></div>
+	{:else if step === 1 && left === 0}
+		<p class="secondary">Your goals hold all three areas. A goal frees its areas when it ends</p>
+		<a class="btn" href="#/goals">Back to goals</a>
 	{:else if step === 1}
 		<form class="form" onsubmit={create}>
 			<label class="stack">
@@ -186,7 +195,7 @@
 				<input class="field" bind:value={title} placeholder="A backend engineer who ships" required />
 			</label>
 			<fieldset class="stack">
-				<legend class="label">Areas, one to three</legend>
+				<legend class="label">Areas, {left === 1 ? 'one' : `one to ${left}`}</legend>
 				{#each areaNames as _, i (i)}
 					<div class="area">
 						<input class="field" aria-label="Area {i + 1}" bind:value={areaNames[i]} placeholder="Databases" />
@@ -195,7 +204,7 @@
 						{/if}
 					</div>
 				{/each}
-				{#if areaNames.length < 3}
+				{#if areaNames.length < left}
 					<button type="button" class="btn quiet small add" onclick={() => areaNames.push('')}><Plus size={16} strokeWidth={1.5} /> Add an area</button>
 				{/if}
 			</fieldset>

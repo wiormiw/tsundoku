@@ -1,4 +1,5 @@
-//! Who is signed in: the bearer token's home (the OS keychain), and the sign-in flows.
+//! Who is signed in: the bearer token's home (the OS keychain, else an owner-only file), and the
+//! sign-in flows.
 
 use std::sync::Mutex;
 
@@ -110,6 +111,95 @@ impl TokenVault for KeyringVault {
         }
         *self.cache() = Some(None);
         Ok(())
+    }
+}
+
+/// The fallback when no keychain answers (no Secret Service on this desktop): a JSON map from
+/// server to token in a file only its owner can read, as the gh CLI does. Weaker than a keychain:
+/// anyone who can read the home folder can read the token.
+pub struct FileVault {
+    path: std::path::PathBuf,
+    account: String,
+    lock: Mutex<()>,
+}
+
+impl FileVault {
+    pub fn new(path: std::path::PathBuf, account: &str) -> Self {
+        Self {
+            path,
+            account: account.into(),
+            lock: Mutex::new(()),
+        }
+    }
+
+    fn read(&self) -> Result<std::collections::BTreeMap<String, String>, AppError> {
+        match std::fs::read(&self.path) {
+            Ok(bytes) => serde_json::from_slice(&bytes).map_err(token_file),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Default::default()),
+            Err(e) => Err(token_file(e)),
+        }
+    }
+
+    /// Writes a sibling file created owner-only, then renames it over the old one, so a crash
+    /// never leaves a half-written file and the token is never readable by others, even briefly.
+    fn write(&self, tokens: &std::collections::BTreeMap<String, String>) -> Result<(), AppError> {
+        use std::io::Write;
+        let json = serde_json::to_vec(tokens).map_err(token_file)?;
+        let tmp = self.path.with_extension("tmp");
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let mut file = options.open(&tmp).map_err(token_file)?;
+        file.write_all(&json).map_err(token_file)?;
+        file.sync_all().map_err(token_file)?;
+        std::fs::rename(&tmp, &self.path).map_err(token_file)
+    }
+
+    fn guard(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+fn token_file(error: impl std::fmt::Display) -> AppError {
+    AppError::Keychain {
+        message: format!("token file: {error}"),
+    }
+}
+
+impl TokenVault for FileVault {
+    fn get(&self) -> Result<Option<String>, AppError> {
+        let _guard = self.guard();
+        Ok(self.read()?.remove(&self.account))
+    }
+
+    fn set(&self, token: &str) -> Result<(), AppError> {
+        let _guard = self.guard();
+        let mut tokens = self.read()?;
+        tokens.insert(self.account.clone(), token.into());
+        self.write(&tokens)
+    }
+
+    fn clear(&self) -> Result<(), AppError> {
+        let _guard = self.guard();
+        let mut tokens = self.read()?;
+        if tokens.remove(&self.account).is_some() {
+            self.write(&tokens)?;
+        }
+        Ok(())
+    }
+}
+
+/// The keychain when the platform has one, else the token file in `dir`.
+pub fn vault_for(dir: &std::path::Path, account: &str) -> std::sync::Arc<dyn TokenVault> {
+    match keyring::Entry::store_status() {
+        Ok(()) => std::sync::Arc::new(KeyringVault::new(account)),
+        Err(error) => {
+            tracing::warn!(%error, "no keychain; the token is kept in an owner-only file");
+            std::sync::Arc::new(FileVault::new(dir.join("token.json"), account))
+        }
     }
 }
 
@@ -454,6 +544,46 @@ mod tests {
     use std::sync::Arc;
     use std::time::Duration;
     use tokio_util::sync::CancellationToken;
+
+    fn token_file() -> std::path::PathBuf {
+        std::env::temp_dir().join(format!("tsundoku-token-{}.json", uuid::Uuid::now_v7()))
+    }
+
+    #[test]
+    fn file_vault_keeps_one_token_per_server_across_restarts() {
+        let path = token_file();
+        let a = FileVault::new(path.clone(), "http://a/");
+        let b = FileVault::new(path.clone(), "http://b/");
+        assert_eq!(a.get().unwrap(), None);
+        a.set("ta").unwrap();
+        b.set("tb").unwrap();
+        // A new instance reads what the last run wrote.
+        assert_eq!(
+            FileVault::new(path.clone(), "http://a/").get().unwrap(),
+            Some("ta".into())
+        );
+        a.clear().unwrap();
+        assert_eq!(
+            FileVault::new(path.clone(), "http://a/").get().unwrap(),
+            None
+        );
+        assert_eq!(
+            FileVault::new(path.clone(), "http://b/").get().unwrap(),
+            Some("tb".into())
+        );
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn file_vault_is_readable_by_its_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let path = token_file();
+        FileVault::new(path.clone(), "http://a/").set("t").unwrap();
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+        let _ = std::fs::remove_file(path);
+    }
 
     fn me() -> Result<Response, AppError> {
         ok(json!({

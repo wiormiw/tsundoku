@@ -161,7 +161,7 @@
 	}
 	.activities {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(140px, 200px) auto;
+		grid-template-columns: minmax(0, 1fr) auto;
 		column-gap: var(--sp-5);
 		list-style: none;
 		margin: 0;

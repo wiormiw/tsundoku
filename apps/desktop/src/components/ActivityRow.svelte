@@ -28,6 +28,8 @@
 		busy = false;
 	});
 
+	// A yes/no activity has no figure to count: it is done or not.
+	const binary = $derived(activity.unit === 'done');
 	const remaining = $derived(Math.max(0, activity.total - activity.loggedToday));
 	const figure = (n: number) => (Number.isInteger(n) ? String(n) : (Math.round(n * 10) / 10).toString());
 
@@ -65,9 +67,13 @@
 		<span>{activity.name}</span>
 	</div>
 	<div class="progress">
-		<span class="num figure">
-			{figure(shown.current)}<span class="muted">&nbsp;/ {amount(activity.total, activity.unit)}</span>
-		</span>
+		{#if binary}
+			<span class="figure">{activity.done ? 'Done' : 'Not done'}</span>
+		{:else}
+			<span class="num figure">
+				{figure(shown.current)}<span class="muted">&nbsp;/ {amount(activity.total, activity.unit)}</span>
+			</span>
+		{/if}
 		<FloorBar logged={activity.loggedToday} total={activity.total} debt={activity.debtDue} />
 		{#if activity.debtDue > 0}
 			<span class="debt">includes {amount(activity.debtDue, activity.unit)} of debt</span>
@@ -76,10 +82,10 @@
 	<div class="actions">
 		{#if remaining > 0 && !stale}
 			<button class="btn small" disabled={busy} onclick={() => log(remaining)}
-				>Log {amount(remaining, activity.unit)}</button
+				>{binary ? 'Mark done' : `Log ${amount(remaining, activity.unit)}`}</button
 			>
 		{/if}
-		<form onsubmit={logCustom}>
+		{#if !binary}<form onsubmit={logCustom}>
 			<input
 				class="field num"
 				inputmode="decimal"
@@ -87,7 +93,7 @@
 				aria-label="Log another amount of {activity.name}"
 				bind:value={custom}
 			/>
-		</form>
+		</form>{/if}
 	</div>
 	{#if error}<p class="issue">{error}</p>{/if}
 </li>
@@ -111,6 +117,8 @@
 		gap: var(--sp-3);
 		font-weight: 500;
 		min-width: 0;
+		/* Only a word too long for the line breaks ("savings/investments"); others wrap whole. */
+		overflow-wrap: break-word;
 	}
 	.open {
 		width: 12px;
@@ -122,9 +130,14 @@
 	.done .name > span:last-child {
 		color: var(--text-2);
 	}
+	/* The figure and bar sit under the name, indented past its mark; the buttons span both. */
 	.progress {
+		grid-column: 1;
+		grid-row: 2;
 		display: grid;
 		gap: var(--sp-1);
+		max-width: 360px;
+		padding-left: calc(12px + var(--sp-3));
 	}
 	.figure {
 		font-size: var(--fs-1);
@@ -134,6 +147,8 @@
 		color: var(--short);
 	}
 	.actions {
+		grid-column: 2;
+		grid-row: 1 / span 2;
 		display: flex;
 		gap: var(--sp-2);
 		justify-content: flex-end;
@@ -145,14 +160,21 @@
 	}
 	.issue {
 		grid-column: 1 / -1;
+		grid-row: 3;
 	}
 	@media (max-width: 52rem) {
 		li {
 			grid-template-columns: minmax(0, 1fr);
 			grid-column: auto;
 		}
+		.progress,
+		.actions {
+			grid-column: 1;
+			grid-row: auto;
+		}
 		.actions {
 			justify-content: flex-start;
+			padding-left: calc(12px + var(--sp-3));
 		}
 	}
 </style>

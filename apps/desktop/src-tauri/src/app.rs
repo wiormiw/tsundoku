@@ -11,7 +11,7 @@ use tauri_specta::Event;
 use tokio::sync::{Notify, watch};
 
 use crate::api::{ApiClient, HttpTransport};
-use crate::auth::{AuthService, KeyringVault, OnSession, TokenVault};
+use crate::auth::{AuthService, OnSession, TokenVault, vault_for};
 use crate::commands::{
     AppState, DataChanged, DeviceSettingsChanged, DraftUpdated, Inflight, SessionChanged,
     SignInFailed, SyncStatusChanged, specta_builder,
@@ -71,8 +71,8 @@ async fn start(handle: AppHandle, dir: &Path) -> Result<AppState, AppError> {
         message: format!("api_base_url: {e}"),
     })?;
     let transport = Arc::new(HttpTransport::new(base.clone(), config.http_timeout)?);
-    // One keychain entry per server, so pointing the app elsewhere never reuses a token.
-    let vault: Arc<dyn TokenVault> = Arc::new(KeyringVault::new(base.as_str()));
+    // One token per server, so pointing the app elsewhere never reuses a token.
+    let vault: Arc<dyn TokenVault> = vault_for(dir, base.as_str());
     let api = ApiClient::new(transport, vault);
     let supervisor = Arc::new(Supervisor::new());
     let engine = Arc::new(SyncEngine::new(

@@ -2,6 +2,7 @@
 	import { commands, type GoalPage } from '../lib/bindings.ts';
 	import { app } from '../lib/app.svelte.ts';
 	import { describe } from '../lib/errors.ts';
+	import { areasLeft, MAX_GOAL_AREAS } from '../lib/curriculum.ts';
 	import { shortDate } from '../lib/format.ts';
 	import States from '../components/States.svelte';
 
@@ -34,6 +35,9 @@
 		return `#/goals/${page.goal.id}/plan`;
 	}
 
+	// The API refuses a goal past three open areas; say so here, not after the wizard.
+	const full = $derived(pages !== null && areasLeft(pages.map((p) => p.goal)) === 0);
+
 	const view = $derived(
 		error ? 'error' : pages === null ? 'loading' : pages.length === 0 ? 'empty' : 'full',
 	);
@@ -42,8 +46,17 @@
 <div class="goals enter">
 	<header>
 		<h1>Goals</h1>
-		<a class="btn primary" href="#/goals/new">Create a goal</a>
+		{#if full}
+			<button class="btn primary" disabled aria-describedby="goals-full">Create a goal</button>
+		{:else}
+			<a class="btn primary" href="#/goals/new">Create a goal</a>
+		{/if}
 	</header>
+	{#if full}
+		<p id="goals-full" class="secondary full-note">
+			Your goals hold all {MAX_GOAL_AREAS} areas. A goal frees its areas when it ends
+		</p>
+	{/if}
 
 	<States state={view}>
 		{#snippet loading()}
@@ -104,6 +117,10 @@
 	.goals {
 		display: grid;
 		gap: var(--sp-6);
+	}
+	.full-note {
+		margin: calc(-1 * var(--sp-4)) 0 0;
+		text-align: right;
 	}
 	header {
 		display: flex;

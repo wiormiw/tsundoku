@@ -230,7 +230,8 @@ in each goal's timezone. On Linux the tray needs `libayatana-appindicator`; with
 without a tray and closing the window quits.
 
 You need Rust 1.94, the [Tauri prerequisites](https://tauri.app/start/prerequisites/) (on Linux
-`webkit2gtk-4.1`), and a Secret Service keyring (GNOME Keyring or KWallet) for the token.
+`webkit2gtk-4.1`), and preferably a Secret Service keyring (GNOME Keyring, KWallet or KeePassXC) for the
+token. Without one the token is kept in an owner-only file (`token.json`) in the app's data folder.
 
 ```
 bun run dev              # the API, in another terminal
