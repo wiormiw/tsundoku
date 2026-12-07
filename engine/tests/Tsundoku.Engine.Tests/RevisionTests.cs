@@ -72,4 +72,40 @@ public sealed class RevisionTests
         var plan = Plan();
         Codes(With(plan, 1, m => Replace(m, 0, a => a with { Unit = Unit.Reps })), plan, 0).ShouldBe([CurriculumIssueCodes.UnitChanged]);
     }
+
+    private static Trial Trial(string task = "Explain it") => new(task, TrialEvidence.Text, ["names the invariant"]);
+
+    private static Curriculum WithTrials() => With(With(Plan(), 0, m => m with { Trial = Trial() }), 1, m => m with { Trial = Trial() });
+
+    [Fact]
+    public void A_past_milestones_trial_cannot_change()
+    {
+        var plan = WithTrials();
+        var edited = With(plan, 0, m => m with { Trial = Trial("Something else") });
+        Codes(edited, plan, 10).ShouldBe([CurriculumIssueCodes.PastTrialChanged]);
+    }
+
+    [Fact]
+    public void A_past_milestones_trial_cannot_be_removed()
+    {
+        var plan = WithTrials();
+        Codes(With(plan, 0, m => m with { Trial = null }), plan, 10).ShouldBe([CurriculumIssueCodes.PastTrialChanged]);
+    }
+
+    [Fact]
+    public void A_past_milestones_trial_with_a_new_list_of_the_same_criteria_is_no_change()
+    {
+        var plan = WithTrials();
+        var copy = With(plan, 0, m => m with { Trial = m.Trial! with { Criteria = [.. m.Trial.Criteria] } });
+        Codes(copy, plan, 10, 0).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_remaining_milestones_trial_may_change_freely()
+    {
+        var plan = WithTrials();
+        var edited = With(plan, 1, m => m with { Trial = Trial("New") with { Criteria = ["x", "y"], TimeLimitMin = 20 } });
+        Codes(edited, plan, 10, 0).ShouldBeEmpty();
+        Codes(With(plan, 1, m => m with { Trial = null }), plan, 10, 0).ShouldBeEmpty();
+    }
 }

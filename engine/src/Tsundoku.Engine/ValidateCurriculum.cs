@@ -53,6 +53,13 @@ public static class CurriculumValidation
                 issues.Add(new(CurriculumIssueCodes.FloorExceedsStretch, "An activity floor is above its stretch.", Id: activity.Id));
         }
 
+        foreach (var milestone in areas.SelectMany(a => a.Milestones))
+        {
+            if (milestone.Trial is { } trial && !Sound(trial))
+                issues.Add(new(CurriculumIssueCodes.TrialInvalid,
+                    $"A trial needs a task, one to {Trial.MaxCriteria} criteria and a positive time limit if it has one.", Id: milestone.Id));
+        }
+
         foreach (var area in areas)
         {
             var days = area.Milestones.Sum(m => m.Days);
@@ -64,4 +71,10 @@ public static class CurriculumValidation
         }
         return issues;
     }
+
+    private static bool Sound(Trial trial) =>
+        !string.IsNullOrWhiteSpace(trial.Task)
+        && trial.Criteria.Count is >= 1 and <= Trial.MaxCriteria
+        && trial.Criteria.All(c => !string.IsNullOrWhiteSpace(c))
+        && trial.TimeLimitMin is null or >= 1;
 }

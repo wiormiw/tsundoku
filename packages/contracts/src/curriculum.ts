@@ -34,12 +34,32 @@ export const Activity = v.pipe(
 );
 export type Activity = v.InferOutput<typeof Activity>;
 
+/** What a trial's practice part takes: pasted code, typed figures, or a worked answer in prose. */
+export const TRIAL_EVIDENCE = ['code', 'figures', 'text'] as const;
+export type TrialEvidenceKind = (typeof TRIAL_EVIDENCE)[number];
+
+/** Every rubric starts with these, the same everywhere; a trial adds its own one to three. */
+export const FIXED_CRITERIA = ['correct', 'complete', 'limits', 'follow-ups'] as const;
+export type FixedCriterion = (typeof FIXED_CRITERIA)[number];
+
+const Filled = v.pipe(v.string(), v.trim(), v.minLength(1));
+
+/** What proves a milestone, planned with it so the bar is known from day one. */
+export const Trial = v.object({
+	task: Filled,
+	evidence: v.picklist(TRIAL_EVIDENCE),
+	criteria: v.pipe(v.array(Filled), v.minLength(1), v.maxLength(3)),
+	timeLimitMin: v.optional(PositiveInt),
+});
+export type Trial = v.InferOutput<typeof Trial>;
+
 export const Milestone = v.object({
 	id: Uuid,
 	title: v.pipe(v.string(), v.minLength(1)),
 	/** Active days the milestone covers. */
 	days: PositiveInt,
 	activities: v.pipe(v.array(Activity), v.minLength(1)),
+	trial: v.optional(Trial),
 });
 export type Milestone = v.InferOutput<typeof Milestone>;
 

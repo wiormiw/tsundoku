@@ -71,4 +71,22 @@ public sealed class WireShapeTests
         JsonSerializer.Serialize(JsonSerializer.Deserialize<Fact>(Envelope("activity.logged",
             """{"activityId":"00000000-0000-4000-8000-0000000000b1","amount":1}"""), TestJson.Options), options).ShouldNotContain("note");
     }
+
+    private static Milestone ReadMilestone(string extra) => JsonSerializer.Deserialize<Milestone>($$$"""
+        {"id":"00000000-0000-4000-8000-0000000000c1","title":"Core","days":10,"activities":[
+          {"id":"00000000-0000-4000-8000-0000000000b1","name":"A","unit":"done","floor":1,"stretch":1,"cadence":{"kind":"daily"}}]{{{extra}}}}
+        """, TestJson.Options)!;
+
+    [Fact]
+    public void A_milestone_reads_with_or_without_a_trial()
+    {
+        ReadMilestone("").Trial.ShouldBeNull();
+        var trial = ReadMilestone(""","trial":{"task":"t","evidence":"figures","criteria":["c"]}""").Trial.ShouldNotBeNull();
+        (trial.Evidence, trial.TimeLimitMin).ShouldBe((TrialEvidence.Figures, (int?)null));
+        ReadMilestone(""","trial":{"task":"t","evidence":"code","criteria":["c"],"timeLimitMin":30}""").Trial!.TimeLimitMin.ShouldBe(30);
+    }
+
+    [Fact]
+    public void A_milestone_without_a_trial_writes_no_trial_key() =>
+        JsonSerializer.Serialize(ReadMilestone(""), TestJson.Options).ShouldNotContain("trial");
 }

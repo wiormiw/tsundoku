@@ -30,6 +30,12 @@ public static class RevisionValidation
                 if (i < next.Milestones.Count && next.Milestones[i].Id == area.Milestones[i].Id && next.Milestones[i].Days == area.Milestones[i].Days) continue;
                 issues.Add(new(CurriculumIssueCodes.PastChanged, "A milestone that is already over cannot be moved or resized.", Id: area.Milestones[i].Id));
             }
+            // What a past milestone was measured against stays. Trials elsewhere change freely and count toward no budget.
+            for (var i = 0; i < Math.Min(past, next.Milestones.Count); i++)
+            {
+                if (next.Milestones[i].Id == area.Milestones[i].Id && !Trial.Same(next.Milestones[i].Trial, area.Milestones[i].Trial))
+                    issues.Add(new(CurriculumIssueCodes.PastTrialChanged, "The trial of a milestone that is already over cannot change.", Id: area.Milestones[i].Id));
+            }
             Collect(area.Milestones.Skip(past), before);
             Collect(next.Milestones.Skip(past), after);
         }

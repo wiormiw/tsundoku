@@ -1,6 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import * as v from 'valibot';
-import { Curriculum, FACT_TYPES, Fact, GoalStateView, UNITS } from '@tsundoku/contracts';
+import {
+	Curriculum,
+	FACT_TYPES,
+	FIXED_CRITERIA,
+	Fact,
+	GoalStateView,
+	TRIAL_EVIDENCE,
+	UNITS,
+} from '@tsundoku/contracts';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const activity = { id: id(1), name: 'Push-ups', unit: 'reps', floor: 10, stretch: 20 };
@@ -94,6 +102,27 @@ describe('Curriculum', () => {
 		const bad = structuredClone(curriculum) as any;
 		bad.areas[0].milestones[0].activities[0].cadence = { kind: 'weekly', weekdays: [1, 1] };
 		expect(v.safeParse(Curriculum, bad).success).toBe(false);
+	});
+	test('a milestone parses with and without a trial', () => {
+		const withTrial = structuredClone(curriculum) as any;
+		withTrial.areas[0].milestones[0].trial = {
+			task: 'Explain it',
+			evidence: 'code',
+			criteria: ['names the invariant'],
+			timeLimitMin: 30,
+		};
+		expect(v.safeParse(Curriculum, withTrial).success).toBe(true);
+		expect(FIXED_CRITERIA).toEqual(['correct', 'complete', 'limits', 'follow-ups']);
+		expect(TRIAL_EVIDENCE).toEqual(['code', 'figures', 'text']);
+	});
+	test('rejects a trial with four criteria or an unknown evidence kind', () => {
+		const trial = { task: 't', evidence: 'text', criteria: ['a', 'b', 'c', 'd'] };
+		const four = structuredClone(curriculum) as any;
+		four.areas[0].milestones[0].trial = trial;
+		expect(v.safeParse(Curriculum, four).success).toBe(false);
+		const video = structuredClone(curriculum) as any;
+		video.areas[0].milestones[0].trial = { ...trial, criteria: ['a'], evidence: 'video' };
+		expect(v.safeParse(Curriculum, video).success).toBe(false);
 	});
 	test('rejects 4 areas and 0 areas', () => {
 		const area = curriculum.areas[0]!;

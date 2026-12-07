@@ -21,7 +21,8 @@ public sealed class ValidateCurriculumTests
     public void Codes_are_the_ones_clients_know() =>
         CurriculumIssueCodes.All.ShouldBe(
             ["curriculum.area_mismatch", "curriculum.duplicate_milestone", "curriculum.duplicate_activity", "curriculum.floor_exceeds_stretch", "curriculum.range_not_covered",
-             "revision.past_changed", "revision.unit_changed", "revision.too_large"]);
+             "revision.past_changed", "revision.unit_changed", "revision.too_large",
+             "curriculum.trial_invalid", "revision.past_trial_changed"]);
 
     [Fact]
     public void A_covering_curriculum_of_exactly_the_goal_areas_has_no_issues()
@@ -94,4 +95,42 @@ public sealed class ValidateCurriculumTests
         Area[] areas = [Area([Mile(5, dup, dup)])];
         Check(areas, Header(areas)).Select(i => i.Code).ShouldBe([CurriculumIssueCodes.DuplicateActivity, CurriculumIssueCodes.RangeNotCovered]);
     }
+
+    private static Trial GoodTrial() => new("Explain it and solve one", TrialEvidence.Code, ["names the invariant"]);
+
+    private static IReadOnlyList<CurriculumIssue> CheckTrial(Trial? trial)
+    {
+        var mile = Mile(30) with { Trial = trial };
+        Area[] areas = [Area([mile])];
+        return Check(areas, Header(areas));
+    }
+
+    private static void ShouldBeTrialInvalid(Trial trial)
+    {
+        var mile = Mile(30) with { Trial = trial };
+        Area[] areas = [Area([mile])];
+        var issue = Check(areas, Header(areas)).ShouldHaveSingleItem();
+        (issue.Code, issue.Id).ShouldBe((CurriculumIssueCodes.TrialInvalid, (Guid?)mile.Id));
+    }
+
+    [Fact]
+    public void A_milestone_without_a_trial_is_valid() => CheckTrial(null).ShouldBeEmpty();
+
+    [Fact]
+    public void A_sound_trial_is_valid() => CheckTrial(GoodTrial() with { TimeLimitMin = 30 }).ShouldBeEmpty();
+
+    [Fact]
+    public void A_trial_with_no_criteria_is_invalid() => ShouldBeTrialInvalid(GoodTrial() with { Criteria = [] });
+
+    [Fact]
+    public void A_trial_with_four_criteria_is_invalid() => ShouldBeTrialInvalid(GoodTrial() with { Criteria = ["a", "b", "c", "d"] });
+
+    [Fact]
+    public void A_trial_with_an_empty_criterion_is_invalid() => ShouldBeTrialInvalid(GoodTrial() with { Criteria = ["a", " "] });
+
+    [Fact]
+    public void A_trial_with_an_empty_task_is_invalid() => ShouldBeTrialInvalid(GoodTrial() with { Task = "" });
+
+    [Fact]
+    public void A_trial_time_limit_of_zero_is_invalid() => ShouldBeTrialInvalid(GoodTrial() with { TimeLimitMin = 0 });
 }
