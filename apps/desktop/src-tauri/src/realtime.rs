@@ -30,7 +30,19 @@ const RESTART: u16 = 1012;
 /// What the socket tells the UI directly (everything else goes through a sync).
 #[derive(Debug, Clone, PartialEq)]
 pub enum UiEvent {
-    DraftUpdated { goal_id: String, state: String },
+    DraftUpdated {
+        goal_id: String,
+        state: String,
+    },
+    TrialUpdated {
+        goal_id: String,
+        attempt_id: String,
+        state: String,
+    },
+    HelpUpdated {
+        request_id: String,
+        state: String,
+    },
 }
 
 pub type Ui = Arc<dyn Fn(UiEvent) + Send + Sync>;
@@ -240,6 +252,18 @@ async fn handle(deps: &RealtimeDeps, event: ServerEvent) -> Option<Reply> {
         ServerEvent::ServerRestart {} => return Some(Reply::Restart),
         ServerEvent::DraftUpdated { goal_id, state } => {
             (deps.ui)(UiEvent::DraftUpdated { goal_id, state })
+        }
+        ServerEvent::TrialUpdated {
+            goal_id,
+            attempt_id,
+            state,
+        } => (deps.ui)(UiEvent::TrialUpdated {
+            goal_id,
+            attempt_id,
+            state,
+        }),
+        ServerEvent::HelpUpdated { request_id, state } => {
+            (deps.ui)(UiEvent::HelpUpdated { request_id, state })
         }
         ServerEvent::Error(problem) => tracing::warn!(code = %problem.code, "realtime error event"),
         ServerEvent::Welcome { pull: false, .. } | ServerEvent::Pong {} => {}

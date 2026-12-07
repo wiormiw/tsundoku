@@ -12,7 +12,7 @@ use serde_json::Value;
 use crate::error::AppError;
 use crate::store::Store;
 use crate::views::state_of;
-use crate::wire::LocalState;
+use crate::wire::{LocalState, TrialRecordView};
 
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -46,6 +46,89 @@ pub struct TodayGoal {
     /// running or retrospective.
     pub phase: String,
     pub activities: Vec<TodayActivity>,
+    pub trials: Vec<TrialLine>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum TrialLineKind {
+    /// The current milestone ends soon and its trial is not passed.
+    Ready,
+    /// An earlier milestone whose trial was never passed.
+    NotYetPassed,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TrialLine {
+    pub milestone_id: String,
+    pub title: String,
+    pub kind: TrialLineKind,
+}
+
+/// The milestone an area is on after `used` active days, and the active days it has left
+/// (its first day included); `None` past the area's last milestone. Matches the API's `startDay`.
+pub fn milestone_at(area: &Value, used: u32) -> Option<(usize, u32)> {
+    let mut end = 0u32;
+    for (index, milestone) in area["milestones"].as_array()?.iter().enumerate() {
+        end = end.saturating_add(u32::try_from(milestone["days"].as_u64()?).ok()?);
+        if used < end {
+            return Some((index, end - used));
+        }
+    }
+    None
+}
+
+/// What Today says about trials: the current milestone's within `prompt_days` of its end, and
+/// earlier ones never passed. Without a cached record nothing is known to be unpassed.
+pub fn trial_lines(
+    curriculum: &Value,
+    used: u32,
+    record: Option<&TrialRecordView>,
+    prompt_days: u32,
+) -> Vec<TrialLine> {
+    let passed = |id: &str| {
+        record.is_some_and(|r| {
+            r.milestones
+                .iter()
+                .any(|m| m.milestone_id == id && m.passed())
+        })
+    };
+    let mut lines = Vec::new();
+    let areas = curriculum["areas"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    for area in areas {
+        let milestones = area["milestones"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let current = milestone_at(area, used);
+        let earlier = current.map_or(milestones.len(), |(index, _)| index);
+        for (index, milestone) in milestones.iter().enumerate() {
+            let (Some(id), Some(title)) = (milestone["id"].as_str(), milestone["title"].as_str())
+            else {
+                continue;
+            };
+            if !milestone["trial"].is_object() || passed(id) {
+                continue;
+            }
+            let kind = if index < earlier && record.is_some() {
+                TrialLineKind::NotYetPassed
+            } else if current.is_some_and(|(at, left)| at == index && left <= prompt_days) {
+                TrialLineKind::Ready
+            } else {
+                continue;
+            };
+            lines.push(TrialLine {
+                milestone_id: id.to_owned(),
+                title: title.to_owned(),
+                kind,
+            });
+        }
+    }
+    lines
 }
 
 /// An activity's name and unit from a curriculum, by id.
@@ -119,6 +202,8 @@ fn local_date(instant: &str, tz: Tz) -> Option<NaiveDate> {
 pub fn today_of(
     state: &LocalState,
     sent: &[crate::wire::ClientFact],
+    records: &HashMap<String, TrialRecordView>,
+    trial_prompt_days: u32,
     now: chrono::DateTime<chrono::Utc>,
 ) -> Result<Vec<TodayGoal>, AppError> {
     let mut logs = Vec::new();
@@ -154,11 +239,21 @@ pub fn today_of(
         }
         let tz: Tz = goal.timezone.parse().unwrap_or(chrono_tz::UTC);
         let today = NaiveDate::parse_from_str(&view.today, "%Y-%m-%d").ok();
-        let names = state
+        let curriculum = state
             .plans
             .iter()
             .find(|p| p.goal_id == goal.id)
-            .map(|p| activity_names(&p.plan.curriculum))
+            .map(|p| &p.plan.curriculum);
+        let names = curriculum.map(activity_names).unwrap_or_default();
+        let trials = curriculum
+            .map(|c| {
+                trial_lines(
+                    c,
+                    view.active_days_used,
+                    records.get(&goal.id),
+                    trial_prompt_days,
+                )
+            })
             .unwrap_or_default();
         let activities = view
             .required
@@ -199,15 +294,28 @@ pub fn today_of(
             stale: today.is_some_and(|day| now.with_timezone(&tz).date_naive() > day),
             phase: view.phase.clone(),
             activities,
+            trials,
         });
     }
     Ok(answer)
 }
 
-pub async fn today_in(store: &Store) -> Result<Vec<TodayGoal>, AppError> {
+pub async fn today_in(store: &Store, trial_prompt_days: u32) -> Result<Vec<TodayGoal>, AppError> {
     let state = store.load_state().await?;
     let sent = store.sent().await?;
-    today_of(&state, &sent, chrono::Utc::now())
+    let mut records = HashMap::new();
+    for goal in &state.goals {
+        if let Some(record) = crate::online::cached_trial_record(store, &goal.id).await? {
+            records.insert(goal.id.clone(), record);
+        }
+    }
+    today_of(
+        &state,
+        &sent,
+        &records,
+        trial_prompt_days,
+        chrono::Utc::now(),
+    )
 }
 
 #[cfg(test)]
@@ -215,6 +323,14 @@ pub(crate) mod tests {
     use super::*;
     use crate::wire::{ApprovedPlan, Area, ClientFact, Fact, GoalState, GoalView, LocalPlan};
     use serde_json::json;
+
+    fn plain_today(
+        state: &LocalState,
+        sent: &[ClientFact],
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> Result<Vec<TodayGoal>, AppError> {
+        today_of(state, sent, &HashMap::new(), 3, now)
+    }
 
     pub const GOAL: &str = "g1";
     pub const ACTIVITY: &str = "a1";
@@ -310,7 +426,7 @@ pub(crate) mod tests {
         let mut state = local("running");
         state.facts.push(synced_log("f1", MORNING, 5.0));
         state.outbox.push(client_log("f3", MORNING, 3.0));
-        let today = today_of(&state, &[client_log("f2", MORNING, 4.0)], NOW).unwrap();
+        let today = plain_today(&state, &[client_log("f2", MORNING, 4.0)], NOW).unwrap();
         assert_eq!(today.len(), 1);
         let read = &today[0].activities[0];
         assert_eq!(read.name, "Read");
@@ -328,10 +444,10 @@ pub(crate) mod tests {
     #[test]
     fn stale_after_local_midnight() {
         let state = local("running");
-        assert!(!today_of(&state, &[], NOW).unwrap()[0].stale);
+        assert!(!plain_today(&state, &[], NOW).unwrap()[0].stale);
         // 00:30 on 8 December in Jakarta, before the next state arrives.
         let after: chrono::DateTime<chrono::Utc> = "2026-12-07T17:30:00Z".parse().unwrap();
-        assert!(today_of(&state, &[], after).unwrap()[0].stale);
+        assert!(plain_today(&state, &[], after).unwrap()[0].stale);
     }
 
     #[test]
@@ -345,7 +461,7 @@ pub(crate) mod tests {
         state
             .outbox
             .push(client_log("early", "2026-12-06T16:59:00.000Z", 9.0));
-        let today = today_of(&state, &[], NOW).unwrap();
+        let today = plain_today(&state, &[], NOW).unwrap();
         assert_eq!(today[0].activities[0].logged_today, 0.0);
     }
 
@@ -353,7 +469,7 @@ pub(crate) mod tests {
     fn a_fact_in_two_lists_counts_once() {
         let mut state = local("running");
         state.facts.push(synced_log("same", MORNING, 5.0));
-        let today = today_of(&state, &[client_log("same", MORNING, 5.0)], NOW).unwrap();
+        let today = plain_today(&state, &[client_log("same", MORNING, 5.0)], NOW).unwrap();
         assert_eq!(today[0].activities[0].logged_today, 5.0);
     }
 
@@ -361,14 +477,16 @@ pub(crate) mod tests {
     fn done_when_total_is_reached() {
         let mut state = local("running");
         state.outbox.push(client_log("f", MORNING, 26.0));
-        assert!(today_of(&state, &[], NOW).unwrap()[0].activities[0].done);
+        assert!(plain_today(&state, &[], NOW).unwrap()[0].activities[0].done);
     }
 
     #[test]
     fn ended_goals_are_left_out() {
-        assert!(today_of(&local("ended"), &[], NOW).unwrap().is_empty());
+        assert!(plain_today(&local("ended"), &[], NOW).unwrap().is_empty());
         assert_eq!(
-            today_of(&local("retrospective"), &[], NOW).unwrap().len(),
+            plain_today(&local("retrospective"), &[], NOW)
+                .unwrap()
+                .len(),
             1
         );
     }
@@ -377,6 +495,93 @@ pub(crate) mod tests {
     fn goal_without_state_is_left_out() {
         let mut state = local("running");
         state.states.clear();
-        assert!(today_of(&state, &[], NOW).unwrap().is_empty());
+        assert!(plain_today(&state, &[], NOW).unwrap().is_empty());
+    }
+
+    fn trial_area() -> Value {
+        json!({"id":"area1","name":"Reading","milestones":[
+            {"id":"m1","title":"Basics","days":10,"activities":[],"trial":{"task":"t","evidence":"text","criteria":["c"]}},
+            {"id":"m2","title":"Deeper","days":20,"activities":[],"trial":{"task":"t","evidence":"text","criteria":["c"]}},
+            {"id":"m3","title":"Free","days":5,"activities":[]}
+        ]})
+    }
+
+    fn record(passed: &[&str]) -> TrialRecordView {
+        let milestone = |id: &str| {
+            let attempts = if passed.contains(&id) {
+                json!([{"id":"x","goalId":"g1","milestoneId":id,"state":"passed",
+                    "rubric":{"task":"t","evidence":"text","criteria":["c"]},"explanation":"e",
+                    "followups":[],"selfScored":true,"startedAt":"2026-12-01T00:00:00.000Z"}])
+            } else {
+                json!([])
+            };
+            json!({"milestoneId":id,"title":id,"helpCount":0,"started":true,"attempts":attempts})
+        };
+        serde_json::from_value(json!({"aiGrading":"off","providers":[],
+            "milestones":[milestone("m1"), milestone("m2"), milestone("m3")]}))
+        .unwrap()
+    }
+
+    fn kinds(lines: &[TrialLine]) -> Vec<(&str, TrialLineKind)> {
+        lines
+            .iter()
+            .map(|l| (l.milestone_id.as_str(), l.kind))
+            .collect()
+    }
+
+    #[test]
+    fn milestone_at_finds_the_second_milestone_on_its_first_day() {
+        let area = trial_area();
+        assert_eq!(milestone_at(&area, 0), Some((0, 10)));
+        assert_eq!(milestone_at(&area, 9), Some((0, 1)));
+        assert_eq!(milestone_at(&area, 10), Some((1, 20)));
+        assert_eq!(milestone_at(&area, 35), None);
+    }
+
+    #[test]
+    fn ready_line_appears_within_trial_prompt_days_and_not_before() {
+        let curriculum = json!({"areas":[trial_area()]});
+        // Day 6 of m1 leaves 4 days: too early for 3.
+        assert!(trial_lines(&curriculum, 6, None, 3).is_empty());
+        // 3 days left.
+        assert_eq!(
+            kinds(&trial_lines(&curriculum, 7, None, 3)),
+            [("m1", TrialLineKind::Ready)]
+        );
+    }
+
+    #[test]
+    fn a_passed_attempt_removes_the_ready_line() {
+        let curriculum = json!({"areas":[trial_area()]});
+        assert!(trial_lines(&curriculum, 8, Some(&record(&["m1"])), 3).is_empty());
+    }
+
+    #[test]
+    fn an_ended_unpassed_milestone_gives_a_not_yet_line() {
+        let curriculum = json!({"areas":[trial_area()]});
+        assert_eq!(
+            kinds(&trial_lines(&curriculum, 12, Some(&record(&[])), 3)),
+            [("m1", TrialLineKind::NotYetPassed)]
+        );
+        // Nothing cached: nothing is known to be unpassed.
+        assert!(trial_lines(&curriculum, 12, None, 3).is_empty());
+        // Past the last milestone, every unpassed trial is behind.
+        assert_eq!(
+            kinds(&trial_lines(&curriculum, 40, Some(&record(&["m2"])), 3)),
+            [("m1", TrialLineKind::NotYetPassed)]
+        );
+    }
+
+    #[test]
+    fn today_carries_the_goals_trial_lines() {
+        let mut state = local("running");
+        state.plans[0].plan.curriculum = json!({"areas":[trial_area()]});
+        // activeDaysUsed is 30 in the fixture: past m1 and m2 (ends at 30), on m3.
+        let records = HashMap::from([(GOAL.to_owned(), record(&["m1"]))]);
+        let today = today_of(&state, &[], &records, 3, NOW).unwrap();
+        assert_eq!(
+            kinds(&today[0].trials),
+            [("m2", TrialLineKind::NotYetPassed)]
+        );
     }
 }

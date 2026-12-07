@@ -19,15 +19,15 @@ use crate::debt::{self, PendingRating};
 use crate::device::{self, DeviceSettings};
 use crate::error::AppError;
 use crate::lifecycle::Supervisor;
-use crate::online::{self, AccountSettings};
+use crate::online::{self, AccountSettings, TrialRecordPage};
 use crate::scheduler::{SyncStatus, SyncTrigger, Trigger};
 use crate::store::{Rejection, Store};
 use crate::today::{self, TodayGoal};
 use crate::views::{GoalInfo, GoalPage, state_of};
 use crate::wire::{ClientFact, now_instant};
 use crate::wire::{
-    CreateGoalBody, DraftView, PlanBody, ProlongGoalBody, RequestDraftBody, RetrospectiveView,
-    UpdateSettingsBody,
+    CreateGoalBody, DraftView, HelpBody, HelpView, PlanBody, ProlongGoalBody, RequestDraftBody,
+    RetrospectiveView, SaveAttemptBody, SelfScore, TrialAttemptView, UpdateSettingsBody,
 };
 
 /// The largest amount one log may carry; the range check also refuses NaN and infinities (contracts' `ACTIVITY_AMOUNT_MAX`).
@@ -47,6 +47,23 @@ pub struct DataChanged;
 #[serde(rename_all = "camelCase")]
 pub struct DraftUpdated {
     pub goal_id: String,
+    pub state: String,
+}
+
+/// An attempt moved (follow-ups written, graded); read it again through `trial_record`.
+#[derive(Debug, Clone, Serialize, specta::Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub struct TrialUpdated {
+    pub goal_id: String,
+    pub attempt_id: String,
+    pub state: String,
+}
+
+/// A hint is ready (or failed); read it through `help`.
+#[derive(Debug, Clone, Serialize, specta::Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub struct HelpUpdated {
+    pub request_id: String,
     pub state: String,
 }
 
@@ -469,7 +486,7 @@ pub async fn goal_pages(state: State<'_, AppState>) -> Result<Vec<GoalPage>, App
 #[tauri::command]
 #[specta::specta]
 pub async fn today(state: State<'_, AppState>) -> Result<Vec<TodayGoal>, AppError> {
-    today::today_in(&state.store).await
+    today::today_in(&state.store, state.config.trial_prompt_days).await
 }
 
 #[tauri::command]
@@ -690,6 +707,151 @@ pub async fn update_account_settings(
     online::update_account_settings(&state.api, &state.store, &body, &guard.token).await
 }
 
+/// The goal's trials and attempts; offline, the last one fetched, marked `cached`.
+#[tauri::command]
+#[specta::specta]
+pub async fn trial_record(
+    state: State<'_, AppState>,
+    request_id: String,
+    goal_id: String,
+) -> Result<TrialRecordPage, AppError> {
+    let guard = state.inflight.begin(&request_id, &state.supervisor.token());
+    online::trial_record(&state.api, &state.store, &goal_id, &guard.token).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn start_attempt(
+    state: State<'_, AppState>,
+    request_id: String,
+    goal_id: String,
+    milestone_id: String,
+) -> Result<TrialAttemptView, AppError> {
+    let guard = state.inflight.begin(&request_id, &state.supervisor.token());
+    state
+        .api
+        .start_attempt(&goal_id, &milestone_id, &guard.token)
+        .await
+}
+
+/// Autosaves a draft attempt.
+#[tauri::command]
+#[specta::specta]
+pub async fn save_attempt(
+    state: State<'_, AppState>,
+    request_id: String,
+    attempt_id: String,
+    body: SaveAttemptBody,
+) -> Result<TrialAttemptView, AppError> {
+    let guard = state.inflight.begin(&request_id, &state.supervisor.token());
+    let body = crate::api::to_json(&body)?;
+    state
+        .api
+        .attempt(&attempt_id, None, Some(body), &guard.token)
+        .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn discard_attempt(
+    state: State<'_, AppState>,
+    request_id: String,
+    attempt_id: String,
+) -> Result<(), AppError> {
+    let guard = state.inflight.begin(&request_id, &state.supervisor.token());
+    state.api.discard_attempt(&attempt_id, &guard.token).await
+}
+
+/// Hands the attempt in; the follow-ups (or the grade) arrive as a `TrialUpdated` event.
+#[tauri::command]
+#[specta::specta]
+pub async fn submit_attempt(
+    state: State<'_, AppState>,
+    request_id: String,
+    attempt_id: String,
+) -> Result<TrialAttemptView, AppError> {
+    let guard = state.inflight.begin(&request_id, &state.supervisor.token());
+    state
+        .api
+        .attempt(&attempt_id, Some("submit"), None, &guard.token)
+        .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn answer_attempt(
+    state: State<'_, AppState>,
+    request_id: String,
+    attempt_id: String,
+    answers: Vec<String>,
+) -> Result<TrialAttemptView, AppError> {
+    let guard = state.inflight.begin(&request_id, &state.supervisor.token());
+    let body = json!({ "answers": answers });
+    state
+        .api
+        .attempt(&attempt_id, Some("answers"), Some(body), &guard.token)
+        .await
+}
+
+/// Tries the grading again after it failed.
+#[tauri::command]
+#[specta::specta]
+pub async fn regrade_attempt(
+    state: State<'_, AppState>,
+    request_id: String,
+    attempt_id: String,
+) -> Result<TrialAttemptView, AppError> {
+    let guard = state.inflight.begin(&request_id, &state.supervisor.token());
+    state
+        .api
+        .attempt(&attempt_id, Some("regrade"), None, &guard.token)
+        .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn self_score_attempt(
+    state: State<'_, AppState>,
+    request_id: String,
+    attempt_id: String,
+    scores: Vec<SelfScore>,
+) -> Result<TrialAttemptView, AppError> {
+    let guard = state.inflight.begin(&request_id, &state.supervisor.token());
+    let body = json!({ "scores": crate::api::to_json(&scores)? });
+    state
+        .api
+        .attempt(&attempt_id, Some("self-score"), Some(body), &guard.token)
+        .await
+}
+
+/// Asks for a hint; it arrives as a `HelpUpdated` event (or by asking `help`).
+#[tauri::command]
+#[specta::specta]
+pub async fn request_help(
+    state: State<'_, AppState>,
+    request_id: String,
+    goal_id: String,
+    activity_id: String,
+    body: HelpBody,
+) -> Result<HelpView, AppError> {
+    let guard = state.inflight.begin(&request_id, &state.supervisor.token());
+    state
+        .api
+        .request_help(&goal_id, &activity_id, &body, &guard.token)
+        .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn help(
+    state: State<'_, AppState>,
+    request_id: String,
+    help_id: String,
+) -> Result<HelpView, AppError> {
+    let guard = state.inflight.begin(&request_id, &state.supervisor.token());
+    state.api.help(&help_id, &guard.token).await
+}
+
 /// Why the quick-log shortcut is not registered, if it is not.
 #[tauri::command]
 #[specta::specta]
@@ -765,12 +927,24 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             retrospective,
             account_settings,
             update_account_settings,
+            trial_record,
+            start_attempt,
+            save_attempt,
+            discard_attempt,
+            submit_attempt,
+            answer_attempt,
+            regrade_attempt,
+            self_score_attempt,
+            request_help,
+            help,
         ])
         .events(tauri_specta::collect_events![
             SessionChanged,
             SyncStatusChanged,
             DataChanged,
             DraftUpdated,
+            TrialUpdated,
+            HelpUpdated,
             SignInFailed,
             DeviceSettingsChanged,
         ])

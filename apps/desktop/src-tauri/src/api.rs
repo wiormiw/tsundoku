@@ -13,9 +13,9 @@ use tokio_util::sync::CancellationToken;
 use crate::auth::TokenVault;
 use crate::error::AppError;
 use crate::wire::{
-    CreateGoalBody, DraftView, GoalView, MeView, PushFactsBody, PushResultView, RealtimeTicketView,
-    RegisterDeviceBody, RequestDraftBody, RetrospectiveView, SettingsView, SyncPullView,
-    UpdateSettingsBody,
+    CreateGoalBody, DraftView, GoalView, HelpBody, HelpView, MeView, PushFactsBody, PushResultView,
+    RealtimeTicketView, RegisterDeviceBody, RequestDraftBody, RetrospectiveView, SettingsView,
+    SyncPullView, TrialAttemptView, TrialRecordView, UpdateSettingsBody,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -281,6 +281,78 @@ impl ApiClient {
         cancel: &CancellationToken,
     ) -> Result<RetrospectiveView, AppError> {
         let path = format!("/goals/{goal_id}/retrospective");
+        self.call(Method::GET, &path, None, cancel).await
+    }
+
+    pub async fn trials(
+        &self,
+        goal_id: &str,
+        cancel: &CancellationToken,
+    ) -> Result<TrialRecordView, AppError> {
+        let path = format!("/goals/{goal_id}/trials");
+        self.call(Method::GET, &path, None, cancel).await
+    }
+
+    /// Starts the milestone's trial, or comes back to the attempt still open.
+    pub async fn start_attempt(
+        &self,
+        goal_id: &str,
+        milestone_id: &str,
+        cancel: &CancellationToken,
+    ) -> Result<TrialAttemptView, AppError> {
+        let path = format!("/goals/{goal_id}/milestones/{milestone_id}/attempts");
+        self.call(Method::POST, &path, None, cancel).await
+    }
+
+    /// `PUT /attempts/:id` with no action; `submit`, `answers`, `regrade` or `self-score` as a POST.
+    pub async fn attempt(
+        &self,
+        attempt_id: &str,
+        action: Option<&str>,
+        body: Option<Value>,
+        cancel: &CancellationToken,
+    ) -> Result<TrialAttemptView, AppError> {
+        match action {
+            None => {
+                let path = format!("/attempts/{attempt_id}");
+                self.call(Method::PUT, &path, body, cancel).await
+            }
+            Some(action) => {
+                let path = format!("/attempts/{attempt_id}/{action}");
+                self.call(Method::POST, &path, body, cancel).await
+            }
+        }
+    }
+
+    pub async fn discard_attempt(
+        &self,
+        attempt_id: &str,
+        cancel: &CancellationToken,
+    ) -> Result<(), AppError> {
+        let path = format!("/attempts/{attempt_id}");
+        self.send(Method::DELETE, &path, None, true, cancel)
+            .await
+            .map(|_| ())
+    }
+
+    pub async fn request_help(
+        &self,
+        goal_id: &str,
+        activity_id: &str,
+        body: &HelpBody,
+        cancel: &CancellationToken,
+    ) -> Result<HelpView, AppError> {
+        let path = format!("/goals/{goal_id}/activities/{activity_id}/help");
+        self.call(Method::POST, &path, Some(to_json(body)?), cancel)
+            .await
+    }
+
+    pub async fn help(
+        &self,
+        request_id: &str,
+        cancel: &CancellationToken,
+    ) -> Result<HelpView, AppError> {
+        let path = format!("/help/{request_id}");
         self.call(Method::GET, &path, None, cancel).await
     }
 

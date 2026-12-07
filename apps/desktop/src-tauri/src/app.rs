@@ -13,8 +13,8 @@ use tokio::sync::{Notify, watch};
 use crate::api::{ApiClient, HttpTransport};
 use crate::auth::{AuthService, OnSession, TokenVault, vault_for};
 use crate::commands::{
-    AppState, DataChanged, DeviceSettingsChanged, DraftUpdated, Inflight, SessionChanged,
-    SignInFailed, SyncStatusChanged, specta_builder,
+    AppState, DataChanged, DeviceSettingsChanged, DraftUpdated, HelpUpdated, Inflight,
+    SessionChanged, SignInFailed, SyncStatusChanged, TrialUpdated, specta_builder,
 };
 use crate::config::Config;
 use crate::error::AppError;
@@ -129,6 +129,21 @@ async fn start(handle: AppHandle, dir: &Path) -> Result<AppState, AppError> {
         Arc::new(move |event: UiEvent| match event {
             UiEvent::DraftUpdated { goal_id, state } => {
                 let _ = DraftUpdated { goal_id, state }.emit(&handle);
+            }
+            UiEvent::TrialUpdated {
+                goal_id,
+                attempt_id,
+                state,
+            } => {
+                let _ = TrialUpdated {
+                    goal_id,
+                    attempt_id,
+                    state,
+                }
+                .emit(&handle);
+            }
+            UiEvent::HelpUpdated { request_id, state } => {
+                let _ = HelpUpdated { request_id, state }.emit(&handle);
             }
         })
     };

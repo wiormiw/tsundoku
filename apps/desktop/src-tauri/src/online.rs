@@ -10,7 +10,7 @@ use crate::error::AppError;
 use crate::scheduler::{SyncTrigger, Trigger};
 use crate::store::Store;
 use crate::views::GoalInfo;
-use crate::wire::{CreateGoalBody, ProlongGoalBody, UpdateSettingsBody};
+use crate::wire::{CreateGoalBody, ProlongGoalBody, TrialRecordView, UpdateSettingsBody};
 
 const ACCOUNT: &str = "account_settings";
 
@@ -105,6 +105,55 @@ pub async fn update_account_settings(
     };
     keep(store, &settings).await?;
     Ok(settings)
+}
+
+/// The goal's trial record with `cached` when it is the last one fetched.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+pub struct TrialRecordPage {
+    pub record: TrialRecordView,
+    pub cached: bool,
+}
+
+pub fn trial_record_key(goal_id: &str) -> String {
+    format!("trial_record:{goal_id}")
+}
+
+/// The last record fetched for a goal, if any (and readable).
+pub async fn cached_trial_record(
+    store: &Store,
+    goal_id: &str,
+) -> Result<Option<TrialRecordView>, AppError> {
+    Ok(store
+        .meta_get(&trial_record_key(goal_id))
+        .await?
+        .and_then(|json| serde_json::from_str(&json).ok()))
+}
+
+/// Asks the server and keeps the answer; offline, the last answer marked cached.
+pub async fn trial_record(
+    api: &ApiClient,
+    store: &Store,
+    goal_id: &str,
+    cancel: &CancellationToken,
+) -> Result<TrialRecordPage, AppError> {
+    match api.trials(goal_id, cancel).await {
+        Ok(record) => {
+            let json = crate::api::to_json(&record)?.to_string();
+            store.meta_set(&trial_record_key(goal_id), &json).await?;
+            Ok(TrialRecordPage {
+                record,
+                cached: false,
+            })
+        }
+        Err(AppError::Offline) => cached_trial_record(store, goal_id)
+            .await?
+            .map(|record| TrialRecordPage {
+                record,
+                cached: true,
+            })
+            .ok_or(AppError::Offline),
+        Err(other) => Err(other),
+    }
 }
 
 async fn keep(store: &Store, settings: &AccountSettings) -> Result<(), AppError> {
@@ -240,5 +289,41 @@ mod tests {
         let offline = Arc::new(FakeTransport::new(|_| Err(AppError::Offline)));
         let answer = account_settings(&client(offline), &store, &CancellationToken::new()).await;
         assert!(matches!(answer, Err(AppError::Offline)));
+    }
+
+    const RECORD: &str = r#"{"aiGrading":"off","providers":[],"milestones":[
+        {"milestoneId":"m1","title":"Basics","helpCount":0,"started":true,"attempts":[]}]}"#;
+
+    #[tokio::test]
+    async fn trial_record_falls_back_to_the_cache_when_the_transport_fails() {
+        let store = Store::memory().await.unwrap();
+        let online = Arc::new(FakeTransport::new(|_| {
+            ok(serde_json::from_str(RECORD).unwrap())
+        }));
+        let fresh = trial_record(
+            &client(online.clone()),
+            &store,
+            "g1",
+            &CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+        assert!(!fresh.cached);
+        assert_eq!(online.requests()[0].path_and_query, "/goals/g1/trials");
+
+        let offline = Arc::new(FakeTransport::new(|_| Err(AppError::Offline)));
+        let cached = trial_record(
+            &client(offline.clone()),
+            &store,
+            "g1",
+            &CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+        assert!(cached.cached);
+        assert_eq!(cached.record, fresh.record);
+
+        let none = trial_record(&client(offline), &store, "g2", &CancellationToken::new()).await;
+        assert!(matches!(none, Err(AppError::Offline)));
     }
 }

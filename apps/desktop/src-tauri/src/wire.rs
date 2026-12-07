@@ -193,6 +193,14 @@ pub enum ServerEvent {
     StateUpdated { goal_id: String, last_seq: String },
     #[serde(rename = "draft.updated", rename_all = "camelCase")]
     DraftUpdated { goal_id: String, state: String },
+    #[serde(rename = "trial.updated", rename_all = "camelCase")]
+    TrialUpdated {
+        goal_id: String,
+        attempt_id: String,
+        state: String,
+    },
+    #[serde(rename = "help.updated", rename_all = "camelCase")]
+    HelpUpdated { request_id: String, state: String },
     #[serde(rename = "server.restart")]
     ServerRestart {},
     #[serde(rename = "resync")]
@@ -201,12 +209,14 @@ pub enum ServerEvent {
     Error(ProblemView),
 }
 
-const EVENT_TYPES: [&str; 8] = [
+const EVENT_TYPES: [&str; 10] = [
     "welcome",
     "pong",
     "facts.appended",
     "state.updated",
     "draft.updated",
+    "trial.updated",
+    "help.updated",
     "server.restart",
     "resync",
     "error",
@@ -336,6 +346,165 @@ pub struct UpdateSettingsBody {
     pub llm_enabled: Option<bool>,
 }
 
+/// A milestone's trial (the curriculum itself stays JSON; this is the record's copy).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Trial {
+    pub task: String,
+    /// code, figures or text.
+    pub evidence: String,
+    pub criteria: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_limit_min: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+pub struct Figure {
+    pub label: String,
+    #[specta(type = specta_typescript::Number)]
+    pub value: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
+}
+
+/// The practice part of an attempt, shaped by the trial's `evidence`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(tag = "kind")]
+pub enum TrialEvidence {
+    #[serde(rename = "code", rename_all = "camelCase")]
+    Code {
+        snippet: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        time_taken_min: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tests_passed: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tests_total: Option<u32>,
+    },
+    #[serde(rename = "figures")]
+    Figures {
+        figures: Vec<Figure>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        habit: Option<String>,
+    },
+    #[serde(rename = "text")]
+    Text { answer: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+pub struct CriterionResult {
+    pub criterion: String,
+    /// 0 not met, 1 partly, 2 met.
+    pub score: u8,
+    #[serde(default)]
+    pub quote: Option<String>,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TrialResult {
+    pub criteria: Vec<CriterionResult>,
+    pub score: u8,
+    pub passed: bool,
+    pub over_time: bool,
+    pub practise: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+pub struct Followup {
+    pub question: String,
+    #[serde(default)]
+    pub answer: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TrialAttemptView {
+    pub id: String,
+    pub goal_id: String,
+    pub milestone_id: String,
+    /// drafting, asking, answering, grading, passed, not_yet or grading_failed.
+    pub state: String,
+    pub rubric: Trial,
+    pub explanation: String,
+    #[serde(default)]
+    pub evidence: Option<TrialEvidence>,
+    pub followups: Vec<Followup>,
+    #[serde(default)]
+    pub result: Option<TrialResult>,
+    pub self_scored: bool,
+    #[serde(default)]
+    pub provider: Option<String>,
+    pub started_at: String,
+    #[serde(default)]
+    pub submitted_at: Option<String>,
+    #[serde(default)]
+    pub deadline: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TrialMilestone {
+    pub milestone_id: String,
+    pub title: String,
+    #[serde(default)]
+    pub trial: Option<Trial>,
+    pub help_count: u32,
+    pub started: bool,
+    /// Newest first.
+    pub attempts: Vec<TrialAttemptView>,
+}
+
+impl TrialMilestone {
+    pub fn passed(&self) -> bool {
+        self.attempts.iter().any(|a| a.state == "passed")
+    }
+}
+
+/// `GET /goals/:id/trials`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TrialRecordView {
+    /// available or off (attempts are then self-scored).
+    pub ai_grading: String,
+    pub providers: Vec<String>,
+    pub milestones: Vec<TrialMilestone>,
+}
+
+/// `PUT /attempts/:id`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+pub struct SaveAttemptBody {
+    pub explanation: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub evidence: Option<TrialEvidence>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+pub struct SelfScore {
+    pub criterion: String,
+    pub score: u8,
+    pub reason: String,
+}
+
+/// `POST /goals/:id/activities/:aid/help`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+pub struct HelpBody {
+    /// nudge, approach or explain.
+    pub rung: String,
+    pub blocker: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct HelpView {
+    pub request_id: String,
+    /// pending, ready or failed.
+    pub state: String,
+    #[serde(default)]
+    pub hint: Option<String>,
+}
+
 /// What a client holds: the tables `GET /sync/pull` fills, and what it made but has not pushed.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct LocalState {
@@ -380,6 +549,76 @@ mod tests {
         let pong: ServerEvent =
             serde_json::from_value(json!({"type":"pong","v":1,"data":{}})).unwrap();
         assert_eq!(pong, ServerEvent::Pong {});
+    }
+
+    #[test]
+    fn trial_record_parses_the_contract_sample() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../packages/contracts/samples/TrialRecordView.json"
+        );
+        let text = std::fs::read_to_string(path).unwrap();
+        let record: TrialRecordView = serde_json::from_str(&text).unwrap();
+        assert!(record.milestones[0].passed());
+        assert!(record.milestones[1].trial.is_none());
+        let attempt = &record.milestones[0].attempts[0];
+        assert!(matches!(
+            attempt.evidence,
+            Some(TrialEvidence::Code {
+                tests_passed: Some(5),
+                ..
+            })
+        ));
+        // What goes back to the server is what came: optional keys stay out.
+        let again = serde_json::to_value(&record).unwrap();
+        assert_eq!(again["milestones"][0]["trial"]["timeLimitMin"], 30);
+        assert!(
+            again["milestones"][1]
+                .get("trial")
+                .is_some_and(Value::is_null)
+        );
+    }
+
+    #[test]
+    fn evidence_serialises_by_kind_without_empty_keys() {
+        let text = TrialEvidence::Text {
+            answer: "why".into(),
+        };
+        assert_eq!(
+            serde_json::to_value(&text).unwrap(),
+            json!({"kind":"text","answer":"why"})
+        );
+        let code = TrialEvidence::Code {
+            snippet: "x".into(),
+            time_taken_min: Some(3),
+            tests_passed: None,
+            tests_total: None,
+        };
+        assert_eq!(
+            serde_json::to_value(&code).unwrap(),
+            json!({"kind":"code","snippet":"x","timeTakenMin":3})
+        );
+    }
+
+    #[test]
+    fn trial_and_help_events_parse() {
+        let trial = json!({"type":"trial.updated","v":1,"data":{"goalId":"g","attemptId":"a","state":"answering"}});
+        assert_eq!(
+            parse_server_event(&trial.to_string()).unwrap(),
+            Some(ServerEvent::TrialUpdated {
+                goal_id: "g".into(),
+                attempt_id: "a".into(),
+                state: "answering".into()
+            })
+        );
+        let help = json!({"type":"help.updated","v":1,"data":{"requestId":"r","state":"ready"}});
+        assert_eq!(
+            parse_server_event(&help.to_string()).unwrap(),
+            Some(ServerEvent::HelpUpdated {
+                request_id: "r".into(),
+                state: "ready".into()
+            })
+        );
     }
 
     #[test]

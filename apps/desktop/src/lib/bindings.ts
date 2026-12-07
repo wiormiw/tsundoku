@@ -51,6 +51,21 @@ export const commands = {
 	retrospective: (requestId: string, goalId: string, options?: InvokeOptions) => typedError<RetrospectiveView, AppError_Serialize>(__TAURI_INVOKE("retrospective", { requestId, goalId }, options)),
 	accountSettings: (requestId: string, options?: InvokeOptions) => typedError<AccountSettings, AppError_Serialize>(__TAURI_INVOKE("account_settings", { requestId }, options)),
 	updateAccountSettings: (requestId: string, body: UpdateSettingsBody_Deserialize, options?: InvokeOptions) => typedError<AccountSettings, AppError_Serialize>(__TAURI_INVOKE("update_account_settings", { requestId, body }, options)),
+	/**  The goal's trials and attempts; offline, the last one fetched, marked `cached`. */
+	trialRecord: (requestId: string, goalId: string, options?: InvokeOptions) => typedError<TrialRecordPage_Serialize, AppError_Serialize>(__TAURI_INVOKE("trial_record", { requestId, goalId }, options)),
+	startAttempt: (requestId: string, goalId: string, milestoneId: string, options?: InvokeOptions) => typedError<TrialAttemptView_Serialize, AppError_Serialize>(__TAURI_INVOKE("start_attempt", { requestId, goalId, milestoneId }, options)),
+	/**  Autosaves a draft attempt. */
+	saveAttempt: (requestId: string, attemptId: string, body: SaveAttemptBody_Deserialize, options?: InvokeOptions) => typedError<TrialAttemptView_Serialize, AppError_Serialize>(__TAURI_INVOKE("save_attempt", { requestId, attemptId, body }, options)),
+	discardAttempt: (requestId: string, attemptId: string, options?: InvokeOptions) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("discard_attempt", { requestId, attemptId }, options)),
+	/**  Hands the attempt in; the follow-ups (or the grade) arrive as a `TrialUpdated` event. */
+	submitAttempt: (requestId: string, attemptId: string, options?: InvokeOptions) => typedError<TrialAttemptView_Serialize, AppError_Serialize>(__TAURI_INVOKE("submit_attempt", { requestId, attemptId }, options)),
+	answerAttempt: (requestId: string, attemptId: string, answers: string[], options?: InvokeOptions) => typedError<TrialAttemptView_Serialize, AppError_Serialize>(__TAURI_INVOKE("answer_attempt", { requestId, attemptId, answers }, options)),
+	/**  Tries the grading again after it failed. */
+	regradeAttempt: (requestId: string, attemptId: string, options?: InvokeOptions) => typedError<TrialAttemptView_Serialize, AppError_Serialize>(__TAURI_INVOKE("regrade_attempt", { requestId, attemptId }, options)),
+	selfScoreAttempt: (requestId: string, attemptId: string, scores: SelfScore[], options?: InvokeOptions) => typedError<TrialAttemptView_Serialize, AppError_Serialize>(__TAURI_INVOKE("self_score_attempt", { requestId, attemptId, scores }, options)),
+	/**  Asks for a hint; it arrives as a `HelpUpdated` event (or by asking `help`). */
+	requestHelp: (requestId: string, goalId: string, activityId: string, body: HelpBody, options?: InvokeOptions) => typedError<HelpView_Serialize, AppError_Serialize>(__TAURI_INVOKE("request_help", { requestId, goalId, activityId, body }, options)),
+	help: (requestId: string, helpId: string, options?: InvokeOptions) => typedError<HelpView_Serialize, AppError_Serialize>(__TAURI_INVOKE("help", { requestId, helpId }, options)),
 };
 
 /** Events */
@@ -58,9 +73,11 @@ export const events = {
 	dataChanged: makeEvent<DataChanged, DataChanged>("data-changed"),
 	deviceSettingsChanged: makeEvent<DeviceSettingsChanged, DeviceSettingsChanged>("device-settings-changed"),
 	draftUpdated: makeEvent<DraftUpdated, DraftUpdated>("draft-updated"),
+	helpUpdated: makeEvent<HelpUpdated, HelpUpdated>("help-updated"),
 	sessionChanged: makeEvent<SessionChanged_Serialize, SessionChanged_Deserialize>("session-changed"),
 	signInFailed: makeEvent<SignInFailed, SignInFailed>("sign-in-failed"),
 	syncStatusChanged: makeEvent<SyncStatusChanged_Serialize, SyncStatusChanged_Deserialize>("sync-status-changed"),
+	trialUpdated: makeEvent<TrialUpdated, TrialUpdated>("trial-updated"),
 };
 
 /* Types */
@@ -137,6 +154,24 @@ export type CreateGoalBody_Serialize = {
 	offlineCapPerMonth?: number,
 };
 
+export type CriterionResult = CriterionResult_Serialize | CriterionResult_Deserialize;
+
+export type CriterionResult_Deserialize = {
+	criterion: string,
+	/**  0 not met, 1 partly, 2 met. */
+	score: number,
+	quote?: string | null,
+	reason: string,
+};
+
+export type CriterionResult_Serialize = {
+	criterion: string,
+	/**  0 not met, 1 partly, 2 met. */
+	score: number,
+	quote: string | null,
+	reason: string,
+};
+
 /**  One finding of the engine's curriculum checks (a 422's `details.issues`). */
 export type CurriculumIssue = CurriculumIssue_Serialize | CurriculumIssue_Deserialize;
 
@@ -206,6 +241,32 @@ export type DraftView_Serialize = {
 	/**  ai_unavailable, no_transcript or invalid_plan. */
 	error: string | null,
 	requestedAt: string,
+};
+
+export type Figure = Figure_Serialize | Figure_Deserialize;
+
+export type Figure_Deserialize = {
+	label: string,
+	value: number,
+	unit?: string | null,
+};
+
+export type Figure_Serialize = {
+	label: string,
+	value: number,
+	unit?: string,
+};
+
+export type Followup = Followup_Serialize | Followup_Deserialize;
+
+export type Followup_Deserialize = {
+	question: string,
+	answer?: string | null,
+};
+
+export type Followup_Serialize = {
+	question: string,
+	answer: string | null,
 };
 
 export type GoalDay = GoalDay_Serialize | GoalDay_Deserialize;
@@ -279,6 +340,35 @@ export type GoalSummary = {
 	title: string,
 	status: string,
 	activities: ActivitySummary[],
+};
+
+/**  `POST /goals/:id/activities/:aid/help`. */
+export type HelpBody = {
+	/**  nudge, approach or explain. */
+	rung: string,
+	blocker: string,
+};
+
+/**  A hint is ready (or failed); read it through `help`. */
+export type HelpUpdated = {
+	requestId: string,
+	state: string,
+};
+
+export type HelpView = HelpView_Serialize | HelpView_Deserialize;
+
+export type HelpView_Deserialize = {
+	requestId: string,
+	/**  pending, ready or failed. */
+	state: string,
+	hint?: string | null,
+};
+
+export type HelpView_Serialize = {
+	requestId: string,
+	/**  pending, ready or failed. */
+	state: string,
+	hint: string | null,
 };
 
 export type MonthAllowance = {
@@ -362,6 +452,27 @@ export type RetrospectiveView = {
 	/**  Closed days by status. */
 	days: { [key in string]: number },
 	activities: ActivityTotal[],
+};
+
+/**  `PUT /attempts/:id`. */
+export type SaveAttemptBody = SaveAttemptBody_Serialize | SaveAttemptBody_Deserialize;
+
+/**  `PUT /attempts/:id`. */
+export type SaveAttemptBody_Deserialize = {
+	explanation: string,
+	evidence?: TrialEvidence_Deserialize | null,
+};
+
+/**  `PUT /attempts/:id`. */
+export type SaveAttemptBody_Serialize = {
+	explanation: string,
+	evidence?: TrialEvidence_Serialize,
+};
+
+export type SelfScore = {
+	criterion: string,
+	score: number,
+	reason: string,
 };
 
 export type SessionChanged = SessionChanged_Serialize | SessionChanged_Deserialize;
@@ -476,6 +587,168 @@ export type TodayGoal = {
 	/**  running or retrospective. */
 	phase: string,
 	activities: TodayActivity[],
+	trials: TrialLine[],
+};
+
+/**  A milestone's trial (the curriculum itself stays JSON; this is the record's copy). */
+export type Trial = Trial_Serialize | Trial_Deserialize;
+
+export type TrialAttemptView = TrialAttemptView_Serialize | TrialAttemptView_Deserialize;
+
+export type TrialAttemptView_Deserialize = {
+	id: string,
+	goalId: string,
+	milestoneId: string,
+	/**  drafting, asking, answering, grading, passed, not_yet or grading_failed. */
+	state: string,
+	rubric: Trial_Deserialize,
+	explanation: string,
+	evidence?: TrialEvidence_Deserialize | null,
+	followups: Followup_Deserialize[],
+	result?: TrialResult_Deserialize | null,
+	selfScored: boolean,
+	provider?: string | null,
+	startedAt: string,
+	submittedAt?: string | null,
+	deadline?: string | null,
+};
+
+export type TrialAttemptView_Serialize = {
+	id: string,
+	goalId: string,
+	milestoneId: string,
+	/**  drafting, asking, answering, grading, passed, not_yet or grading_failed. */
+	state: string,
+	rubric: Trial_Serialize,
+	explanation: string,
+	evidence: TrialEvidence_Serialize | null,
+	followups: Followup_Serialize[],
+	result: TrialResult_Serialize | null,
+	selfScored: boolean,
+	provider: string | null,
+	startedAt: string,
+	submittedAt: string | null,
+	deadline: string | null,
+};
+
+/**  The practice part of an attempt, shaped by the trial's `evidence`. */
+export type TrialEvidence = TrialEvidence_Serialize | TrialEvidence_Deserialize;
+
+/**  The practice part of an attempt, shaped by the trial's `evidence`. */
+export type TrialEvidence_Deserialize = { kind: "code"; snippet: string; timeTakenMin?: number | null; testsPassed?: number | null; testsTotal?: number | null } | { kind: "figures"; figures: Figure_Deserialize[]; habit?: string | null } | { kind: "text"; answer: string };
+
+/**  The practice part of an attempt, shaped by the trial's `evidence`. */
+export type TrialEvidence_Serialize = { kind: "code"; snippet: string; timeTakenMin?: number; testsPassed?: number; testsTotal?: number } | { kind: "figures"; figures: Figure_Serialize[]; habit?: string } | { kind: "text"; answer: string };
+
+export type TrialLine = {
+	milestoneId: string,
+	title: string,
+	kind: TrialLineKind,
+};
+
+export type TrialLineKind = 
+/**  The current milestone ends soon and its trial is not passed. */
+"ready" | 
+/**  An earlier milestone whose trial was never passed. */
+"notYetPassed";
+
+export type TrialMilestone = TrialMilestone_Serialize | TrialMilestone_Deserialize;
+
+export type TrialMilestone_Deserialize = {
+	milestoneId: string,
+	title: string,
+	trial?: Trial_Deserialize | null,
+	helpCount: number,
+	started: boolean,
+	/**  Newest first. */
+	attempts: TrialAttemptView_Deserialize[],
+};
+
+export type TrialMilestone_Serialize = {
+	milestoneId: string,
+	title: string,
+	trial: Trial_Serialize | null,
+	helpCount: number,
+	started: boolean,
+	/**  Newest first. */
+	attempts: TrialAttemptView_Serialize[],
+};
+
+/**  The goal's trial record with `cached` when it is the last one fetched. */
+export type TrialRecordPage = TrialRecordPage_Serialize | TrialRecordPage_Deserialize;
+
+/**  The goal's trial record with `cached` when it is the last one fetched. */
+export type TrialRecordPage_Deserialize = {
+	record: TrialRecordView_Deserialize,
+	cached: boolean,
+};
+
+/**  The goal's trial record with `cached` when it is the last one fetched. */
+export type TrialRecordPage_Serialize = {
+	record: TrialRecordView_Serialize,
+	cached: boolean,
+};
+
+/**  `GET /goals/:id/trials`. */
+export type TrialRecordView = TrialRecordView_Serialize | TrialRecordView_Deserialize;
+
+/**  `GET /goals/:id/trials`. */
+export type TrialRecordView_Deserialize = {
+	/**  available or off (attempts are then self-scored). */
+	aiGrading: string,
+	providers: string[],
+	milestones: TrialMilestone_Deserialize[],
+};
+
+/**  `GET /goals/:id/trials`. */
+export type TrialRecordView_Serialize = {
+	/**  available or off (attempts are then self-scored). */
+	aiGrading: string,
+	providers: string[],
+	milestones: TrialMilestone_Serialize[],
+};
+
+export type TrialResult = TrialResult_Serialize | TrialResult_Deserialize;
+
+export type TrialResult_Deserialize = {
+	criteria: CriterionResult_Deserialize[],
+	score: number,
+	passed: boolean,
+	overTime: boolean,
+	practise: string[],
+};
+
+export type TrialResult_Serialize = {
+	criteria: CriterionResult_Serialize[],
+	score: number,
+	passed: boolean,
+	overTime: boolean,
+	practise: string[],
+};
+
+/**  An attempt moved (follow-ups written, graded); read it again through `trial_record`. */
+export type TrialUpdated = {
+	goalId: string,
+	attemptId: string,
+	state: string,
+};
+
+/**  A milestone's trial (the curriculum itself stays JSON; this is the record's copy). */
+export type Trial_Deserialize = {
+	task: string,
+	/**  code, figures or text. */
+	evidence: string,
+	criteria: string[],
+	timeLimitMin?: number | null,
+};
+
+/**  A milestone's trial (the curriculum itself stays JSON; this is the record's copy). */
+export type Trial_Serialize = {
+	task: string,
+	/**  code, figures or text. */
+	evidence: string,
+	criteria: string[],
+	timeLimitMin?: number,
 };
 
 /**  `PATCH /me/settings`: only what changes. */

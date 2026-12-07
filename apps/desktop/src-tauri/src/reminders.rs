@@ -121,7 +121,7 @@ pub fn spawn(supervisor: &Supervisor, handle: AppHandle, store: Store, tick: Dur
 async fn notify_due(handle: &AppHandle, store: &Store) -> Result<(), AppError> {
     let now = Utc::now();
     let settings = device::load(store).await?;
-    let goals = today_in(store).await?;
+    let goals = today_in(store, 0).await?;
     let mut fired: HashSet<Slot> = store
         .meta_get(FIRED)
         .await?
@@ -205,6 +205,7 @@ mod tests {
                 logged_today: if done { 20.0 } else { 0.0 },
                 done,
             }],
+            trials: vec![],
         }
     }
 

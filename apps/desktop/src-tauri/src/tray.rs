@@ -128,7 +128,8 @@ pub fn build(app: &AppHandle) -> Result<bool, AppError> {
 }
 
 pub async fn refresh(app: &AppHandle) -> Result<(), AppError> {
-    let today = today_in(&app.state::<AppState>().store).await?;
+    let state = app.state::<AppState>();
+    let today = today_in(&state.store, state.config.trial_prompt_days).await?;
     let menu = menu(app, &tray_items(&today)).map_err(internal)?;
     if let Some(tray) = app.tray_by_id(TRAY) {
         tray.set_menu(Some(menu)).map_err(internal)?;
@@ -158,7 +159,7 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
 /// Logs what is left of today's floor for one activity; nothing when it is met.
 async fn log_left(app: &AppHandle, goal_id: &str, activity_id: &str) -> Result<(), AppError> {
     let state = app.state::<AppState>();
-    let today = today_in(&state.store).await?;
+    let today = today_in(&state.store, state.config.trial_prompt_days).await?;
     // Stale figures are yesterday's: what is left of them is not today's floor.
     let left = today
         .iter()
@@ -287,6 +288,7 @@ mod tests {
                 logged_today: logged,
                 done: logged >= 26.0,
             }],
+            trials: vec![],
         }
     }
 

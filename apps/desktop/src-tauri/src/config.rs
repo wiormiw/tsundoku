@@ -24,6 +24,8 @@ pub struct Config {
     pub google_flow_ttl: Duration,
     /// How often reminders are checked (also right after local data changes).
     pub reminder_tick: Duration,
+    /// How many active days before a milestone ends Today offers its trial.
+    pub trial_prompt_days: u32,
 }
 
 impl Default for Config {
@@ -46,6 +48,7 @@ impl Default for Config {
             shutdown_timeout: Duration::from_secs(5),
             google_flow_ttl: Duration::from_secs(600),
             reminder_tick: Duration::from_secs(60),
+            trial_prompt_days: 3,
         }
     }
 }
