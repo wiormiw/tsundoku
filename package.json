@@ -21,6 +21,7 @@
 		"check": "bun run format:check && bun run lint && bun run typecheck && bun run engine:build && bun run test && bun run desktop:check",
 		"transcriber:test": "cd services/transcriber && uv run ruff check . && uv run ruff format --check . && uv run mypy src && uv run pytest -q",
 		"desktop:dev": "bun --filter @tsundoku/desktop tauri dev",
+		"desktop:release": "bun --filter @tsundoku/desktop tauri build",
 		"desktop:check": "cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test && bun --filter @tsundoku/desktop test",
 		"desktop:sqlx": "cd apps/desktop/src-tauri && rm -f /tmp/tsundoku-sqlx.db && export DATABASE_URL=sqlite:/tmp/tsundoku-sqlx.db && sqlx database create && sqlx migrate run && SQLX_OFFLINE=false cargo sqlx prepare -- --all-targets --features test-support"
 	},

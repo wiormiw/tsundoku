@@ -236,7 +236,11 @@ You need Rust 1.94, the [Tauri prerequisites](https://tauri.app/start/prerequisi
 bun run dev              # the API, in another terminal
 bun run desktop:dev      # builds and opens the app against http://127.0.0.1:4600
 bun run desktop:check    # cargo fmt, clippy, tests, and the webview's tests
+bun run desktop:release  # AppImage, deb and rpm in target/release/bundle (Linux)
 ```
+
+Packaging on Linux needs `libayatana-appindicator` installed on the build machine (the bundler
+refuses without it).
 
 To look at the screens without Rust, run `bun run dev` in `apps/desktop` and open
 `http://localhost:4611/?mock#/today` (add `&theme=light`, or `?mock=signedout`): a dev-only stand-in
