@@ -1,5 +1,11 @@
 import type { GoalRow, trialAttempt } from '@tsundoku/db';
-import type { AiGrading, Milestone, SaveAttemptBody, TrialAttemptView } from '@tsundoku/contracts';
+import type {
+	AiGrading,
+	Milestone,
+	SaveAttemptBody,
+	SelfScoreBody,
+	TrialAttemptView,
+} from '@tsundoku/contracts';
 import type { AiWorkDeps } from '#src/infra/types.ts';
 import type { GoalLookup } from '#src/shared/db/types.ts';
 
@@ -48,4 +54,8 @@ export interface GoalTrials {
 	/** Closed active days; a milestone has started when its `startDay` is at most this. */
 	activeDaysUsed: number;
 	aiGrading: AiGrading;
+}
+
+export interface SelfScoreInput extends AttemptLookup {
+	body: SelfScoreBody;
 }

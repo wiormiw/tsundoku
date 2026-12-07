@@ -4,6 +4,7 @@ import type { WorkerPool } from '#src/infra/worker-pool.ts';
 import { discardAttempt } from '#src/modules/trials/use-cases/discard-attempt.ts';
 import { getRecord } from '#src/modules/trials/use-cases/get-record.ts';
 import { saveAttempt } from '#src/modules/trials/use-cases/save-attempt.ts';
+import { selfScoreAttempt } from '#src/modules/trials/use-cases/self-score-attempt.ts';
 import { startAttempt } from '#src/modules/trials/use-cases/start-attempt.ts';
 import type { TrialsModuleDeps } from '#src/modules/trials/trials.types.ts';
 import { memoryRateLimit } from '../../support/rate-limit.ts';
@@ -157,5 +158,91 @@ describe.skipIf(!live)('trial attempts', () => {
 		expect(
 			codeOf(await discardAttempt(deps, { userId: g.userId, attemptId: attempt.id }, never)),
 		).toBe('trials.not_editable');
+	});
+});
+
+describe.skipIf(!live)('self-scoring', () => {
+	const allMet = (criteria: string[]) =>
+		criteria.map((criterion) => ({ criterion, score: 2 as const, reason: 'I can show it' }));
+	const selfCriteria = ['correct', 'complete', 'limits', trial.criteria[0]!];
+
+	async function drafted(deps: TrialsModuleDeps) {
+		const g = await goalWithTrials();
+		const { attempt } = await start(deps, g.userId, g.goalId, g.m1);
+		const body = { explanation: 'Sorted order', evidence: { kind: 'text' as const, answer: 'x' } };
+		await saveAttempt(deps, { userId: g.userId, attemptId: attempt.id, body }, never);
+		return { ...g, attemptId: attempt.id };
+	}
+
+	test('while AI grading is available it is refused', async () => {
+		const { deps } = trialsWorld(pool);
+		const a = await drafted(deps);
+		const body = { scores: allMet(selfCriteria) };
+		const r = await selfScoreAttempt(
+			deps,
+			{ userId: a.userId, attemptId: a.attemptId, body },
+			never,
+		);
+		expect(codeOf(r)).toBe('trials.ai_grading');
+	});
+
+	test('with AI off it passes on the same rule, labelled self-scored', async () => {
+		const { deps, sent } = trialsWorld(pool, [], {
+			llm: { enabled: false, complete: async () => undefined },
+		});
+		const a = await drafted(deps);
+		const body = { scores: allMet(selfCriteria).toReversed() };
+		const r = await selfScoreAttempt(
+			deps,
+			{ userId: a.userId, attemptId: a.attemptId, body },
+			never,
+		);
+		if (!r.ok) throw r.error;
+		expect(r.value).toMatchObject({
+			state: 'passed',
+			selfScored: true,
+			submittedAt: '2026-11-21T10:00:00.000Z',
+			result: { score: 100, passed: true, overTime: false, practise: [] },
+		});
+		expect(r.value.result!.criteria.map((c) => c.criterion)).toEqual(selfCriteria);
+		expect(sent).toEqual([
+			{
+				type: 'trial.updated',
+				v: 1,
+				data: { goalId: a.goalId, attemptId: a.attemptId, state: 'passed' },
+			},
+		]);
+		const zero = await drafted(deps);
+		const scores = allMet(selfCriteria).map((s, i) => (i === 0 ? { ...s, score: 0 as const } : s));
+		const low = await selfScoreAttempt(
+			deps,
+			{ userId: zero.userId, attemptId: zero.attemptId, body: { scores } },
+			never,
+		);
+		expect(low.ok && low.value.state).toBe('not_yet');
+	});
+
+	test('a missing, repeated or extra criterion is refused; an empty attempt too', async () => {
+		const { deps } = trialsWorld(pool, [], {
+			llm: { enabled: false, complete: async () => undefined },
+		});
+		const a = await drafted(deps);
+		const ask = (criteria: string[]) =>
+			selfScoreAttempt(
+				deps,
+				{ userId: a.userId, attemptId: a.attemptId, body: { scores: allMet(criteria) } },
+				never,
+			).then(codeOf);
+		expect(await ask(selfCriteria.slice(1))).toBe('trials.rubric_mismatch');
+		expect(await ask([...selfCriteria, 'correct'])).toBe('trials.rubric_mismatch');
+		expect(await ask([...selfCriteria, 'follow-ups'])).toBe('trials.rubric_mismatch');
+		const g = await goalWithTrials();
+		const { attempt } = await start(deps, g.userId, g.goalId, g.m1);
+		const body = { scores: allMet(selfCriteria) };
+		expect(
+			codeOf(
+				await selfScoreAttempt(deps, { userId: g.userId, attemptId: attempt.id, body }, never),
+			),
+		).toBe('trials.incomplete');
 	});
 });
