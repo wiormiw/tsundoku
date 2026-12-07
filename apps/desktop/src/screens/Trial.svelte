@@ -240,10 +240,10 @@
 
 	const providerNote = $derived.by(() => {
 		if (aiGrading !== 'available' || !trial) return '';
-		const by = `Graded by ${record?.providers.join(', then ') || 'the AI provider'}`;
+		// No provider names: providers change, and the user only needs to know the work leaves the device.
 		return trial.evidence === 'figures'
-			? `${by}; your figures are sent with it. To keep them on this device, turn AI off in Settings and score it yourself`
-			: by;
+			? 'Graded by AI; your figures are sent with it. To keep them on this device, turn AI off in Settings and score it yourself'
+			: 'Graded by AI';
 	});
 </script>
 
@@ -396,7 +396,7 @@
 											? say('trial.overTime', voice)
 											: say('trial.notYetResult', voice)}
 								</p>
-								{#if attempt.selfScored}<p class="muted">Self-scored</p>{:else if attempt.provider}<p class="muted">Graded by {attempt.provider}</p>{/if}
+								{#if attempt.selfScored}<p class="muted">Self-scored</p>{/if}
 							</div>
 						</div>
 						<ul class="criteria">
