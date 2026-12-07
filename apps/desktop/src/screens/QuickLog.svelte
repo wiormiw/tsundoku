@@ -145,7 +145,7 @@
 				ondblclick={submit}
 			>
 				<span class="name">{item.name}<span class="goal">{item.goalTitle}</span></span>
-				<span class="left num">{item.stale ? 'After the next sync' : item.left > 0 ? `${words(item.left, item.unit)} left` : 'Floor met'}</span>
+				<span class="left num">{item.stale ? 'After the next sync' : item.left <= 0 ? 'Floor met' : item.unit === 'done' ? 'Not done' : `${words(item.left, item.unit)} left`}</span>
 			</li>
 		{:else}
 			<li class="none">{items.length ? 'No activity matches' : 'Nothing asked of today'}</li>

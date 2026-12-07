@@ -128,6 +128,16 @@ fixtures.today = new URLSearchParams(location.search).has('empty')
 						loggedToday: 0,
 						done: false,
 					},
+					{
+						activityId: 'savings',
+						name: 'Set up automated savings/investments',
+						unit: 'done',
+						floor: 1,
+						debtDue: 0,
+						total: 1,
+						loggedToday: 0,
+						done: false,
+					},
 				],
 			},
 			{

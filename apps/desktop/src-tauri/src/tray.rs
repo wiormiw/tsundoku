@@ -43,6 +43,8 @@ pub fn tray_items(today: &[TodayGoal]) -> Vec<(String, String)> {
                 let left = (activity.total - activity.logged_today).max(0.0);
                 let label = if goal.stale {
                     format!("{}, today's figures after the next sync", activity.name)
+                } else if left > 0.0 && activity.unit == "done" {
+                    format!("{}, not done", activity.name)
                 } else if left > 0.0 {
                     format!("{}, {} {} left", activity.name, figure(left), activity.unit)
                 } else {
@@ -307,6 +309,14 @@ mod tests {
             tray_items(&[stale])[0].1,
             "Read DDIA, today's figures after the next sync"
         );
+    }
+
+    #[test]
+    fn yes_no_activities_say_not_done() {
+        let mut binary = goal(0.0);
+        binary.activities[0].unit = "done".into();
+        binary.activities[0].total = 1.0;
+        assert_eq!(tray_items(&[binary])[0].1, "Read DDIA, not done");
     }
 
     #[test]

@@ -146,7 +146,7 @@
 		</label>
 		<label class="row">
 			<span class="name">Reminder emails</span>
-			<input type="checkbox" disabled={readOnly} checked={account?.emailReminders ?? false} onchange={(e) => setAccount('email', { emailReminders: e.currentTarget.checked })} />
+			<input type="checkbox" role="switch" class="switch" disabled={readOnly} checked={account?.emailReminders ?? false} onchange={(e) => setAccount('email', { emailReminders: e.currentTarget.checked })} />
 			{@render done('email')}
 		</label>
 		<p class="hint muted">The two times are in each goal's own timezone, on this device</p>
@@ -162,7 +162,7 @@
 		{#if shortcutError}<p class="hint note">{shortcutError}</p>{/if}
 		<label class="row">
 			<span class="name">Start at login</span>
-			<input type="checkbox" checked={app.settings.startAtLogin} onchange={(e) => setDevice('login', { startAtLogin: e.currentTarget.checked })} />
+			<input type="checkbox" role="switch" class="switch" checked={app.settings.startAtLogin} onchange={(e) => setDevice('login', { startAtLogin: e.currentTarget.checked })} />
 			{@render done('login')}
 		</label>
 	</section>
@@ -183,7 +183,7 @@
 		</label>
 		<label class="row">
 			<span class="name">AI planning</span>
-			<input type="checkbox" disabled={readOnly} checked={account?.llmEnabled ?? false} onchange={(e) => setAccount('ai', { llmEnabled: e.currentTarget.checked })} />
+			<input type="checkbox" role="switch" class="switch" disabled={readOnly} checked={account?.llmEnabled ?? false} onchange={(e) => setAccount('ai', { llmEnabled: e.currentTarget.checked })} />
 			{@render done('ai')}
 		</label>
 		<div class="row">
@@ -240,11 +240,6 @@
 	}
 	.row .field {
 		width: 14rem;
-	}
-	input[type='checkbox'] {
-		width: 16px;
-		height: 16px;
-		accent-color: var(--accent);
 	}
 	.saved {
 		font-size: var(--fs-1);

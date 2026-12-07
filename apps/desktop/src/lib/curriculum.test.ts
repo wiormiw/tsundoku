@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blankActivity, issuesFor, localIssues, type Curriculum } from './curriculum.ts';
+import { areasLeft, blankActivity, issuesFor, localIssues, type Curriculum } from './curriculum.ts';
 
 function valid(): Curriculum {
 	return {
@@ -59,5 +59,23 @@ describe('issuesFor', () => {
 			{ code: 'z', message: 'three', id: null, areaId: 'a' },
 		];
 		expect(issuesFor('a', issues)).toEqual(['one', 'three']);
+	});
+});
+
+describe('areasLeft', () => {
+	const goal = (status: string, n: number, id = status) => ({
+		id,
+		status,
+		areas: Array.from({ length: n }, (_, i) => ({ id: `${id}${i}`, name: `a${i}` })),
+	});
+
+	it('counts drafting, running and retrospective goals against the three', () => {
+		expect(areasLeft([])).toBe(3);
+		expect(areasLeft([goal('running', 2)])).toBe(1);
+		expect(areasLeft([goal('drafting', 1), goal('retrospective', 2)])).toBe(0);
+	});
+
+	it("frees an ended goal's areas", () => {
+		expect(areasLeft([goal('ended', 3)])).toBe(3);
 	});
 });
