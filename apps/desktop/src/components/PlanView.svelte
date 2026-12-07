@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { amount } from '../lib/format.ts';
 	import { cadenceText, type Curriculum } from '../lib/curriculum.ts';
+	import { EVIDENCE_LABEL } from '../lib/trial.ts';
 	import MilestoneTrack from './MilestoneTrack.svelte';
 
 	let { plan, used }: { plan: Curriculum; used: number } = $props();
@@ -42,6 +43,18 @@
 								{/each}
 							</tbody>
 						</table>
+						{#if milestone.trial}
+							<div class="trial">
+								<p>
+									<span class="label">Trial</span>
+									{milestone.trial.task}
+								</p>
+								<p class="muted">
+									{EVIDENCE_LABEL[milestone.trial.evidence]}{#if milestone.trial.timeLimitMin}, <span class="num">{milestone.trial.timeLimitMin}</span> min{/if}.
+									Shows: {milestone.trial.criteria.join('; ')}
+								</p>
+							</div>
+						{/if}
 					</li>
 				{/each}
 			</ol>
@@ -100,5 +113,17 @@
 	.right {
 		text-align: right;
 		white-space: nowrap;
+	}
+	.trial {
+		display: grid;
+		gap: var(--sp-1);
+		margin-top: var(--sp-3);
+		font-size: var(--fs-2);
+	}
+	.trial p {
+		margin: 0;
+	}
+	.trial .label {
+		margin-right: var(--sp-2);
 	}
 </style>

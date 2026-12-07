@@ -19,4 +19,12 @@ describe('parse', () => {
 		expect(parse('#/nope')).toEqual({ name: 'today', params: {} });
 		expect(parse('#/goals/abc/nope')).toEqual({ name: 'today', params: {} });
 	});
+
+	it('reads a trial and the trials tab', () => {
+		expect(parse('#/goals/g1/trials')).toEqual({ name: 'goal.trials', params: { id: 'g1' } });
+		expect(parse('#/goals/g1/trials/m2')).toEqual({
+			name: 'trial',
+			params: { id: 'g1', mid: 'm2' },
+		});
+	});
 });

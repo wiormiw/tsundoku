@@ -58,5 +58,45 @@
 		"firm": "You paid off the debt in {area}. Was the penalty too easy, about right, or too hard?",
 		"strict": "Debt in {area} is cleared. Was the penalty hard enough?",
 		"calm": "{area} debt paid. Rate the penalty"
+	},
+	"trial.ready": {
+		"firm": "Trial ready: {milestone}. Prove it before the milestone ends",
+		"strict": "{milestone} ends in a few days. Take its trial now, not after",
+		"calm": "Trial ready: {milestone}"
+	},
+	"trial.notYet": {
+		"firm": "Not yet passed: {milestone}. Practise the gaps and take it again",
+		"strict": "Not yet passed: {milestone}. The milestone is behind you; the proof is not",
+		"calm": "Not yet passed: {milestone}"
+	},
+	"trial.passed": {
+		"firm": "Passed. You can explain it and you showed it; this is yours now",
+		"strict": "Passed. Keep the explanation; it is the proof when doubt comes back",
+		"calm": "Passed"
+	},
+	"trial.overTime": {
+		"firm": "Over the time limit, so not yet. The understanding is there; now make it quick",
+		"strict": "Over the limit. Speed is part of the bar; take it again inside the time",
+		"calm": "Over the time limit"
+	},
+	"trial.selfScored": {
+		"firm": "Self-scored. Be as hard on it as a grader would be",
+		"strict": "Self-scored. Only an honest score proves anything",
+		"calm": "Self-scored"
+	},
+	"trial.gradingFailed": {
+		"firm": "The grader did not answer. Try the grading again, or score it yourself",
+		"strict": "No grade came back. Try again, or score it yourself and be honest",
+		"calm": "No grade yet. Try again or score it yourself"
+	},
+	"help.prompt": {
+		"firm": "Say what is blocking you. Start with a nudge; take more only if you need it",
+		"strict": "Name the exact point where you are stuck. Ask for the least help that gets you moving",
+		"calm": "What is blocking you?"
+	},
+	"trial.notYetResult": {
+		"firm": "Practise what is listed and take it again; there is no wait",
+		"strict": "The list below is what stands between you and the pass",
+		"calm": "Practise what is listed, then take it again"
 	}
 }

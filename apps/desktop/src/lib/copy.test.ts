@@ -25,4 +25,21 @@ describe('say', () => {
 			}
 		}
 	});
+
+	it('never calls a trial or a hint a failure', () => {
+		for (const [key, voices] of Object.entries(copy)) {
+			if (!key.startsWith('trial.') && !key.startsWith('help.')) continue;
+			for (const line of Object.values(voices)) expect(line, key).not.toMatch(/fail/i);
+		}
+		for (const key of [
+			'trial.ready',
+			'trial.notYet',
+			'trial.passed',
+			'trial.overTime',
+			'trial.selfScored',
+			'trial.gradingFailed',
+			'help.prompt',
+		])
+			expect(Object.keys(copy), key).toContain(key);
+	});
 });

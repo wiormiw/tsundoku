@@ -16,7 +16,21 @@ export type Activity = {
 	deliverable?: string;
 };
 
-export type Milestone = { id: string; title: string; days: number; activities: Activity[] };
+export const TRIAL_EVIDENCE = ['code', 'figures', 'text'] as const;
+export type PlanTrial = {
+	task: string;
+	evidence: (typeof TRIAL_EVIDENCE)[number];
+	criteria: string[];
+	timeLimitMin?: number;
+};
+
+export type Milestone = {
+	id: string;
+	title: string;
+	days: number;
+	activities: Activity[];
+	trial?: PlanTrial;
+};
 export type Area = { id: string; name: string; milestones: Milestone[] };
 export type Curriculum = { areas: Area[] };
 
@@ -54,6 +68,10 @@ export function blankActivity(): Activity {
 	};
 }
 
+export function blankTrial(): PlanTrial {
+	return { task: '', evidence: 'text', criteria: [''] };
+}
+
 export function blankMilestone(): Milestone {
 	return { id: crypto.randomUUID(), title: '', days: 30, activities: [blankActivity()] };
 }
@@ -75,6 +93,14 @@ export function localIssues(plan: Curriculum): Issue[] {
 			if (!amountOk(m.days)) add('local.days', 'Days are a whole number, at least 1', m.id);
 			if (m.activities.length === 0)
 				add('local.no_activity', 'A milestone needs an activity', m.id);
+			if (m.trial) {
+				const t = m.trial;
+				if (!t.task.trim()) add('local.trial_task', 'Say what the trial asks', m.id);
+				if (t.criteria.length < 1 || t.criteria.length > 3 || t.criteria.some((c) => !c.trim()))
+					add('local.trial_criteria', 'A trial has one to three criteria, each filled', m.id);
+				if (t.timeLimitMin !== undefined && !amountOk(t.timeLimitMin))
+					add('local.trial_time', 'The time limit is a whole number of minutes', m.id);
+			}
 			for (const a of m.activities) {
 				if (!a.name.trim()) add('local.empty_name', 'Name the activity', a.id);
 				if (!amountOk(a.floor) || !amountOk(a.stretch))

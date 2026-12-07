@@ -11,6 +11,7 @@
 	import { amount, shortDate } from '../lib/format.ts';
 	import { addDays, pace as forecast } from '../lib/pace.ts';
 	import ActivityRow from './ActivityRow.svelte';
+	import HelpSheet from './HelpSheet.svelte';
 	import PaceLine from './PaceLine.svelte';
 	import RatingPrompt from './RatingPrompt.svelte';
 
@@ -23,6 +24,7 @@
 	let { today, page, ratings, voice }: Props = $props();
 
 	let markError = $state('');
+	let stuck = $state<{ id: string; name: string } | null>(null);
 	const view = $derived(page?.state ?? null);
 	const pace = $derived(view && page ? forecast(page.goal, view) : null);
 	const tomorrow = $derived(addDays(today.date, 1));
@@ -82,10 +84,29 @@
 				{:else}
 					<ul class="activities">
 						{#each today.activities as activity (activity.activityId)}
-							<ActivityRow goalId={today.goalId} {activity} stale={today.stale} />
+							<ActivityRow
+								goalId={today.goalId}
+								{activity}
+								stale={today.stale}
+								onstuck={() => (stuck = { id: activity.activityId, name: activity.name })}
+							/>
 						{/each}
 					</ul>
 					{#if allMet}<p class="met">{say('today.allMet', voice)}</p>{/if}
+				{/if}
+
+				{#if today.trials.length > 0}
+					<ul class="trials">
+						{#each today.trials as line (line.milestoneId)}
+							<li class:due={line.kind === 'ready'}>
+								<a href="#/goals/{today.goalId}/trials/{line.milestoneId}"
+									>{say(line.kind === 'ready' ? 'trial.ready' : 'trial.notYet', voice, {
+										milestone: line.title,
+									})}</a
+								>
+							</li>
+						{/each}
+					</ul>
 				{/if}
 
 				{#if view && view.debt.length > 0}
@@ -130,6 +151,9 @@
 				</aside>
 			{/if}
 		</div>
+	{/if}
+	{#if stuck}
+		<HelpSheet goalId={today.goalId} activityId={stuck.id} name={stuck.name} onclose={() => (stuck = null)} />
 	{/if}
 </section>
 
@@ -183,6 +207,26 @@
 	}
 	.debt .overdue {
 		color: var(--short);
+	}
+	.trials {
+		list-style: none;
+		margin: var(--sp-4) 0 0;
+		padding: var(--sp-3) 0 0;
+		border-top: 1px solid var(--line);
+		display: grid;
+		gap: var(--sp-1);
+		font-size: var(--fs-2);
+	}
+	.trials a {
+		color: var(--text-2);
+		text-underline-offset: 3px;
+		text-decoration-color: var(--line-strong);
+	}
+	.trials .due a {
+		color: var(--accent-ink);
+	}
+	.trials a:hover {
+		color: var(--text);
 	}
 	.tomorrow {
 		display: flex;

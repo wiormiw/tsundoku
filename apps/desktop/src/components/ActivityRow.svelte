@@ -12,7 +12,8 @@
 		goalId,
 		activity,
 		stale = false,
-	}: { goalId: string; activity: TodayActivity; stale?: boolean } = $props();
+		onstuck,
+	}: { goalId: string; activity: TodayActivity; stale?: boolean; onstuck?: () => void } = $props();
 
 	let custom = $state('');
 	let error = $state('');
@@ -85,6 +86,7 @@
 				>{binary ? 'Mark done' : `Log ${amount(remaining, activity.unit)}`}</button
 			>
 		{/if}
+		{#if onstuck}<button class="btn small quiet" onclick={onstuck}>I'm stuck</button>{/if}
 		{#if !binary}<form onsubmit={logCustom}>
 			<input
 				class="field num"

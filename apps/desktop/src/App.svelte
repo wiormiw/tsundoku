@@ -11,6 +11,7 @@
 	import Retro from './screens/Retro.svelte';
 	import Revise from './screens/Revise.svelte';
 	import Today from './screens/Today.svelte';
+	import Trial from './screens/Trial.svelte';
 
 	onMount(startApp);
 </script>
@@ -26,6 +27,8 @@
 					<Revise />
 				{:else if router.route.name === 'goal.retro'}
 					<Retro />
+				{:else if router.route.name === 'trial'}
+					<Trial />
 				{:else if router.route.name.startsWith('goal.')}
 					<Goal />
 				{:else if router.route.name === 'goals.new'}

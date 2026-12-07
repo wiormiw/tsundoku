@@ -9,6 +9,7 @@
 	import PlanView from '../components/PlanView.svelte';
 	import States from '../components/States.svelte';
 	import Stats from '../components/Stats.svelte';
+	import Trials from '../components/Trials.svelte';
 
 	const id = $derived(router.route.params.id ?? '');
 	const tab = $derived(router.route.name.replace('goal.', ''));
@@ -38,6 +39,7 @@
 		['plan', 'Plan'],
 		['calendar', 'Calendar'],
 		['stats', 'Stats'],
+		['trials', 'Trials'],
 	] as const;
 </script>
 
@@ -98,6 +100,8 @@
 				{:else}
 					<p class="muted">Stats start after the first closed day</p>
 				{/if}
+			{:else if tab === 'trials'}
+				<Trials goalId={id} />
 			{:else if plan}
 				<PlanView {plan} used={page.state?.activeDaysUsed ?? 0} />
 			{:else}

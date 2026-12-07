@@ -9,11 +9,13 @@ export type RouteName =
 	| 'goal.stats'
 	| 'goal.revise'
 	| 'goal.retro'
+	| 'goal.trials'
+	| 'trial'
 	| 'settings';
 
 export type Route = { name: RouteName; params: Record<string, string> };
 
-const GOAL_TABS = ['plan', 'calendar', 'stats', 'revise', 'retro'] as const;
+const GOAL_TABS = ['plan', 'calendar', 'stats', 'trials', 'revise', 'retro'] as const;
 const TODAY: Route = { name: 'today', params: {} };
 
 export function parse(hash: string): Route {
@@ -24,7 +26,7 @@ export function parse(hash: string): Route {
 }
 
 function match(parts: string[]): Route {
-	const [first, second, third] = parts;
+	const [first, second, third, fourth] = parts;
 	if (parts.length === 1 && first === 'today') return TODAY;
 	if (parts.length === 1 && first === 'goals') return { name: 'goals', params: {} };
 	if (parts.length === 1 && first === 'settings') return { name: 'settings', params: {} };
@@ -34,6 +36,8 @@ function match(parts: string[]): Route {
 		const tab = GOAL_TABS.find((t) => t === third);
 		if (tab) return { name: `goal.${tab}`, params: { id: second } };
 	}
+	if (parts.length === 4 && first === 'goals' && second && third === 'trials' && fourth)
+		return { name: 'trial', params: { id: second, mid: fourth } };
 	return TODAY;
 }
 

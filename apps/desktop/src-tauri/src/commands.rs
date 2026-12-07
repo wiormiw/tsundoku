@@ -891,6 +891,32 @@ pub async fn cancel_request(
     Ok(())
 }
 
+/// Brings the main window forward on `route` (a `#/…` hash): how the quick-log window opens
+/// "I'm stuck" there.
+#[tauri::command]
+#[specta::specta]
+pub async fn open_in_main(app: tauri::AppHandle, route: String) -> Result<(), AppError> {
+    use tauri::Manager;
+    if !route.starts_with("#/") {
+        return Err(AppError::Internal {
+            message: format!("not a route: {route}"),
+        });
+    }
+    crate::tray::show_main(&app);
+    if let Some(window) = app.get_webview_window("main") {
+        // A JSON string is a JavaScript string literal: the route cannot become code.
+        let literal = serde_json::to_string(&route).map_err(|error| AppError::Internal {
+            message: error.to_string(),
+        })?;
+        window
+            .eval(format!("location.hash = {literal}"))
+            .map_err(|error| AppError::Internal {
+                message: error.to_string(),
+            })?;
+    }
+    Ok(())
+}
+
 /// The typed bindings builder: every command and event the webview sees.
 pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
     tauri_specta::Builder::<tauri::Wry>::new()
@@ -937,6 +963,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             self_score_attempt,
             request_help,
             help,
+            open_in_main,
         ])
         .events(tauri_specta::collect_events![
             SessionChanged,

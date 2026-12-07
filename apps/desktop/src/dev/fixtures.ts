@@ -322,3 +322,239 @@ fixtures.update_account_settings = ({ body }: Record<string, unknown>) => ({
 	...(fixtures.account_settings as object),
 	...(body as object),
 });
+
+// Trials. `?trial=` picks the open attempt's state on milestone m2 (drafting, asking, answering,
+// grading, grading_failed, passed, not_yet, overtime), `?evidence=` its kind (code, figures,
+// text), `?ai=off` turns grading off, `?help=` the hint's state (ready, pending, failed).
+const query = new URLSearchParams(location.search);
+const minutesFromNow = (m: number) => new Date(Date.now() + m * 60_000).toISOString();
+const rubric = (evidence: string, timeLimitMin?: number) => ({
+	task:
+		evidence === 'figures'
+			? 'Show an emergency fund that covers three months, and explain how you sized it'
+			: evidence === 'text'
+				? 'Explain why leader-based replication needs a log, with one failure it prevents'
+				: 'Explain leader-based replication and build a follower that applies the leader log in order',
+	evidence,
+	criteria:
+		evidence === 'figures'
+			? ['the months covered follow from your own monthly spending']
+			: [
+					'explains why followers must apply writes in the leader order',
+					'names what happens when the leader fails',
+				],
+	timeLimitMin,
+});
+const graded = (passed: boolean, overTime = false) => ({
+	criteria: [
+		{
+			criterion: 'correct',
+			score: 2,
+			quote: 'followers apply the same log in the same order',
+			reason: 'Accurate.',
+		},
+		{
+			criterion: 'complete',
+			score: passed ? 2 : 1,
+			quote: 'the follower replays the log',
+			reason: passed ? 'Covers the task.' : 'Catch-up after a gap is missing.',
+		},
+		{
+			criterion: 'limits',
+			score: passed ? 1 : 0,
+			quote: 'when the leader dies',
+			reason: passed ? 'Split brain is named, not explained.' : 'No limit is named.',
+		},
+		{
+			criterion: 'follow-ups',
+			score: 2,
+			quote: 'it asks for the log from its last offset',
+			reason: 'Sound answers.',
+		},
+		{
+			criterion: 'explains why followers must apply writes in the leader order',
+			score: 2,
+			quote: 'same order, same state',
+			reason: 'Says it plainly.',
+		},
+	],
+	score: passed ? 90 : 70,
+	passed,
+	overTime,
+	practise: passed
+		? []
+		: [
+				'Say what breaks when two nodes both think they lead',
+				'Show how a follower catches up after a gap',
+			],
+});
+const evidenceOf = (kind: string) =>
+	kind === 'figures'
+		? {
+				kind,
+				figures: [
+					{ label: 'Monthly spending', value: 6500000, unit: 'IDR' },
+					{ label: 'Emergency fund', value: 21000000, unit: 'IDR' },
+				],
+				habit: 'Auto-transfer ran 4 of 4 weeks',
+			}
+		: kind === 'text'
+			? { kind, answer: 'Without a log the follower cannot tell which write came first.' }
+			: {
+					kind: 'code',
+					snippet:
+						'fn apply(log: &[Entry], state: &mut State) {\n    for entry in log {\n        state.apply(entry);\n    }\n}',
+					timeTakenMin: 24,
+					testsPassed: 5,
+					testsTotal: 6,
+				};
+const attemptOf = (milestoneId: string, state: string, over: Record<string, unknown> = {}) => {
+	const { kind: given, ...rest } = over;
+	const kind = (given as string | undefined) ?? 'code';
+	const timed = kind === 'code' ? 30 : undefined;
+	const finished = state === 'passed' || state === 'not_yet';
+	return {
+		id: `${milestoneId}-${state}`,
+		goalId: 'g1',
+		milestoneId,
+		state,
+		rubric: rubric(kind, timed),
+		explanation:
+			state === 'drafting'
+				? 'A leader takes every write and appends it to its log. Followers'
+				: 'A leader takes every write and appends it to its log; followers apply the same log in the same order, so every replica reaches the same state.',
+		evidence: evidenceOf(kind),
+		followups:
+			state === 'drafting' || state === 'asking'
+				? []
+				: [
+						{
+							question: 'What does a follower do after it was offline for an hour?',
+							answer: state === 'answering' ? null : 'It asks for the log from its last offset.',
+						},
+						{
+							question: 'What happens when the leader dies mid-write?',
+							answer:
+								state === 'answering'
+									? null
+									: 'A new leader is elected; the half-written entry may be lost.',
+						},
+					],
+		result: finished ? graded(state === 'passed') : null,
+		selfScored: Boolean(over.selfScored),
+		provider: finished && !over.selfScored ? 'groq' : null,
+		startedAt: timed ? minutesFromNow(-26) : '2026-12-06T10:00:00.000Z',
+		submittedAt: state === 'drafting' ? null : '2026-12-06T10:24:00.000Z',
+		deadline: timed ? minutesFromNow(4) : null,
+		...rest,
+	};
+};
+const openState = query.get('trial') ?? 'drafting';
+const openAttempt =
+	openState === 'overtime'
+		? attemptOf('m2', 'not_yet', {
+				kind: query.get('evidence') ?? 'code',
+				result: graded(false, true),
+			})
+		: attemptOf('m2', openState, { kind: query.get('evidence') ?? 'code' });
+const trialMilestone = (
+	id: string,
+	title: string,
+	started: boolean,
+	attempts: unknown[],
+	kind = 'code',
+	helpCount = 0,
+) => ({
+	milestoneId: id,
+	title,
+	trial: rubric(kind, kind === 'code' ? 30 : undefined),
+	helpCount,
+	started,
+	attempts,
+});
+fixtures.trial_record = {
+	cached: query.has('cached'),
+	record: {
+		aiGrading: query.get('ai') === 'off' ? 'off' : 'available',
+		providers: ['groq', 'openrouter'],
+		milestones: [
+			trialMilestone(
+				'm1',
+				'Storage and retrieval',
+				true,
+				[attemptOf('m1', 'passed'), attemptOf('m1', 'not_yet')],
+				'code',
+				2,
+			),
+			trialMilestone(
+				'm2',
+				'Replication and partitioning',
+				true,
+				[openAttempt],
+				query.get('evidence') ?? 'code',
+				1,
+			),
+			trialMilestone('m4', 'Batch processing', true, [], 'text'),
+			trialMilestone('m5', 'Stream processing', true, [
+				attemptOf('m5', 'not_yet', { result: graded(false, true) }),
+			]),
+			trialMilestone(
+				'm6',
+				'Emergency fund',
+				true,
+				[attemptOf('m6', 'passed', { kind: 'figures', selfScored: true })],
+				'figures',
+			),
+			trialMilestone('m3', 'Consensus', false, []),
+			{
+				milestoneId: 'm7',
+				title: 'Review',
+				trial: null,
+				helpCount: 0,
+				started: false,
+				attempts: [],
+			},
+		],
+	},
+};
+fixtures.start_attempt = attemptOf('m2', 'drafting', {
+	kind: query.get('evidence') ?? 'code',
+	explanation: '',
+	followups: [],
+});
+fixtures.save_attempt = openAttempt;
+fixtures.discard_attempt = null;
+fixtures.submit_attempt = attemptOf('m2', 'asking');
+fixtures.answer_attempt = attemptOf('m2', 'grading');
+fixtures.regrade_attempt = attemptOf('m2', 'grading');
+fixtures.self_score_attempt = attemptOf('m2', 'passed', { selfScored: true });
+const HINTS: Record<string, string> = {
+	nudge: 'What does a follower need from the leader to apply writes in the same order?',
+	approach:
+		'Number each write. A follower that sees the numbers can apply them in order and ask for any it missed.',
+	explain:
+		'The log is the order. The leader appends each write with the next number; followers apply entries strictly by number, so all replicas pass through the same states. A follower that falls behind asks for the log from its last applied number.',
+};
+const helpState = query.get('help') ?? 'ready';
+fixtures.request_help = ({ body }: Record<string, unknown>) => ({
+	requestId: (body as { rung: string }).rung,
+	state: helpState,
+	hint: helpState === 'ready' ? HINTS[(body as { rung: string }).rung] : null,
+});
+fixtures.help = ({ helpId }: Record<string, unknown>) => ({
+	requestId: helpId,
+	state: helpState,
+	hint: helpState === 'ready' ? HINTS[helpId as string] : null,
+});
+fixtures.open_in_main = null;
+if (query.get('ai') === 'off')
+	fixtures.account_settings = { ...(fixtures.account_settings as object), llmEnabled: false };
+// Today: one trial ready, one never passed.
+for (const goal of fixtures.today as { goalId: string; trials?: unknown[] }[])
+	goal.trials =
+		goal.goalId === 'g1'
+			? [
+					{ milestoneId: 'm2', title: 'Replication and partitioning', kind: 'ready' },
+					{ milestoneId: 'm5', title: 'Stream processing', kind: 'notYetPassed' },
+				]
+			: [];

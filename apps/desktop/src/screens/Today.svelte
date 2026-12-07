@@ -7,7 +7,9 @@
 	} from '../lib/bindings.ts';
 	import { app } from '../lib/app.svelte.ts';
 	import { describe } from '../lib/errors.ts';
+	import { go, router } from '../lib/router.svelte.ts';
 	import GoalToday from '../components/GoalToday.svelte';
+	import HelpSheet from '../components/HelpSheet.svelte';
 	import States from '../components/States.svelte';
 
 	let goals = $state<TodayGoal[] | null>(null);
@@ -39,6 +41,13 @@
 	$effect(() => {
 		void app.revision;
 		void load();
+	});
+
+	// The quick-log window opens "I'm stuck" here: `#/today?goal=…&activity=…`.
+	const helpFor = $derived.by(() => {
+		const { goal, activity } = router.route.params;
+		const found = goals?.find((g) => g.goalId === goal)?.activities.find((a) => a.activityId === activity);
+		return goal && found ? { goal, activity: found.activityId, name: found.name } : null;
 	});
 
 	const view = $derived(error ? 'error' : goals === null ? 'loading' : goals.length === 0 ? 'empty' : 'full');
@@ -88,6 +97,9 @@
 			{/each}
 		</div>
 	</States>
+	{#if helpFor}
+		<HelpSheet goalId={helpFor.goal} activityId={helpFor.activity} name={helpFor.name} onclose={() => go('/today')} />
+	{/if}
 </div>
 
 <style>

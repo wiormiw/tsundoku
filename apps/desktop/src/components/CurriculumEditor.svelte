@@ -9,6 +9,7 @@
 		UNITS,
 		blankActivity,
 		blankMilestone,
+		blankTrial,
 		issuesFor,
 		type Activity,
 		type Curriculum,
@@ -122,6 +123,35 @@
 							{/each}
 						</ul>
 						<button class="btn quiet small add" onclick={() => milestone.activities.push(blankActivity())}><Plus size={16} strokeWidth={1.5} /> Add an activity</button>
+						{#if milestone.trial}
+							{@const trial = milestone.trial}
+							<fieldset class="trial">
+								<legend class="label">Trial: what passing milestone {mi + 1} proves</legend>
+								<textarea class="field" rows="2" aria-label="What the trial of milestone {mi + 1} asks" placeholder="Explain it as if teaching a junior, then show it: solve, build or measure something" bind:value={trial.task}></textarea>
+								<div class="row">
+									<select class="field" aria-label="Evidence for the trial of milestone {mi + 1}" bind:value={trial.evidence}>
+										<option value="code">Code</option>
+										<option value="figures">Figures</option>
+										<option value="text">A worked answer</option>
+									</select>
+									<label class="amount">
+										<span class="label">Time limit</span>
+										<input class="field num" type="number" min="1" step="1" placeholder="none" value={trial.timeLimitMin ?? ''} oninput={(e) => (trial.timeLimitMin = e.currentTarget.value === '' ? undefined : Number(e.currentTarget.value))} />
+										<span class="muted">min</span>
+									</label>
+									<button class="btn quiet small remove" onclick={() => (milestone.trial = undefined)}>Remove trial</button>
+								</div>
+								{#each trial.criteria as _, ci (ci)}
+									<div class="row criterion">
+										<input class="field" aria-label="Criterion {ci + 1} of the trial of milestone {mi + 1}" placeholder="What a pass must show" bind:value={trial.criteria[ci]} />
+										{#if trial.criteria.length > 1}<button class="btn quiet small" aria-label="Remove criterion {ci + 1}" onclick={() => trial.criteria.splice(ci, 1)}><X size={16} strokeWidth={1.5} /></button>{/if}
+									</div>
+								{/each}
+								{#if trial.criteria.length < 3}<button class="btn quiet small add" onclick={() => trial.criteria.push('')}><Plus size={16} strokeWidth={1.5} /> Add a criterion</button>{/if}
+							</fieldset>
+						{:else}
+							<button class="btn quiet small add" onclick={() => (milestone.trial = blankTrial())}><Plus size={16} strokeWidth={1.5} /> Add a trial</button>
+						{/if}
 					</li>
 				{/each}
 			</ol>
@@ -261,5 +291,27 @@
 	}
 	.issue {
 		margin: 0;
+	}
+	.trial {
+		display: grid;
+		gap: var(--sp-2);
+		margin: 0 0 0 28px;
+		padding: var(--sp-3) 0 0;
+		border: 0;
+		border-top: 1px solid var(--line);
+	}
+	.trial legend {
+		float: left;
+		margin-bottom: var(--sp-2);
+	}
+	.trial textarea {
+		resize: vertical;
+	}
+	.criterion input {
+		flex: 1;
+		min-width: 0;
+	}
+	.remove {
+		margin-left: auto;
 	}
 </style>

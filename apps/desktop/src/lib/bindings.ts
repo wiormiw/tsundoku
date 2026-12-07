@@ -66,6 +66,11 @@ export const commands = {
 	/**  Asks for a hint; it arrives as a `HelpUpdated` event (or by asking `help`). */
 	requestHelp: (requestId: string, goalId: string, activityId: string, body: HelpBody, options?: InvokeOptions) => typedError<HelpView_Serialize, AppError_Serialize>(__TAURI_INVOKE("request_help", { requestId, goalId, activityId, body }, options)),
 	help: (requestId: string, helpId: string, options?: InvokeOptions) => typedError<HelpView_Serialize, AppError_Serialize>(__TAURI_INVOKE("help", { requestId, helpId }, options)),
+	/**
+	 *  Brings the main window forward on `route` (a `#/…` hash): how the quick-log window opens
+	 *  "I'm stuck" there.
+	 */
+	openInMain: (route: string, options?: InvokeOptions) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("open_in_main", { route }, options)),
 };
 
 /** Events */

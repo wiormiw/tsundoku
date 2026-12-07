@@ -32,6 +32,24 @@ describe('localIssues', () => {
 		]);
 	});
 
+	it('flags an unfinished trial on its milestone', () => {
+		const plan = valid();
+		const milestone = plan.areas[0]!.milestones[0]!;
+		milestone.trial = { task: 'Explain it', evidence: 'text', criteria: ['a', 'b', 'c', 'd'] };
+		expect(localIssues(plan).map((i) => [i.code, i.id])).toEqual([
+			['local.trial_criteria', 'a1-m1'],
+		]);
+		milestone.trial = { task: ' ', evidence: 'code', criteria: ['a'], timeLimitMin: 0 };
+		expect(localIssues(plan).map((i) => i.code)).toEqual(['local.trial_task', 'local.trial_time']);
+		milestone.trial = {
+			task: 'Explain it',
+			evidence: 'figures',
+			criteria: ['a'],
+			timeLimitMin: 30,
+		};
+		expect(localIssues(plan)).toEqual([]);
+	});
+
 	it('flags a milestone with no activity', () => {
 		const plan = valid();
 		plan.areas[1]!.milestones[0]!.activities = [];

@@ -90,6 +90,17 @@
 		setTimeout(hide, 700);
 	}
 
+	// Help needs room: the main window opens it on Today, for the selected activity.
+	async function stuck() {
+		if (!current) return;
+		const route = `#/today?goal=${encodeURIComponent(current.goalId)}&activity=${encodeURIComponent(current.activityId)}`;
+		const answer = await commands.openInMain(route);
+		if (answer.status === 'error') {
+			failed = true;
+			message = describe(answer.error);
+		} else hide();
+	}
+
 	function onkeydown(event: KeyboardEvent) {
 		if (event.key === 'Escape') hide();
 		else if (event.key === 'ArrowDown') selected = Math.min(selected + 1, shown.length - 1);
@@ -154,11 +165,34 @@
 
 	<footer>
 		<span class:issue={failed} class:muted={!failed} aria-live="polite">{message}</span>
+		{#if current}
+			<button class="stuck" onclick={stuck}>I'm stuck</button>
+		{/if}
 		<span class="keys muted"><kbd>Enter</kbd> log <kbd>Esc</kbd> close</span>
 	</footer>
 </main>
 
 <style>
+	.stuck {
+		border: 0;
+		background: none;
+		padding: 0;
+		font: inherit;
+		font-size: var(--fs-1);
+		color: var(--text-2);
+		text-decoration: underline;
+		text-decoration-color: var(--line-strong);
+		text-underline-offset: 3px;
+		cursor: pointer;
+	}
+	.stuck:hover {
+		color: var(--text);
+	}
+	.stuck:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: 2px;
+		border-radius: 2px;
+	}
 	:global(html),
 	:global(body) {
 		height: 100%;
