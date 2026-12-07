@@ -447,10 +447,25 @@ export interface LlmMessage {
 	content: string;
 }
 
+/** The model's answer (JSON text) and the provider that gave it. */
+export interface LlmAnswer {
+	content: string;
+	provider: string;
+}
+
+export interface CompleteOptions {
+	/** 0 where answers must be comparable over time (grading); 0.3 when not given. */
+	temperature: number;
+}
+
 export interface Llm {
 	enabled: boolean;
-	/** The model's answer, JSON text; undefined when no provider gave one. */
-	complete(messages: readonly LlmMessage[], signal: AbortSignal): Promise<string | undefined>;
+	/** Undefined when no provider gave an answer. */
+	complete(
+		messages: readonly LlmMessage[],
+		signal: AbortSignal,
+		options?: CompleteOptions,
+	): Promise<LlmAnswer | undefined>;
 }
 
 export interface TranscriptOptions {

@@ -38,7 +38,8 @@ test('the second provider answers when the first is out of quota, which is then 
 	const { llm, urls } = llmWith((url) =>
 		url.includes('a.test') ? new Response('', { status: 429 }) : answer('{}'),
 	);
-	for (let i = 0; i < 5; i++) expect(await llm.complete(ask, never)).toBe('{}');
+	for (let i = 0; i < 5; i++)
+		expect(await llm.complete(ask, never)).toEqual({ content: '{}', provider: 'b' });
 	expect(urls.filter((u) => u.includes('a.test'))).toHaveLength(defaults.LLM_BREAKER_FAILURES);
 	expect(urls.filter((u) => u.includes('b.test'))).toHaveLength(5);
 });
@@ -65,4 +66,26 @@ test('without providers AI is off; an abort is thrown, not passed to the next pr
 	expect(llm.complete(ask, controller.signal)).rejects.toThrow('stop');
 	await Bun.sleep(5);
 	expect(urls).toHaveLength(1);
+});
+
+test('passes the temperature through, 0.3 when not given', async () => {
+	const bodies: { temperature: number }[] = [];
+	const { logger } = captureLogger();
+	const llm = createLlm({
+		providers: [provider('a')],
+		timeoutMs: 1000,
+		breakerFailures: defaults.LLM_BREAKER_FAILURES,
+		breakerResetMs: defaults.LLM_BREAKER_RESET_MS,
+		logger,
+		fetch: async (_url, init) => {
+			bodies.push(JSON.parse(String(init?.body)));
+			return answer('{}');
+		},
+	});
+	expect(await llm.complete(ask, never, { temperature: 0 })).toEqual({
+		content: '{}',
+		provider: 'a',
+	});
+	await llm.complete(ask, never);
+	expect(bodies.map((b) => b.temperature)).toEqual([0, 0.3]);
 });

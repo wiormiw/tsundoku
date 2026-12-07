@@ -4,6 +4,9 @@ import { ChatCompletion } from '@tsundoku/contracts';
 import { CircuitBreaker } from '@tsundoku/lib/circuit-breaker';
 import type { Llm, LlmOptions } from '#src/infra/types.ts';
 
+/** What drafting has always used: a little variety, still mostly the same plan. */
+const DEFAULT_TEMPERATURE = 0.3;
+
 const tokens = () =>
 	metrics.getMeter('tsundoku').createCounter('llm.tokens', {
 		description: 'Tokens used, by provider and kind.',
@@ -27,7 +30,7 @@ export function createLlm(options: LlmOptions): Llm {
 
 	return {
 		enabled: providers.length > 0,
-		async complete(messages, signal) {
+		async complete(messages, signal, { temperature } = { temperature: DEFAULT_TEMPERATURE }) {
 			for (const { name, baseUrl, apiKey, model, breaker } of providers) {
 				try {
 					const answer = await breaker.exec(async () => {
@@ -37,7 +40,7 @@ export function createLlm(options: LlmOptions): Llm {
 							body: JSON.stringify({
 								model,
 								messages,
-								temperature: 0.3,
+								temperature,
 								response_format: { type: 'json_object' },
 							}),
 							signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
@@ -47,7 +50,7 @@ export function createLlm(options: LlmOptions): Llm {
 					});
 					tokens().add(answer.usage?.prompt_tokens ?? 0, { provider: name, kind: 'input' });
 					tokens().add(answer.usage?.completion_tokens ?? 0, { provider: name, kind: 'output' });
-					return answer.choices[0]!.message.content;
+					return { content: answer.choices[0]!.message.content, provider: name };
 				} catch (error) {
 					signal.throwIfAborted();
 					// The message alone: a parse error carries the answer it refused.

@@ -97,7 +97,7 @@ async function propose(
 	for (let attempt = 0; attempt < 2; attempt++) {
 		const answer = await deps.llm.complete(messages, signal);
 		if (answer === undefined) return err('ai_unavailable');
-		const plan = readModelPlan(answer, scope);
+		const plan = readModelPlan(answer.content, scope);
 		let problem: string;
 		if (plan.ok) {
 			const header = { areaIds: goal.areas.map((a) => a.id), rangeActiveDays };
@@ -108,7 +108,7 @@ async function propose(
 			problem = plan.error;
 		}
 		messages.push(
-			{ role: 'assistant', content: answer },
+			{ role: 'assistant', content: answer.content },
 			{
 				role: 'user',
 				content: `That does not work:\n${problem}\nAnswer with the whole corrected JSON.`,

@@ -54,7 +54,8 @@ function world(...answers: (ModelPlan | string | undefined)[]) {
 			complete: async (messages) => {
 				asked.push([...messages]);
 				const answer = answers.shift();
-				return typeof answer === 'object' ? JSON.stringify(answer) : answer;
+				const content = typeof answer === 'object' ? JSON.stringify(answer) : answer;
+				return content === undefined ? undefined : { content, provider: 'primary' };
 			},
 		},
 		transcripts: { read: async (url) => (url.includes('mute') ? undefined : 'x'.repeat(50_000)) },
