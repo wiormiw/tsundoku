@@ -16,12 +16,6 @@ interface ScoreOptions {
 	practise: string[];
 }
 
-interface Timing {
-	startedAt: Date;
-	submittedAt: Date;
-	rubric: Trial;
-}
-
 /**
  * The rubric an attempt is scored against: the fixed four, then the trial's own. A self-scored
  * attempt had no follow-up questions, so that criterion is left out.
@@ -47,7 +41,7 @@ export function scoreResult(criteria: CriterionResult[], options: ScoreOptions):
 }
 
 /** Past the limit on the server's clock; an untimed trial never is. */
-export function isOverTime({ startedAt, submittedAt, rubric }: Timing): boolean {
+export function isOverTime(rubric: Trial, startedAt: Date, submittedAt: Date): boolean {
 	if (rubric.timeLimitMin === undefined) return false;
 	return submittedAt.getTime() - startedAt.getTime() > rubric.timeLimitMin * MS_PER_MIN;
 }

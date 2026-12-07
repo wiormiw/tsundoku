@@ -53,7 +53,7 @@ export async function selfScoreAttempt(
 			if (!exact) return err(new RubricMismatch());
 
 			const submittedAt = row.submittedAt ?? new Date(deps.clock.now().epochMilliseconds);
-			const overTime = isOverTime({ startedAt: row.startedAt, submittedAt, rubric });
+			const overTime = isOverTime(rubric, row.startedAt, submittedAt);
 			const criteria = wanted.map((c) => {
 				const { score, reason } = given.get(c)!;
 				return { criterion: c, score, reason };

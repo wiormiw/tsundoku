@@ -60,11 +60,9 @@ test('rubricCriteria: the fixed four, then the trial own; self-scored leaves out
 test('isOverTime: past the limit by a second, measured on the server stamps', () => {
 	const startedAt = new Date('2026-12-07T10:00:00Z');
 	const timed = { ...trial, timeLimitMin: 30 };
-	const at = (iso: string) => ({ startedAt, submittedAt: new Date(iso), rubric: timed });
-	expect(isOverTime(at('2026-12-07T10:30:01Z'))).toBe(true);
-	expect(isOverTime(at('2026-12-07T10:29:59Z'))).toBe(false);
-	expect(isOverTime(at('2026-12-07T10:30:00Z'))).toBe(false);
-	expect(
-		isOverTime({ startedAt, submittedAt: new Date('2026-12-08T00:00:00Z'), rubric: trial }),
-	).toBe(false);
+	const at = (iso: string) => isOverTime(timed, startedAt, new Date(iso));
+	expect(at('2026-12-07T10:30:01Z')).toBe(true);
+	expect(at('2026-12-07T10:29:59Z')).toBe(false);
+	expect(at('2026-12-07T10:30:00Z')).toBe(false);
+	expect(isOverTime(trial, startedAt, new Date('2026-12-08T00:00:00Z'))).toBe(false);
 });
