@@ -1,5 +1,12 @@
 import * as v from 'valibot';
-import { ModelPlan, type Activity, type Curriculum, type ModelActivity } from '@tsundoku/contracts';
+import {
+	ModelPlan,
+	type Activity,
+	type Curriculum,
+	type ModelActivity,
+	type ModelTrial,
+	type Trial,
+} from '@tsundoku/contracts';
 import { err, ok, type Result } from '@tsundoku/lib/result';
 import type { DraftScope } from '#src/modules/planner/planner.types.ts';
 import { refsOf, remainingOf } from '#src/modules/planner/use-cases/draft-prompt.ts';
@@ -45,12 +52,17 @@ export function readModelPlan(answer: string, scope: DraftScope): Result<Curricu
 				title: m.title,
 				days: m.days,
 				activities: m.activities.map((a) => activityOf(a, idOf(a.ref))),
+				...(m.trial && { trial: trialOf(m.trial) }),
 			}));
 			const covered = [...past, ...next].reduce((sum, m) => sum + m.days, 0);
 			next.at(-1)!.days += Math.max(0, scope.rangeActiveDays - covered);
 			return { ...area, milestones: [...past, ...next] };
 		}),
 	});
+}
+
+function trialOf({ timeLimitMin, ...trial }: ModelTrial): Trial {
+	return { ...trial, ...(timeLimitMin != null && { timeLimitMin }) };
 }
 
 function activityOf(a: ModelActivity, id: string): Activity {

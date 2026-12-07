@@ -1,5 +1,5 @@
 import * as v from 'valibot';
-import { Curriculum, UNITS, Weekday } from './curriculum.ts';
+import { Curriculum, TRIAL_EVIDENCE, UNITS, Weekday } from './curriculum.ts';
 import { Instant } from './facts.ts';
 import { GOAL_RANGE_ACTIVE_DAYS } from './goals.ts';
 import { ActivityAmount, PositiveInt, Uuid } from './primitives.ts';
@@ -60,11 +60,19 @@ export const ModelActivity = v.object({
 	deliverable: v.nullish(v.string()),
 });
 export type ModelActivity = v.InferOutput<typeof ModelActivity>;
+export const ModelTrial = v.object({
+	task: text,
+	evidence: v.picklist(TRIAL_EVIDENCE),
+	criteria: v.pipe(v.array(text), v.minLength(1), v.maxLength(3)),
+	timeLimitMin: v.nullish(PositiveInt),
+});
+export type ModelTrial = v.InferOutput<typeof ModelTrial>;
 export const ModelMilestone = v.object({
 	ref: v.nullish(v.string()),
 	title: text,
 	days: PositiveInt,
 	activities: v.pipe(v.array(ModelActivity), v.minLength(1), v.maxLength(10)),
+	trial: v.nullish(ModelTrial),
 });
 export type ModelMilestone = v.InferOutput<typeof ModelMilestone>;
 export const ModelPlan = v.object({

@@ -100,6 +100,74 @@ describe.skipIf(!live)('AI drafts', () => {
 		expect(w.asked[0]![1]!.content).toContain('gently');
 	});
 
+	test("a model milestone's trial comes through into the draft; a revision shows it to the model", async () => {
+		const userId = await makeUser();
+		const goalId = await newGoal(userId);
+		const withTrial = plan(30);
+		const trial = {
+			task: 'Explain it',
+			evidence: 'code' as const,
+			criteria: ['names the invariant'],
+		};
+		withTrial.areas[0]!.milestones[0]!.trial = { ...trial, timeLimitMin: null };
+		const w = world(withTrial);
+		const draft = await w.draft(userId, goalId);
+		expect(draft.proposal!.areas[0]!.milestones[0]!.trial).toEqual(trial);
+		expect(w.asked[0]![0]!.content).toContain('"trial"');
+	});
+
+	test('a revision shows the model the trials of the present plan', async () => {
+		const userId = await makeUser();
+		const trial = { task: 'Explain it', evidence: 'text' as const, criteria: ['names it'] };
+		const { goalId } = await createRunningGoal(
+			userId,
+			undefined,
+			undefined,
+			({ areaId, activityId }) => ({
+				areas: [
+					{
+						id: areaId,
+						name: 'A',
+						milestones: [
+							{
+								id: Bun.randomUUIDv7(),
+								title: 'All',
+								days: 30,
+								activities: [
+									{
+										id: activityId,
+										name: 'Practise',
+										unit: 'minutes',
+										floor: 10,
+										stretch: 30,
+										cadence: { kind: 'daily' },
+									},
+								],
+								trial,
+							},
+						],
+					},
+				],
+			}),
+		);
+		const w = world(plan(30));
+		await w.draft(userId, goalId);
+		const asked = JSON.parse(w.asked[0]![1]!.content) as { presentPlan: ModelPlan };
+		expect(asked.presentPlan.areas[0]!.milestones[0]!.trial).toEqual(trial);
+	});
+
+	test('a model trial with five criteria is sent back, then the draft fails', async () => {
+		const userId = await makeUser();
+		const goalId = await newGoal(userId);
+		const bad = plan(30);
+		bad.areas[0]!.milestones[0]!.trial = {
+			task: 't',
+			evidence: 'text',
+			criteria: ['a', 'b', 'c', 'd', 'e'],
+		};
+		expect(await world(bad, bad).draft(userId, goalId)).toMatchObject({ error: 'invalid_plan' });
+	});
+
 	test('an answer that breaks the rules is sent back once, then the draft fails', async () => {
 		const userId = await makeUser();
 		const goalId = await newGoal(userId);
