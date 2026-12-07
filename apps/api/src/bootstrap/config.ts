@@ -236,6 +236,14 @@ export const Env = v.object({
 	// AI drafts one user may ask for a day, and how long one may take in all (a video needs reading).
 	DRAFT_DAILY_MAX: int({ min: 1, default: 20 }),
 	DRAFT_TIMEOUT_MS: int({ min: 1000, default: 300_000 }),
+	// Trials: the score that passes (with no criterion at zero), how many follow-up questions the
+	// grader asks, attempts one user may start a day, hints a day, and how long a hint is kept.
+	// A trial or hint job may take as long as a draft.
+	TRIAL_PASS_MARK: int({ min: 1, max: 100, default: 70 }),
+	TRIAL_FOLLOWUPS: int({ min: 2, max: 3, default: 3 }),
+	TRIAL_DAILY_MAX: int({ min: 1, default: 10 }),
+	HELP_DAILY_MAX: int({ min: 1, default: 30 }),
+	HELP_TTL_S: int({ min: 60, default: 86_400 }),
 	// Videos: the yt-dlp to run, cookies for sites that want a login, the longest taken, how much of a
 	// transcript the model is given, and the speech-to-text model (on the primary provider) for one
 	// without captions.

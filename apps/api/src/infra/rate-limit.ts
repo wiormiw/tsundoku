@@ -11,6 +11,8 @@ import type { Valkey } from '#src/infra/valkey.ts';
 export const AUTH_RATE_LIMIT_PREFIX = 'ratelimit:auth:';
 /** The namespace of each user's daily AI drafts. */
 export const DRAFT_RATE_LIMIT_PREFIX = 'ratelimit:draft:';
+/** The namespace of each user's daily trial attempts. */
+export const TRIAL_RATE_LIMIT_PREFIX = 'ratelimit:trial:';
 
 /**
  * A token bucket per key: `max` tokens, refilled at `max / window` per second, one taken per

@@ -1,0 +1,5 @@
+{
+	"requestId": "00000000-0000-4000-8000-000000000031",
+	"state": "ready",
+	"hint": "What does the follower need from the leader to apply writes in the same order?"
+}

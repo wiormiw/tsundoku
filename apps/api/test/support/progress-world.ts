@@ -64,11 +64,21 @@ export function progressDeps(
 	return { deps, spy, clock };
 }
 
-/** A user with a running goal (one area, one daily activity, floor 10), committed for the workers to read. */
+/** The ids `createRunningGoal` made, for a test that shapes its own plan. */
+export interface PlanIds {
+	areaId: string;
+	activityId: string;
+}
+
+/**
+ * A user with a running goal (by default one area, one 30-day milestone, one daily activity, floor
+ * 10), committed for the workers to read. `shape` gives another plan over the same ids.
+ */
 export async function createRunningGoal(
 	userId: string,
 	now = '2026-11-21T10:00:00Z',
 	timezone = 'Asia/Jakarta',
+	shape?: (ids: PlanIds) => Curriculum,
 ): Promise<{ goalId: string; title: string; activityId: string }> {
 	const goalId = Bun.randomUUIDv7();
 	const areaId = Bun.randomUUIDv7();
@@ -77,7 +87,7 @@ export async function createRunningGoal(
 		.toZonedDateTimeISO(timezone)
 		.toPlainDate()
 		.toString();
-	const curriculum: Curriculum = {
+	const curriculum: Curriculum = shape?.({ areaId, activityId }) ?? {
 		areas: [
 			{
 				id: areaId,

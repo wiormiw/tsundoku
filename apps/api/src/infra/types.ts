@@ -498,6 +498,14 @@ export interface PlanningDeps extends UserDataDeps {
 	publish: Publish;
 }
 
+/** What a module that asks the AI on a user's behalf needs: the model and a daily budget. */
+export interface AiWorkDeps extends PlanningDeps {
+	llm: Llm;
+	/** Counts a user's requests against `dailyMax` a day. */
+	limit: RateLimitStore;
+	dailyMax: number;
+}
+
 export type Priority = 'critical' | 'normal' | 'low';
 
 /** How hard the process is working. */

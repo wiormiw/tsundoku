@@ -1,5 +1,6 @@
 import { ResourceStack } from '@tsundoku/lib/lifecycle';
 import type { Logger } from '@tsundoku/lib/log';
+import { llmProviders } from '#src/bootstrap/config.ts';
 import { createApp } from '#src/bootstrap/app.ts';
 import type { AppContainer } from '#src/bootstrap/types.ts';
 import type { ListenOptions, Served, Started, StopOptions } from '#src/bootstrap/types.ts';
@@ -7,6 +8,8 @@ import { createAuthModule } from '#src/modules/auth/auth.module.ts';
 import { createJournalModule } from '#src/modules/journal/journal.module.ts';
 import { plannerConsumer } from '#src/modules/planner/consumers/planner.consumer.ts';
 import { createPlannerModule } from '#src/modules/planner/planner.module.ts';
+import { createTrialsModule } from '#src/modules/trials/trials.module.ts';
+import type { TrialsModuleDeps } from '#src/modules/trials/trials.types.ts';
 import type { PlannerModuleDeps } from '#src/modules/planner/planner.types.ts';
 import { progressConsumer } from '#src/modules/progress/consumers/progress.consumer.ts';
 import { createProgressModule } from '#src/modules/progress/progress.module.ts';
@@ -113,6 +116,15 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 			draftTimeoutMs: env.DRAFT_TIMEOUT_MS,
 			transcriptMaxChars: env.TRANSCRIPT_MAX_CHARS,
 		};
+		const trials: TrialsModuleDeps = {
+			...planning,
+			llm: container.get('llm'),
+			limit: container.get('trialLimit'),
+			providers: llmProviders(env).map((p) => p.name),
+			passMark: env.TRIAL_PASS_MARK,
+			followups: env.TRIAL_FOLLOWUPS,
+			dailyMax: env.TRIAL_DAILY_MAX,
+		};
 
 		const app = createApp({
 			logger,
@@ -143,6 +155,7 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 				}),
 				createProgressModule(progress),
 				createPlannerModule(planner),
+				createTrialsModule(trials),
 				createSyncModule({
 					database: container.get('database'),
 					logger,

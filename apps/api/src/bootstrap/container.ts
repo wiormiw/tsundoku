@@ -17,6 +17,7 @@ import {
 	AUTH_RATE_LIMIT_PREFIX,
 	createRateLimitStore,
 	DRAFT_RATE_LIMIT_PREFIX,
+	TRIAL_RATE_LIMIT_PREFIX,
 } from '#src/infra/rate-limit.ts';
 import { createTranscripts } from '#src/infra/transcripts.ts';
 import { createStateCache, stateCachePrefix } from '#src/infra/state-cache.ts';
@@ -129,6 +130,13 @@ export function buildContainer(env: Env, clock: Clock = systemClock) {
 			.registerFactory('draftLimit', (c) =>
 				createRateLimitStore(c.get('valkey'), {
 					prefix: DRAFT_RATE_LIMIT_PREFIX,
+					logger: c.get('logger'),
+					timeoutMs: env.RATE_LIMIT_TIMEOUT_MS,
+				}),
+			)
+			.registerFactory('trialLimit', (c) =>
+				createRateLimitStore(c.get('valkey'), {
+					prefix: TRIAL_RATE_LIMIT_PREFIX,
 					logger: c.get('logger'),
 					timeoutMs: env.RATE_LIMIT_TIMEOUT_MS,
 				}),

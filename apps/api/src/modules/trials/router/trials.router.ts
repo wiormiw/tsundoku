@@ -1,0 +1,46 @@
+import { Hono } from 'hono';
+import { SaveAttemptBody, TrialAttemptView, TrialRecordView } from '@tsundoku/contracts';
+import { mapOk } from '@tsundoku/lib/result';
+import { signedIn } from '#src/middleware/session.ts';
+import { jsonBody } from '#src/middleware/validate.ts';
+import type { TrialsModuleDeps } from '#src/modules/trials/trials.types.ts';
+import { discardAttempt } from '#src/modules/trials/use-cases/discard-attempt.ts';
+import { getRecord } from '#src/modules/trials/use-cases/get-record.ts';
+import { saveAttempt } from '#src/modules/trials/use-cases/save-attempt.ts';
+import { startAttempt } from '#src/modules/trials/use-cases/start-attempt.ts';
+import { noContent, respond } from '#src/shared/http/reply.ts';
+import { problemResponse } from '#src/shared/http/problem.ts';
+import { requireUser } from '#src/shared/http/session.ts';
+import type { AppEnv } from '#src/shared/http/types.ts';
+
+export function trialsRouter(deps: TrialsModuleDeps) {
+	return new Hono<AppEnv>()
+		.get('/goals/:id/trials', signedIn, async (c) => {
+			const { user } = requireUser(c);
+			const input = { userId: user.id, goalId: c.req.param('id') };
+			return respond(c, await getRecord(deps, input, c.var.signal), TrialRecordView);
+		})
+		.post('/goals/:id/milestones/:mid/attempts', signedIn, async (c) => {
+			const { user } = requireUser(c);
+			const input = { userId: user.id, goalId: c.req.param('id'), milestoneId: c.req.param('mid') };
+			const started = await startAttempt(deps, input, c.var.signal);
+			const status = started.ok && started.value.created ? 201 : 200;
+			return respond(
+				c,
+				mapOk(started, (s) => s.attempt),
+				TrialAttemptView,
+				status,
+			);
+		})
+		.put('/attempts/:aid', signedIn, jsonBody(SaveAttemptBody), async (c) => {
+			const { user } = requireUser(c);
+			const input = { userId: user.id, attemptId: c.req.param('aid'), body: c.req.valid('json') };
+			return respond(c, await saveAttempt(deps, input, c.var.signal), TrialAttemptView);
+		})
+		.delete('/attempts/:aid', signedIn, async (c) => {
+			const { user } = requireUser(c);
+			const input = { userId: user.id, attemptId: c.req.param('aid') };
+			const result = await discardAttempt(deps, input, c.var.signal);
+			return result.ok ? noContent(c) : problemResponse(c, result.error);
+		});
+}

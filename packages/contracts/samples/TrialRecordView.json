@@ -1,0 +1,96 @@
+{
+	"aiGrading": "available",
+	"providers": ["primary", "fallback"],
+	"milestones": [
+		{
+			"milestoneId": "00000000-0000-4000-8000-000000000011",
+			"title": "Two pointers",
+			"trial": {
+				"task": "Explain two pointers on sorted input and solve one unseen problem with it",
+				"evidence": "code",
+				"criteria": ["explains why sorted order makes the pointers move monotonically"],
+				"timeLimitMin": 30
+			},
+			"helpCount": 2,
+			"started": true,
+			"attempts": [
+				{
+					"id": "00000000-0000-4000-8000-000000000021",
+					"goalId": "00000000-0000-4000-8000-000000000001",
+					"milestoneId": "00000000-0000-4000-8000-000000000011",
+					"state": "passed",
+					"rubric": {
+						"task": "Explain two pointers on sorted input and solve one unseen problem with it",
+						"evidence": "code",
+						"criteria": ["explains why sorted order makes the pointers move monotonically"],
+						"timeLimitMin": 30
+					},
+					"explanation": "Because the array is sorted, moving the left pointer right only increases the sum.",
+					"evidence": {
+						"kind": "code",
+						"snippet": "def two_sum(a, t): ...",
+						"timeTakenMin": 22,
+						"testsPassed": 5,
+						"testsTotal": 5
+					},
+					"followups": [
+						{
+							"question": "What if the input has duplicates?",
+							"answer": "Skip equal values after a match."
+						}
+					],
+					"result": {
+						"criteria": [
+							{
+								"criterion": "correct",
+								"score": 2,
+								"quote": "moving the left pointer right only increases the sum",
+								"reason": "Sound."
+							},
+							{
+								"criterion": "complete",
+								"score": 2,
+								"quote": "def two_sum(a, t)",
+								"reason": "Solves the task."
+							},
+							{
+								"criterion": "limits",
+								"score": 1,
+								"quote": "Skip equal values",
+								"reason": "Unsorted input not mentioned."
+							},
+							{
+								"criterion": "follow-ups",
+								"score": 2,
+								"quote": "Skip equal values after a match.",
+								"reason": "Right."
+							},
+							{
+								"criterion": "explains why sorted order makes the pointers move monotonically",
+								"score": 2,
+								"quote": "only increases the sum",
+								"reason": "Says it."
+							}
+						],
+						"score": 90,
+						"passed": true,
+						"overTime": false,
+						"practise": []
+					},
+					"selfScored": false,
+					"provider": "primary",
+					"startedAt": "2026-12-07T10:00:00.000Z",
+					"submittedAt": "2026-12-07T10:22:00.000Z",
+					"deadline": "2026-12-07T10:30:00.000Z"
+				}
+			]
+		},
+		{
+			"milestoneId": "00000000-0000-4000-8000-000000000012",
+			"title": "Sliding window",
+			"helpCount": 0,
+			"started": false,
+			"attempts": []
+		}
+	]
+}

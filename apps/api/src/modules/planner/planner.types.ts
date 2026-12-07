@@ -1,19 +1,10 @@
 import type { Curriculum, GoalView, JobPayload, RequestDraftBody } from '@tsundoku/contracts';
-import type {
-	Llm,
-	PlanningDeps,
-	PlanRevision,
-	RateLimitStore,
-	TranscriptSource,
-} from '#src/infra/types.ts';
+import type { AiWorkDeps, PlanRevision, TranscriptSource } from '#src/infra/types.ts';
 import type { GoalLookup } from '#src/shared/db/types.ts';
 
-export interface PlannerModuleDeps extends PlanningDeps {
-	llm: Llm;
+/** `dailyMax` is `DRAFT_DAILY_MAX`. */
+export interface PlannerModuleDeps extends AiWorkDeps {
 	transcripts: TranscriptSource;
-	/** Counts a user's drafts against `DRAFT_DAILY_MAX`. */
-	limit: RateLimitStore;
-	dailyMax: number;
 	/** `DRAFT_TIMEOUT_MS`: a draft still requested after this is one nobody is writing. */
 	draftTimeoutMs: number;
 	/** `TRANSCRIPT_MAX_CHARS`. */

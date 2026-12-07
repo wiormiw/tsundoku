@@ -52,6 +52,16 @@ export const ErrorCode = {
 	planner: {
 		aiOff: 'planner.ai_off',
 	},
+	trials: {
+		notFound: 'trials.not_found',
+		none: 'trials.none',
+		notStarted: 'trials.not_started',
+		notEditable: 'trials.not_editable',
+		evidenceMismatch: 'trials.evidence_mismatch',
+		incomplete: 'trials.incomplete',
+		aiGrading: 'trials.ai_grading',
+		rubricMismatch: 'trials.rubric_mismatch',
+	},
 	common: {
 		poolSaturated: 'common.pool.saturated',
 		workerFailed: 'common.worker.failed',
@@ -220,6 +230,73 @@ export type AlreadyDecided = InstanceType<typeof AlreadyDecided>;
 /** No AI provider is configured, or the user turned it off; plans are then written by hand. */
 export const AiOff = defineError('conflict', ErrorCode.planner.aiOff, 'AI drafting is off.');
 export type AiOff = InstanceType<typeof AiOff>;
+
+/** No such attempt, activity or hint for this user. */
+export const TrialNotFound = defineError(
+	'not_found',
+	ErrorCode.trials.notFound,
+	'No such attempt.',
+);
+export type TrialNotFound = InstanceType<typeof TrialNotFound>;
+
+/** The milestone has no trial to take. */
+export const NoTrial = defineError(
+	'conflict',
+	ErrorCode.trials.none,
+	'This milestone has no trial.',
+);
+export type NoTrial = InstanceType<typeof NoTrial>;
+
+/** A trial opens on its milestone's first active day. */
+export const MilestoneNotStarted = defineError(
+	'conflict',
+	ErrorCode.trials.notStarted,
+	'This milestone has not started yet.',
+);
+export type MilestoneNotStarted = InstanceType<typeof MilestoneNotStarted>;
+
+/** The attempt has moved past where this step is allowed. */
+export const AttemptNotEditable = defineError(
+	'conflict',
+	ErrorCode.trials.notEditable,
+	'This attempt cannot take that step now.',
+);
+export type AttemptNotEditable = InstanceType<typeof AttemptNotEditable>;
+
+/** The evidence is of another kind than the trial asks for. */
+export const EvidenceMismatch = defineError(
+	'unprocessable',
+	ErrorCode.trials.evidenceMismatch,
+	'The evidence is not the kind this trial asks for.',
+);
+export type EvidenceMismatch = InstanceType<typeof EvidenceMismatch>;
+
+/** Submitting needs an explanation and evidence; answering needs one answer per question. */
+export const TrialIncomplete = defineError(
+	'unprocessable',
+	ErrorCode.trials.incomplete,
+	'Something the trial needs is missing.',
+);
+export type TrialIncomplete = InstanceType<typeof TrialIncomplete>;
+
+/**
+ * Self-scoring while the AI can grade, or AI grading while it is off: the client picks the other
+ * path.
+ */
+export const AiGradingConflict = defineError(
+	'conflict',
+	ErrorCode.trials.aiGrading,
+	'Grading goes the other way while AI is on or off.',
+);
+export type AiGradingConflict = InstanceType<typeof AiGradingConflict>;
+
+/** A self-score must score exactly the rubric's criteria, once each. */
+export const RubricMismatch = defineError(
+	'unprocessable',
+	ErrorCode.trials.rubricMismatch,
+	'Score each criterion of the rubric once.',
+);
+export type RubricMismatch = InstanceType<typeof RubricMismatch>;
 
 /** A push names a device this user never registered. */
 export const UnknownDevice = defineError(
