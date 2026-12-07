@@ -1,6 +1,8 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import {
 		commands,
+		events,
 		type GoalPage,
 		type PendingRating,
 		type TodayGoal,
@@ -41,6 +43,26 @@
 	$effect(() => {
 		void app.revision;
 		void load();
+	});
+
+	// The trial lines read the last trial record fetched for each goal: fetch fresh ones when Today
+	// opens and when an attempt moves, then read Today again. Offline, the cached lines stay.
+	async function refreshTrials() {
+		const ids = goals?.map((g) => g.goalId) ?? [];
+		const fetched = await Promise.all(ids.map((id) => commands.trialRecord(crypto.randomUUID(), id)));
+		if (!fetched.some((f) => f.status === 'ok' && !f.data.cached)) return;
+		await load();
+	}
+	let refreshed = false;
+	$effect(() => {
+		if (goals && !refreshed) {
+			refreshed = true;
+			void refreshTrials();
+		}
+	});
+	onMount(() => {
+		const stop = events.trialUpdated.listen(() => void refreshTrials());
+		return () => void stop.then((unlisten) => unlisten());
 	});
 
 	// The quick-log window opens "I'm stuck" here: `#/today?goal=…&activity=…`.

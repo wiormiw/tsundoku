@@ -30,8 +30,12 @@ export function createLlm(options: LlmOptions): Llm {
 
 	return {
 		enabled: providers.length > 0,
-		async complete(messages, signal, { temperature } = { temperature: DEFAULT_TEMPERATURE }) {
-			for (const { name, baseUrl, apiKey, model, breaker } of providers) {
+		async complete(messages, signal, options) {
+			const temperature = options?.temperature ?? DEFAULT_TEMPERATURE;
+			const asked = options?.provider
+				? providers.filter((p) => p.name === options.provider)
+				: providers;
+			for (const { name, baseUrl, apiKey, model, breaker } of asked) {
 				try {
 					const answer = await breaker.exec(async () => {
 						const response = await fetch(`${baseUrl}/chat/completions`, {

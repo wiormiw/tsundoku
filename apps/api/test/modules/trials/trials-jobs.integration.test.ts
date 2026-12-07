@@ -4,9 +4,12 @@ import { ok } from '@tsundoku/lib/result';
 import type { WorkerPool } from '#src/infra/worker-pool.ts';
 import { answerAttempt } from '#src/modules/trials/use-cases/answer-attempt.ts';
 import { getRecord } from '#src/modules/trials/use-cases/get-record.ts';
+import { discardAttempt } from '#src/modules/trials/use-cases/discard-attempt.ts';
 import { gradeAttempt } from '#src/modules/trials/use-cases/grade-attempt.ts';
 import { regradeAttempt } from '#src/modules/trials/use-cases/regrade-attempt.ts';
 import { saveAttempt } from '#src/modules/trials/use-cases/save-attempt.ts';
+import { rubricCriteria } from '#src/modules/trials/use-cases/score.ts';
+import { selfScoreAttempt } from '#src/modules/trials/use-cases/self-score-attempt.ts';
 import { startAttempt } from '#src/modules/trials/use-cases/start-attempt.ts';
 import { submitAttempt } from '#src/modules/trials/use-cases/submit-attempt.ts';
 import { writeFollowups } from '#src/modules/trials/use-cases/write-followups.ts';
@@ -118,9 +121,48 @@ describe.skipIf(!live)('trial jobs', () => {
 		const off = { ...w.deps, llm: { enabled: false, complete: async () => undefined } };
 		const body = { explanation: 'x', evidence: { kind: 'text' as const, answer: 'y' } };
 		await saveAttempt(w.deps, { userId: g.userId, attemptId, body }, never);
-		expect(codeOf(await submitAttempt(off, { userId: g.userId, attemptId }, never))).toBe(
-			'trials.ai_grading',
+		// With AI off, handing in stops the clock and freezes the draft; scoring comes after.
+		const handed = await submitAttempt(off, { userId: g.userId, attemptId }, never);
+		expect(handed.ok && handed.value).toMatchObject({
+			state: 'drafting',
+			submittedAt: '2026-11-21T10:00:00.000Z',
+		});
+		expect(codeOf(await saveAttempt(off, { userId: g.userId, attemptId, body }, never))).toBe(
+			'trials.not_editable',
 		);
+		expect(codeOf(await submitAttempt(off, { userId: g.userId, attemptId }, never))).toBe(
+			'trials.not_editable',
+		);
+		expect(await outboxOf(attemptId)).toEqual([]);
+	});
+
+	test('a timed self-scored attempt is timed to the hand-in, not to the scoring', async () => {
+		const w = trialsWorld(pool);
+		const off = { ...w.deps, llm: { enabled: false, complete: async () => undefined } };
+		const g = await goalWithTrials({ ...trial, timeLimitMin: 30 });
+		const s = await startAttempt(
+			off,
+			{ userId: g.userId, goalId: g.goalId, milestoneId: g.m1 },
+			never,
+		);
+		if (!s.ok) throw s.error;
+		const attemptId = s.value.attempt.id;
+		const body = { explanation: 'x', evidence: { kind: 'text' as const, answer: 'y' } };
+		await saveAttempt(off, { userId: g.userId, attemptId, body }, never);
+		w.clock.advance({ minutes: 29 });
+		await submitAttempt(off, { userId: g.userId, attemptId }, never);
+		w.clock.advance({ minutes: 5 });
+		const scores = rubricCriteria({ ...trial, timeLimitMin: 30 }, true).map((criterion) => ({
+			criterion,
+			score: 2 as const,
+			reason: 'met',
+		}));
+		const r = await selfScoreAttempt(off, { userId: g.userId, attemptId, body: { scores } }, never);
+		expect(r.ok && r.value).toMatchObject({
+			state: 'passed',
+			selfScored: true,
+			result: { overTime: false },
+		});
 	});
 
 	test('the follow-ups job writes TRIAL_FOLLOWUPS questions at 0.3 and moves to answering; again, nothing', async () => {
@@ -203,7 +245,21 @@ describe.skipIf(!live)('trial jobs', () => {
 		await answered(w);
 		await gradeAttempt(w.deps, w.job, never);
 		expect((await view(w.deps, w.userId, w.goalId)).state).toBe('grading_failed');
-		expect(w.asked.at(-1)!.messages.at(-1)!.content).toContain('not the learner');
+		expect(w.asked[2]!.messages.at(-1)!.content).toContain('not the learner');
+	});
+
+	test('a provider that keeps forging quotes counts as failed: the fallback grades', async () => {
+		const forged = grade(2, 'handles negative numbers');
+		const w = await submitted([questions(), forged, forged, grade(2)]);
+		await answered(w);
+		await gradeAttempt(w.deps, w.job, never);
+		expect(await view(w.deps, w.userId, w.goalId)).toMatchObject({
+			state: 'passed',
+			provider: 'fallback',
+		});
+		// The fallback starts clean: it is not told about the primary's answer.
+		expect(w.asked[3]!.provider).toBe('fallback');
+		expect(w.asked[3]!.messages.some((m) => m.role === 'assistant')).toBe(false);
 	});
 
 	test('a grade missing a criterion is never kept as a partial result', async () => {
@@ -235,6 +291,23 @@ describe.skipIf(!live)('trial jobs', () => {
 			key: `trial.followups:${w.attemptId}`,
 			type: 'trial.followups',
 		});
+	});
+
+	test('AI turned off after hand-in: the job sends nothing and the attempt can be scored or dropped', async () => {
+		const w = await submitted([questions()]);
+		const off = { ...w.deps, llm: { ...w.deps.llm, enabled: false } };
+		await writeFollowups(off, w.job, never);
+		expect((await view(w.deps, w.userId, w.goalId)).state).toBe('grading_failed');
+		expect(w.asked).toHaveLength(0);
+	});
+
+	test('an attempt left answering when AI goes off can be discarded', async () => {
+		const w = await submitted([questions()]);
+		await writeFollowups(w.deps, w.job, never);
+		expect((await view(w.deps, w.userId, w.goalId)).state).toBe('answering');
+		const off = { ...w.deps, llm: { ...w.deps.llm, enabled: false } };
+		const gone = await discardAttempt(off, { userId: w.userId, attemptId: w.attemptId }, never);
+		expect(gone.ok).toBe(true);
 	});
 
 	test('submitted past the limit is not yet, over time, even when every criterion is met', async () => {

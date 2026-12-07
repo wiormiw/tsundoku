@@ -324,7 +324,7 @@ fixtures.update_account_settings = ({ body }: Record<string, unknown>) => ({
 });
 
 // Trials. `?trial=` picks the open attempt's state on milestone m2 (drafting, asking, answering,
-// grading, grading_failed, passed, not_yet, overtime), `?evidence=` its kind (code, figures,
+// grading, grading_failed, passed, not_yet, overtime, handed: self-scoring after the hand-in), `?evidence=` its kind (code, figures,
 // text), `?ai=off` turns grading off, `?help=` the hint's state (ready, pending, failed).
 const query = new URLSearchParams(location.search);
 const minutesFromNow = (m: number) => new Date(Date.now() + m * 60_000).toISOString();
@@ -456,7 +456,12 @@ const openAttempt =
 				kind: query.get('evidence') ?? 'code',
 				result: graded(false, true),
 			})
-		: attemptOf('m2', openState, { kind: query.get('evidence') ?? 'code' });
+		: openState === 'handed'
+			? attemptOf('m2', 'drafting', {
+					kind: query.get('evidence') ?? 'code',
+					submittedAt: minutesFromNow(-1),
+				})
+			: attemptOf('m2', openState, { kind: query.get('evidence') ?? 'code' });
 const trialMilestone = (
 	id: string,
 	title: string,

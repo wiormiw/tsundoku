@@ -75,7 +75,11 @@ export type Reply = string | object | undefined;
 
 /** A model that gives `replies` in turn (objects as JSON), and remembers what it was asked. */
 export function fakeLlm(replies: Reply[], provider = 'primary') {
-	const asked: { messages: LlmMessage[]; temperature: number | undefined }[] = [];
+	const asked: {
+		messages: LlmMessage[];
+		temperature: number | undefined;
+		provider: string | undefined;
+	}[] = [];
 	return {
 		asked,
 		llm: {
@@ -83,12 +87,19 @@ export function fakeLlm(replies: Reply[], provider = 'primary') {
 			complete: async (
 				messages: readonly LlmMessage[],
 				_signal: AbortSignal,
-				options?: { temperature: number },
+				options?: { temperature: number; provider?: string },
 			): Promise<LlmAnswer | undefined> => {
-				asked.push({ messages: [...messages], temperature: options?.temperature });
+				asked.push({
+					messages: [...messages],
+					temperature: options?.temperature,
+					provider: options?.provider,
+				});
 				const reply = replies.shift();
 				if (reply === undefined) return undefined;
-				return { content: typeof reply === 'string' ? reply : JSON.stringify(reply), provider };
+				return {
+					content: typeof reply === 'string' ? reply : JSON.stringify(reply),
+					provider: options?.provider ?? provider,
+				};
 			},
 		},
 	};

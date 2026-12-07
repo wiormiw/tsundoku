@@ -89,3 +89,15 @@ test('passes the temperature through, 0.3 when not given', async () => {
 	await llm.complete(ask, never);
 	expect(bodies.map((b) => b.temperature)).toEqual([0, 0.3]);
 });
+
+test('a pinned provider is the only one asked', async () => {
+	const { llm, urls } = llmWith(() => answer('{}'));
+	expect(await llm.complete(ask, never, { temperature: 0, provider: 'b' })).toEqual({
+		content: '{}',
+		provider: 'b',
+	});
+	expect(urls).toEqual(['https://b.test/v1/chat/completions']);
+	const down = llmWith(() => new Response('', { status: 429 }));
+	expect(await down.llm.complete(ask, never, { temperature: 0, provider: 'a' })).toBeUndefined();
+	expect(down.urls).toEqual(['https://a.test/v1/chat/completions']);
+});

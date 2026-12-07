@@ -463,6 +463,8 @@ export interface LlmAnswer {
 export interface CompleteOptions {
 	/** 0 where answers must be comparable over time (grading); 0.3 when not given. */
 	temperature: number;
+	/** Only this provider (by name): a caller that checks answers moves on to the next itself. */
+	provider?: string;
 }
 
 export interface Llm {

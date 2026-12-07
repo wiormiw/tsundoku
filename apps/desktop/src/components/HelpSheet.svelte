@@ -9,6 +9,7 @@
 	import { describe, type Answer } from '../lib/errors.ts';
 	import { asCurriculum } from '../lib/curriculum.ts';
 	import { withRequest } from '../lib/request.ts';
+	import { isAiOff } from '../lib/trial.ts';
 
 	type Props = { goalId: string; activityId: string; name: string; onclose: () => void };
 	let { goalId, activityId, name, onclose }: Props = $props();
@@ -33,7 +34,7 @@
 	async function call<T>(run: (id: string) => Promise<Answer<T>>): Promise<T | undefined> {
 		const answer = await withRequest(run, controller.signal);
 		if (answer.status === 'ok') return answer.data;
-		if (answer.error.kind === 'api' && answer.error.code === 'trials.ai_grading') aiOff = true;
+		if (isAiOff(answer.error)) aiOff = true;
 		else if (answer.error.kind !== 'cancelled') problem = describe(answer.error);
 		return undefined;
 	}

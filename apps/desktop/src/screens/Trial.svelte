@@ -20,10 +20,12 @@
 		FIXED_CRITERIA,
 		SCORE_LABEL,
 		afterExplain,
+		answerSlots,
 		clock,
 		remainingSeconds,
 		selfScoredCriteria,
 		step,
+		timerShown,
 		type Attempt,
 	} from '../lib/trial.ts';
 
@@ -60,6 +62,11 @@
 	const trial = $derived(attempt?.rubric ?? milestone?.trial ?? null);
 	const aiGrading = $derived(record?.aiGrading ?? 'off');
 	const current = $derived(scoring ? 'score' : step(attempt, aiGrading));
+	const answersReady = $derived(
+		attempt !== undefined &&
+			answers.length === attempt.followups.length &&
+			answers.every((a) => a?.trim()),
+	);
 	const left = $derived(remainingSeconds(attempt?.deadline, now));
 
 	async function call<T>(run: (id: string) => Promise<Answer<T>>): Promise<T | undefined> {
@@ -77,7 +84,10 @@
 		if (!page) return;
 		record = page.record;
 		const newest = page.record.milestones.find((m) => m.milestoneId === milestoneId)?.attempts[0];
-		if (attempt) attempt = page.record.milestones.flatMap((m) => m.attempts).find((a) => a.id === attempt?.id) ?? attempt;
+		if (attempt) {
+			attempt = page.record.milestones.flatMap((m) => m.attempts).find((a) => a.id === attempt?.id) ?? attempt;
+			answers = answerSlots(attempt, answers);
+		}
 		else if (newest) take(newest);
 	}
 
@@ -96,7 +106,8 @@
 				: [{ label: '', value: '', unit: '' }];
 		habit = e?.kind === 'figures' ? (e.habit ?? '') : '';
 		answer = e?.kind === 'text' ? e.answer : '';
-		answers = a.followups.map((f) => f.answer ?? '');
+		answers = answerSlots(a, []);
+		if (step(a, aiGrading) === 'score') beginScoring();
 	}
 
 	const whole = (text: string, min: number) => {
@@ -130,7 +141,7 @@
 	const ready = $derived(explanation.trim() !== '' && evidence() !== undefined);
 
 	async function save(): Promise<boolean> {
-		if (attempt?.state !== 'drafting') return true;
+		if (attempt?.state !== 'drafting' || attempt.submittedAt) return true;
 		const body: SaveAttemptBody_Deserialize = { explanation, evidence: evidence() };
 		saved = 'saving';
 		const next = await call((id) => commands.saveAttempt(id, attempt?.id ?? '', body));
@@ -141,7 +152,7 @@
 	// Autosave: a pause in typing saves the draft.
 	$effect(() => {
 		void [explanation, snippet, timeTaken, testsPassed, testsTotal, habit, answer, JSON.stringify(figures)];
-		if (attempt?.state !== 'drafting') return;
+		if (attempt?.state !== 'drafting' || attempt.submittedAt) return;
 		const timer = setTimeout(() => void save(), SAVE_DEBOUNCE_MS);
 		return () => clearTimeout(timer);
 	});
@@ -160,18 +171,16 @@
 			busy = false;
 			return;
 		}
-		if (afterExplain(aiGrading) === 'self_score') {
-			busy = false;
-			beginScoring();
-			return;
-		}
+		// The hand-in stops the clock either way; with AI off, the user's own scores come next.
 		const a = await call((id) => commands.submitAttempt(id, attempt?.id ?? ''));
 		busy = false;
-		if (a) attempt = a;
+		if (!a) return;
+		attempt = a;
+		if (afterExplain(aiGrading) === 'self_score') beginScoring();
 	}
 
 	async function sendAnswers() {
-		if (!attempt || answers.some((a) => !a.trim())) return;
+		if (!attempt || !answersReady) return;
 		busy = true;
 		const a = await call((id) => commands.answerAttempt(id, attempt?.id ?? '', answers));
 		busy = false;
@@ -242,7 +251,7 @@
 	<header>
 		<a class="back muted" href="#/goals/{goalId}/trials">All trials</a>
 		<h1>{milestone?.title ?? 'Trial'}</h1>
-		{#if left !== undefined && (current === 'explain' || current === 'answer' || current === 'score')}
+		{#if left !== undefined && timerShown(current)}
 			<p class="timer num" class:out={left === 0} role="timer" aria-live="off">
 				{left === 0 ? 'Time is up: hand it in; over time counts as not yet' : `${clock(left)} left`}
 			</p>
@@ -336,7 +345,11 @@
 							</label>
 						{/each}
 						<div class="actions">
-							<button class="btn primary" disabled={busy || answers.some((a) => !a?.trim())} onclick={sendAnswers}>Send the answers</button>
+							<button class="btn primary" disabled={busy || !answersReady || aiGrading !== 'available'} onclick={sendAnswers}>Send the answers</button>
+							{#if aiGrading !== 'available'}
+								<span class="muted">AI is off, so no grade can come</span>
+								<button class="btn quiet" disabled={busy} onclick={discard}>Discard</button>
+							{/if}
 						</div>
 					</section>
 				{:else if current === 'score' && attempt}
@@ -356,7 +369,7 @@
 						{/each}
 						<div class="actions">
 							<button class="btn primary" disabled={busy || scores.some((s) => s.score === null || !s.reason.trim())} onclick={sendScores}>Record the score</button>
-							<button class="btn quiet" onclick={() => (scoring = false)}>Back</button>
+							{#if attempt.state !== 'drafting'}<button class="btn quiet" onclick={() => (scoring = false)}>Back</button>{/if}
 						</div>
 					</section>
 				{:else if current === 'failed'}
@@ -366,6 +379,7 @@
 						<div class="actions">
 							<button class="btn primary" disabled={busy} onclick={regrade}>Try grading again</button>
 							<button class="btn" disabled={busy} onclick={beginScoring}>Score it myself</button>
+							<button class="btn quiet" disabled={busy} onclick={discard}>Discard</button>
 						</div>
 					</section>
 				{:else if current === 'result' && attempt?.result}

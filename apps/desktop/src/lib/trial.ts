@@ -1,5 +1,6 @@
 // What the trial screens derive from an attempt and the record (contracts' `trials.ts`).
 import type {
+	AppError,
 	Trial_Serialize,
 	TrialAttemptView_Serialize,
 	TrialMilestone_Serialize,
@@ -9,7 +10,7 @@ export type Attempt = TrialAttemptView_Serialize;
 export type RecordMilestone = TrialMilestone_Serialize;
 export type Trial = Trial_Serialize;
 export type TrialStatus = 'not_started' | 'ready' | 'open' | 'passed' | 'not_yet' | 'self_scored';
-export type Step = 'brief' | 'explain' | 'waiting' | 'answer' | 'result' | 'failed';
+export type Step = 'brief' | 'explain' | 'score' | 'waiting' | 'answer' | 'result' | 'failed';
 
 /** The fixed four, with what each asks (contracts' `FIXED_CRITERIA`). */
 export const FIXED_CRITERIA = [
@@ -58,7 +59,8 @@ export function step(a: Attempt | undefined, _aiGrading: string): Step {
 		case undefined:
 			return 'brief';
 		case 'drafting':
-			return 'explain';
+			// Handed in with AI off: the clock stopped and the user's own scores are next.
+			return a.submittedAt ? 'score' : 'explain';
 		case 'answering':
 			return 'answer';
 		case 'grading_failed':
@@ -79,4 +81,21 @@ export function afterExplain(aiGrading: string): 'submit' | 'self_score' {
 /** The criteria the user scores themselves: no follow-ups were asked. */
 export function selfScoredCriteria(trial: Trial): string[] {
 	return [...FIXED_CRITERIA.map(([c]) => c).filter((c) => c !== 'follow-ups'), ...trial.criteria];
+}
+
+/** The server refusing AI work because AI is off (help answers `planner.ai_off`, trials `trials.ai_grading`). */
+export function isAiOff(error: AppError): boolean {
+	return (
+		error.kind === 'api' && (error.code === 'planner.ai_off' || error.code === 'trials.ai_grading')
+	);
+}
+
+/** One answer per follow-up question, keeping whatever was typed already. */
+export function answerSlots(a: Attempt, typed: string[]): string[] {
+	return a.followups.map((f, i) => typed[i] ?? f.answer ?? '');
+}
+
+/** The countdown belongs to the explain step: the hand-in stops the clock. */
+export function timerShown(current: Step): boolean {
+	return current === 'explain';
 }

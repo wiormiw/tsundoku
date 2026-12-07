@@ -12,7 +12,7 @@ import { findAttempt, updateAttempt } from '#src/modules/trials/repository/trial
 import { attemptView } from '#src/modules/trials/use-cases/attempt-view.ts';
 import type { SaveAttemptInput, TrialsModuleDeps } from '#src/modules/trials/trials.types.ts';
 
-/** Keeps the explanation and evidence so far; only a drafting attempt changes. */
+/** Keeps the explanation and evidence so far; only a drafting attempt not yet handed in changes. */
 export function saveAttempt(
 	deps: TrialsModuleDeps,
 	{ userId, attemptId, body }: SaveAttemptInput,
@@ -24,6 +24,8 @@ export function saveAttempt(
 		async (tx): Promise<Result<TrialAttemptView, AppError>> => {
 			const row = v.is(Uuid, attemptId) ? await findAttempt(tx, userId, attemptId) : undefined;
 			if (row === undefined) return err(new TrialNotFound());
+			// Handed in for self-scoring: the clock stopped, so the draft no longer changes.
+			if (row.submittedAt !== null) return err(new AttemptNotEditable());
 			const { evidence: kind } = row.rubric as { evidence: string };
 			if (body.evidence !== undefined && body.evidence.kind !== kind) {
 				return err(new EvidenceMismatch());

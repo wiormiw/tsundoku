@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { TrialAttemptView_Serialize, TrialMilestone_Serialize } from './bindings.ts';
-import { afterExplain, remainingSeconds, step, trialStatus } from './trial.ts';
+import {
+	afterExplain,
+	answerSlots,
+	isAiOff,
+	remainingSeconds,
+	step,
+	timerShown,
+	trialStatus,
+} from './trial.ts';
 
 const attempt = (state: string, over: Partial<TrialAttemptView_Serialize> = {}) =>
 	({
@@ -74,5 +82,37 @@ describe('step', () => {
 	it('goes to self-scoring after explain when AI is off, never to waiting', () => {
 		expect(afterExplain('off')).toBe('self_score');
 		expect(afterExplain('available')).toBe('submit');
+	});
+});
+
+describe('the fixes from review', () => {
+	it('reads the server refusing help with AI off, under either code', () => {
+		expect(
+			isAiOff({ kind: 'api', status: 409, code: 'planner.ai_off', detail: '', issues: [] }),
+		).toBe(true);
+		expect(
+			isAiOff({ kind: 'api', status: 409, code: 'trials.ai_grading', detail: '', issues: [] }),
+		).toBe(true);
+		expect(isAiOff({ kind: 'offline' })).toBe(false);
+	});
+	it('gives one answer slot per question, keeping what was typed', () => {
+		const a = attempt('answering', {
+			followups: [
+				{ question: 'one', answer: null },
+				{ question: 'two', answer: null },
+			],
+		});
+		expect(answerSlots(a, [])).toEqual(['', '']);
+		expect(answerSlots(a, ['typed'])).toEqual(['typed', '']);
+	});
+	it('shows the clock only while explaining', () => {
+		expect(timerShown('explain')).toBe(true);
+		expect(timerShown('answer')).toBe(false);
+		expect(timerShown('score')).toBe(false);
+	});
+	it('a drafting attempt already handed in is waiting for its self-score', () => {
+		expect(step(attempt('drafting', { submittedAt: '2026-12-07T10:20:00.000Z' }), 'off')).toBe(
+			'score',
+		);
 	});
 });
