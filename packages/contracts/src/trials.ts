@@ -167,3 +167,14 @@ export const HelpView = v.object({
 	hint: v.optional(v.string()),
 });
 export type HelpView = v.InferOutput<typeof HelpView>;
+
+// What the model writes when it examines an attempt; the server checks it before keeping anything.
+const said = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(2000));
+export const ModelFollowups = v.object({ questions: v.array(said) });
+export type ModelFollowups = v.InferOutput<typeof ModelFollowups>;
+
+export const ModelGrade = v.object({
+	criteria: v.array(v.object({ criterion: v.string(), score: Score, quote: said, reason: said })),
+	practise: v.optional(v.array(said), []),
+});
+export type ModelGrade = v.InferOutput<typeof ModelGrade>;

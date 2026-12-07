@@ -226,6 +226,8 @@ export function buildContainer(env: Env, clock: Clock = systemClock) {
 							'progress.recompute': env.JOB_TIMEOUT_MS,
 							'plan.draft': env.DRAFT_TIMEOUT_MS,
 							'reminder.send': env.JOB_TIMEOUT_MS,
+							'trial.followups': env.DRAFT_TIMEOUT_MS,
+							'trial.grade': env.DRAFT_TIMEOUT_MS,
 						},
 						pollMs: env.OUTBOX_POLL_MS,
 						batch: env.OUTBOX_BATCH,

@@ -14,6 +14,10 @@ export const JOB_PAYLOADS = {
 	'progress.recompute': v.object({ userId: Uuid, goalId: Uuid }),
 	/** Writes the plan draft `draftId` of a goal with the AI. */
 	'plan.draft': v.object({ userId: Uuid, goalId: Uuid, draftId: Uuid }),
+	/** Writes the follow-up questions of a submitted trial attempt with the AI. */
+	'trial.followups': v.object({ userId: Uuid, attemptId: Uuid }),
+	/** Grades an answered trial attempt with the AI. */
+	'trial.grade': v.object({ userId: Uuid, attemptId: Uuid }),
 	/** Mails one reminder and books the next; without a slot it only books. */
 	'reminder.send': v.object({
 		userId: Uuid,

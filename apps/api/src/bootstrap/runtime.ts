@@ -8,6 +8,7 @@ import { createAuthModule } from '#src/modules/auth/auth.module.ts';
 import { createJournalModule } from '#src/modules/journal/journal.module.ts';
 import { plannerConsumer } from '#src/modules/planner/consumers/planner.consumer.ts';
 import { createPlannerModule } from '#src/modules/planner/planner.module.ts';
+import { trialsConsumer } from '#src/modules/trials/consumers/trials.consumer.ts';
 import { createTrialsModule } from '#src/modules/trials/trials.module.ts';
 import type { TrialsModuleDeps } from '#src/modules/trials/trials.types.ts';
 import type { PlannerModuleDeps } from '#src/modules/planner/planner.types.ts';
@@ -192,9 +193,12 @@ export async function start(container: Pick<AppContainer, 'get'>): Promise<Start
 				times: { morning: env.REMINDER_MORNING, evening: env.REMINDER_EVENING },
 				maxLateMin: env.REMINDER_MAX_LATE_MIN,
 			});
-			container
-				.get('jobs')
-				.run({ ...progressConsumer(consumer), ...plannerConsumer(planner), ...reminders });
+			container.get('jobs').run({
+				...progressConsumer(consumer),
+				...plannerConsumer(planner),
+				...trialsConsumer(trials),
+				...reminders,
+			});
 		}
 		return { app, resources, env, logger, lifecycle, realtime };
 	} catch (error) {

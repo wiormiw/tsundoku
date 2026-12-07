@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import {
+	AnswersBody,
 	SaveAttemptBody,
 	SelfScoreBody,
 	TrialAttemptView,
@@ -9,11 +10,14 @@ import { mapOk } from '@tsundoku/lib/result';
 import { signedIn } from '#src/middleware/session.ts';
 import { jsonBody } from '#src/middleware/validate.ts';
 import type { TrialsModuleDeps } from '#src/modules/trials/trials.types.ts';
+import { answerAttempt } from '#src/modules/trials/use-cases/answer-attempt.ts';
 import { discardAttempt } from '#src/modules/trials/use-cases/discard-attempt.ts';
 import { getRecord } from '#src/modules/trials/use-cases/get-record.ts';
+import { regradeAttempt } from '#src/modules/trials/use-cases/regrade-attempt.ts';
 import { saveAttempt } from '#src/modules/trials/use-cases/save-attempt.ts';
 import { selfScoreAttempt } from '#src/modules/trials/use-cases/self-score-attempt.ts';
 import { startAttempt } from '#src/modules/trials/use-cases/start-attempt.ts';
+import { submitAttempt } from '#src/modules/trials/use-cases/submit-attempt.ts';
 import { noContent, respond } from '#src/shared/http/reply.ts';
 import { problemResponse } from '#src/shared/http/problem.ts';
 import { requireUser } from '#src/shared/http/session.ts';
@@ -42,6 +46,21 @@ export function trialsRouter(deps: TrialsModuleDeps) {
 			const { user } = requireUser(c);
 			const input = { userId: user.id, attemptId: c.req.param('aid'), body: c.req.valid('json') };
 			return respond(c, await saveAttempt(deps, input, c.var.signal), TrialAttemptView);
+		})
+		.post('/attempts/:aid/submit', signedIn, async (c) => {
+			const { user } = requireUser(c);
+			const input = { userId: user.id, attemptId: c.req.param('aid') };
+			return respond(c, await submitAttempt(deps, input, c.var.signal), TrialAttemptView, 202);
+		})
+		.post('/attempts/:aid/answers', signedIn, jsonBody(AnswersBody), async (c) => {
+			const { user } = requireUser(c);
+			const input = { userId: user.id, attemptId: c.req.param('aid'), body: c.req.valid('json') };
+			return respond(c, await answerAttempt(deps, input, c.var.signal), TrialAttemptView, 202);
+		})
+		.post('/attempts/:aid/regrade', signedIn, async (c) => {
+			const { user } = requireUser(c);
+			const input = { userId: user.id, attemptId: c.req.param('aid') };
+			return respond(c, await regradeAttempt(deps, input, c.var.signal), TrialAttemptView, 202);
 		})
 		.post('/attempts/:aid/self-score', signedIn, jsonBody(SelfScoreBody), async (c) => {
 			const { user } = requireUser(c);

@@ -1,7 +1,11 @@
 import type { GoalRow, trialAttempt } from '@tsundoku/db';
 import type {
 	AiGrading,
+	AnswersBody,
+	CriterionResult,
+	Followup,
 	Milestone,
+	TrialEvidence,
 	SaveAttemptBody,
 	SelfScoreBody,
 	TrialAttemptView,
@@ -59,3 +63,51 @@ export interface GoalTrials {
 export interface SelfScoreInput extends AttemptLookup {
 	body: SelfScoreBody;
 }
+
+/** What both prompts show of the attempt. */
+export interface AttemptMaterial extends Pick<
+	TrialAttemptView,
+	'rubric' | 'explanation' | 'evidence'
+> {
+	title: string;
+	/** Required here: only a submitted attempt reaches a prompt. */
+	evidence: TrialEvidence;
+}
+
+export interface FollowupInput extends AttemptMaterial {
+	count: number;
+	/** Question texts of this milestone's earlier attempts: never asked again. */
+	earlierQuestions: string[];
+}
+
+export interface GradeInput extends AttemptMaterial {
+	followups: Followup[];
+	criteria: string[];
+}
+
+/** A grade the server accepts: every criterion, in rubric order, each with the user's words. */
+export interface CheckedGrade {
+	criteria: CriterionResult[];
+	practise: string[];
+}
+
+export interface AnswerInput extends AttemptLookup {
+	body: AnswersBody;
+}
+
+/** A model answer that passed its checks, and who gave it. */
+export interface CheckedAnswer<T> {
+	value: T;
+	provider: string;
+}
+
+/** An attempt a job works on, with what the prompts need beyond the row. */
+export interface AttemptAtWork {
+	row: AttemptRow;
+	title: string;
+	/** Question texts of the milestone's other attempts. */
+	earlierQuestions: string[];
+}
+
+/** What a job writes when it moves an attempt on. */
+export type AttemptChange = Partial<AttemptRow> & Pick<AttemptRow, 'state'>;
