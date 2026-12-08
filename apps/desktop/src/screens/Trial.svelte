@@ -426,6 +426,11 @@
 			</div>
 
 			<aside class="rubric panel" aria-label="Rubric">
+				{#if current !== 'brief'}
+					<!-- The brief is gone once the trial starts; the task stays in view beside the work. -->
+					<h2>The task</h2>
+					<p class="brief-task">{trial.task}</p>
+				{/if}
 				<h2>Rubric</h2>
 				<p class="muted">Each scores met, partly or not met. A pass needs a high enough score and nothing unmet</p>
 				<dl>
@@ -642,6 +647,14 @@
 		border-radius: 50%;
 		background: var(--accent);
 		vertical-align: middle;
+	}
+	.rubric .brief-task {
+		font-size: var(--fs-2);
+		margin: 0 0 var(--sp-3);
+		padding-bottom: var(--sp-4);
+		border-bottom: 1px solid var(--line);
+		line-height: 1.5;
+		white-space: pre-wrap;
 	}
 	.rubric {
 		position: sticky;
