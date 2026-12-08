@@ -2,6 +2,7 @@ import type {
 	ApprovePlanBody,
 	CreateGoalBody,
 	ProlongGoalBody,
+	RenameGoalBody,
 	RevisePlanBody,
 	RevisionReason,
 	StateView,
@@ -23,6 +24,10 @@ export interface ApprovePlanInput extends GoalLookup {
 
 export interface RevisePlanInput extends GoalLookup {
 	body: RevisePlanBody;
+}
+
+export interface RenameGoalInput extends GoalLookup {
+	body: RenameGoalBody;
 }
 
 export interface ProlongGoalInput extends GoalLookup {

@@ -48,6 +48,8 @@ export const commands = {
 	revisePlan: (requestId: string, goalId: string, body: PlanBody, options?: InvokeOptions) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("revise_plan", { requestId, goalId, body }, options)),
 	prolongGoal: (requestId: string, goalId: string, body: ProlongGoalBody_Deserialize, options?: InvokeOptions) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("prolong_goal", { requestId, goalId, body }, options)),
 	endGoal: (requestId: string, goalId: string, options?: InvokeOptions) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("end_goal", { requestId, goalId }, options)),
+	/**  A new title for the goal, in any status; the next sync brings it to every device. */
+	renameGoal: (requestId: string, goalId: string, title: string, options?: InvokeOptions) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("rename_goal", { requestId, goalId, title }, options)),
 	retrospective: (requestId: string, goalId: string, options?: InvokeOptions) => typedError<RetrospectiveView, AppError_Serialize>(__TAURI_INVOKE("retrospective", { requestId, goalId }, options)),
 	accountSettings: (requestId: string, options?: InvokeOptions) => typedError<AccountSettings, AppError_Serialize>(__TAURI_INVOKE("account_settings", { requestId }, options)),
 	updateAccountSettings: (requestId: string, body: UpdateSettingsBody_Deserialize, options?: InvokeOptions) => typedError<AccountSettings, AppError_Serialize>(__TAURI_INVOKE("update_account_settings", { requestId, body }, options)),

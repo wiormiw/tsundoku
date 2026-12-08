@@ -5,6 +5,7 @@ import { ACTIVITY_AMOUNT_MAX, Count, PositiveInt, Seq, Uuid } from './primitives
 
 export const FACT_TYPES = [
 	'goal.created',
+	'goal.renamed',
 	'plan.approved',
 	'revision.approved',
 	'activity.logged',
@@ -78,5 +79,7 @@ export const Fact = v.variant('type', [
 	fact('retro.prolonged', v.object({ extraActiveDays: PositiveInt })),
 	fact('retro.ended', v.object({})),
 	fact('settings.changed', v.object({ timezone: v.optional(TimeZone) })),
+	// Last: journal.ts takes the options by position.
+	fact('goal.renamed', v.object({ title: v.pipe(v.string(), v.minLength(1)) })),
 ]);
 export type Fact = v.InferOutput<typeof Fact>;

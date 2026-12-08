@@ -42,7 +42,7 @@ A goal's state is not stored; it is **folded** from an append-only log of facts 
 pure function in C# (`engine/`): facts, today's date and the rules in, the goal's state out (each day
 met, short, skipped, offline or missed; the debt and its multiplier; what is required today;
 bankruptcy and the retrospective). Native AOT compiles it to a shared library that the API, on Bun,
-calls in-process through `bun:ffi`. It is specified by 34 scenario tables
+calls in-process through `bun:ffi`. It is specified by 35 scenario tables
 (`apps/api/test/engine/scenarios`), run against the C# code and again through the built library.
 
 Folds run in a pool of Bun workers, since a native call blocks its thread. A task carries ids, not
@@ -61,6 +61,7 @@ All routes take the bearer token of a signed-in user.
   At most three areas can be open across all your goals that are drafting, running or in
   retrospective, otherwise the answer is `goals.combination_locked`. `GET /goals` and
   `GET /goals/:id` read them back.
+- `POST /goals/:id/rename` gives a goal a new `title`, in any status (a `goal.renamed` fact).
 - `POST /goals/:id/plan` approves a hand-written curriculum as plan version 1 and starts the goal.
   A curriculum that does not cover the range or the goal's areas is refused with its issues listed.
 - `POST /goals/:id/revision` changes a running goal's plan from tomorrow on: at most 30 % of what

@@ -34,6 +34,7 @@ const [
 	retroProlonged,
 	retroEnded,
 	settingsChanged,
+	goalRenamed,
 ] = Fact.options;
 
 /**
@@ -51,6 +52,7 @@ export const PushedFact = v.variant('type', [
 	unsent(retroProlonged),
 	unsent(retroEnded),
 	unsent(settingsChanged),
+	unsent(goalRenamed),
 ]);
 export type PushedFact = v.InferOutput<typeof PushedFact>;
 

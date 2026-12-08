@@ -8,6 +8,7 @@ namespace Tsundoku.Engine;
 /// </summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(GoalCreated), "goal.created")]
+[JsonDerivedType(typeof(GoalRenamed), "goal.renamed")]
 [JsonDerivedType(typeof(PlanApproved), "plan.approved")]
 [JsonDerivedType(typeof(RevisionApproved), "revision.approved")]
 [JsonDerivedType(typeof(ActivityLogged), "activity.logged")]
@@ -72,6 +73,12 @@ public closed record Fact
     public sealed record RetroProlonged(RetroProlonged.Payload Data) : Fact
     {
         public sealed record Payload(int ExtraActiveDays);
+    }
+
+    /// <summary>A new title; the fold has no use for titles, so it changes nothing.</summary>
+    public sealed record GoalRenamed(GoalRenamed.Payload Data) : Fact
+    {
+        public sealed record Payload(string Title);
     }
 
     public sealed record RetroEnded(RetroEnded.Payload Data) : Fact

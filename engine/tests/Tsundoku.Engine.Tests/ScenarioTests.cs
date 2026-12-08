@@ -11,7 +11,7 @@ public sealed class ScenarioTests
     public static TheoryData<string> Files => [.. Scenarios.Files];
 
     [Fact]
-    public void There_are_the_34_tables() => Scenarios.Files.Count.ShouldBe(34);
+    public void There_are_the_35_tables() => Scenarios.Files.Count.ShouldBe(35);
 
     [Theory]
     [MemberData(nameof(Files))]

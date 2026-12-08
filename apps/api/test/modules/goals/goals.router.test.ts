@@ -42,6 +42,7 @@ describe('goals router without a session', () => {
 		expect((await app.request('/goals', get)).status).toBe(401);
 		expect((await app.request(`/goals/${Bun.randomUUIDv7()}`, get)).status).toBe(401);
 		expect((await post(app, `/goals/${Bun.randomUUIDv7()}/plan`, {})).status).toBe(401);
+		expect((await post(app, `/goals/${Bun.randomUUIDv7()}/rename`, {})).status).toBe(401);
 	});
 });
 
@@ -87,6 +88,11 @@ maybe('goals router', () => {
 			expect(v.parse(GoalDetailView, await approved.json()).status).toBe('running');
 			const again = await post(app, `/goals/${goal.id}/plan`, { curriculum: curriculumFor(goal) });
 			expect(again.status).toBe(409);
+
+			expect((await post(app, `/goals/${goal.id}/rename`, { title: '  ' })).status).toBe(400);
+			const renamed = await post(app, `/goals/${goal.id}/rename`, { title: '  Ship it ' });
+			expect(renamed.status).toBe(200);
+			expect(v.parse(GoalDetailView, await renamed.json()).title).toBe('Ship it');
 
 			const read = await app.request(`/goals/${goal.id}`, { headers: json });
 			expect(v.parse(GoalDetailView, await read.json()).plan?.version).toBe(1);

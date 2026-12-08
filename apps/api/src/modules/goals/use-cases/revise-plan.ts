@@ -18,7 +18,7 @@ export async function revisePlan(
 	if (state.phase !== 'running') return err(new GoalNotRunning());
 	return writeGoal(
 		deps,
-		now.value,
+		input,
 		'goals.revise_plan',
 		async (tx) => {
 			const revised = await changePlan(deps, tx, {

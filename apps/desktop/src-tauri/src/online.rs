@@ -53,6 +53,17 @@ pub fn curriculum_body(curriculum: Value) -> Value {
     json!({ "curriculum": curriculum })
 }
 
+/// The title trimmed, as the API keeps it; an empty one is refused before any request.
+pub fn rename_body(title: &str) -> Result<Value, AppError> {
+    let title = title.trim();
+    if title.is_empty() {
+        return Err(AppError::InvalidInput {
+            message: "a goal needs a title".into(),
+        });
+    }
+    Ok(json!({ "title": title }))
+}
+
 pub fn prolong_body(body: &ProlongGoalBody) -> Result<Value, AppError> {
     crate::api::to_json(body)
 }
@@ -184,6 +195,15 @@ mod tests {
     const GOAL: &str = r#"{"id":"g1","title":"Read","status":"drafting","rangeActiveDays":30,
         "startDate":"2026-12-08","timezone":"Asia/Jakarta","offlineCapPerMonth":null,
         "areas":[{"id":"a1","name":"Books"}],"createdAt":"2026-12-07T00:00:00.000Z"}"#;
+
+    #[test]
+    fn rename_body_trims_and_refuses_an_empty_title() {
+        assert_eq!(rename_body("  Ship  ").unwrap(), json!({"title": "Ship"}));
+        assert!(matches!(
+            rename_body("   "),
+            Err(AppError::InvalidInput { .. })
+        ));
+    }
 
     #[tokio::test]
     async fn create_goal_posts_the_body() {

@@ -46,6 +46,7 @@ export {
 	insertPlan,
 	plannedActivities,
 	setGoalStatus,
+	setGoalTitle,
 	touchDevice,
 	upsertDevice,
 } from './goals.ts';

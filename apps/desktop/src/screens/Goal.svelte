@@ -2,8 +2,10 @@
 	import { commands, type GoalPage } from '../lib/bindings.ts';
 	import { app } from '../lib/app.svelte.ts';
 	import { asCurriculum } from '../lib/curriculum.ts';
+	import { onDestroy } from 'svelte';
 	import { describe } from '../lib/errors.ts';
 	import { shortDate } from '../lib/format.ts';
+	import { withRequest } from '../lib/request.ts';
 	import { router } from '../lib/router.svelte.ts';
 	import Calendar from '../components/Calendar.svelte';
 	import PlanView from '../components/PlanView.svelte';
@@ -16,6 +18,35 @@
 
 	let page = $state<GoalPage | null | undefined>(undefined);
 	let error = $state('');
+	let renameDialog = $state<HTMLDialogElement>();
+	let newTitle = $state('');
+	let renameError = $state('');
+	let renaming = $state(false);
+	const controller = new AbortController();
+	onDestroy(() => controller.abort());
+
+	function openRename() {
+		newTitle = page?.goal.title ?? '';
+		renameError = '';
+		renameDialog?.showModal();
+	}
+
+	async function rename(event: SubmitEvent) {
+		event.preventDefault();
+		renaming = true;
+		const answer = await withRequest(
+			(rid) => commands.renameGoal(rid, id, newTitle),
+			controller.signal,
+		);
+		renaming = false;
+		if (answer.status === 'error') {
+			renameError = describe(answer.error);
+			return;
+		}
+		// The sync it started brings the same title; show it now.
+		if (page) page.goal.title = newTitle.trim();
+		renameDialog?.close();
+	}
 
 	async function load(goalId: string) {
 		const answer = await commands.goalDetail(goalId);
@@ -74,6 +105,7 @@
 					{/if}
 				</div>
 				<div class="actions">
+					<button class="btn quiet" onclick={openRename}>Rename</button>
 					{#if page.goal.status === 'retrospective'}
 						<a class="btn primary" href="#/goals/{id}/retro">Write the retrospective</a>
 					{:else if page.goal.status === 'running'}
@@ -110,6 +142,18 @@
 		{/if}
 	</States>
 </div>
+
+<dialog bind:this={renameDialog} aria-labelledby="rename-title" class="panel">
+	<form onsubmit={rename}>
+		<h2 id="rename-title">Rename the goal</h2>
+		<input class="field" bind:value={newTitle} maxlength="200" required aria-label="Title" />
+		{#if renameError}<p class="issue" role="alert">{renameError}</p>{/if}
+		<div class="actions">
+			<button class="btn primary" type="submit" disabled={renaming || !newTitle.trim()}>Rename</button>
+			<button class="btn quiet" type="button" onclick={() => renameDialog?.close()}>Cancel</button>
+		</div>
+	</form>
+</dialog>
 
 <style>
 	.goal {
@@ -159,6 +203,26 @@
 		max-width: 520px;
 	}
 	.note p {
+		margin: 0;
+	}
+	.actions {
+		display: flex;
+		gap: var(--sp-2);
+	}
+	dialog {
+		padding: var(--sp-6);
+		color: var(--text);
+		width: min(420px, 90vw);
+	}
+	dialog::backdrop {
+		background: color-mix(in oklab, var(--bg) 70%, transparent);
+	}
+	form {
+		display: grid;
+		gap: var(--sp-4);
+	}
+	h2,
+	.issue {
 		margin: 0;
 	}
 </style>

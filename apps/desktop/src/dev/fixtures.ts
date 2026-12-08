@@ -315,6 +315,7 @@ fixtures.approve_plan = null;
 fixtures.revise_plan = null;
 fixtures.prolong_goal = null;
 fixtures.end_goal = null;
+fixtures.rename_goal = null;
 fixtures.shortcut_error =
 	"Global shortcuts are not available on this desktop. Bind `tsundoku --quick-log` in your system's shortcut settings";
 fixtures.set_device_settings = null;

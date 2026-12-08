@@ -135,7 +135,7 @@ public static class Fold
             Fact.RetroProlonged prolonged when state.Phase == GoalPhase.Retrospective =>
                 Control(state, new FoldState.ControlEvent.Prolonged(date, prolonged.Data.ExtraActiveDays)),
             Fact.RetroEnded when state.Phase == GoalPhase.Retrospective => Control(state, new FoldState.ControlEvent.Ended(date)),
-            Fact.RetroProlonged or Fact.RetroEnded or Fact.GoalCreated or Fact.SettingsChanged => false,
+            Fact.RetroProlonged or Fact.RetroEnded or Fact.GoalCreated or Fact.GoalRenamed or Fact.SettingsChanged => false,
         };
     }
 

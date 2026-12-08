@@ -14,9 +14,11 @@ export type Platform = (typeof PLATFORMS)[number];
 export const GOAL_RANGE_ACTIVE_DAYS = { min: 7, max: 365 } as const;
 export const MAX_GOAL_AREAS = 3;
 
+const GoalTitle = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200));
+
 /** `POST /goals`: the combination (1 to 3 areas) and the range it runs over. */
 export const CreateGoalBody = v.object({
-	title: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200)),
+	title: GoalTitle,
 	areas: v.pipe(
 		v.array(v.object({ name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(100)) })),
 		v.minLength(1),
@@ -65,6 +67,10 @@ export type GoalDetailView = v.InferOutput<typeof GoalDetailView>;
 /** `POST /goals/:id/plan`: a hand-written curriculum, approved as plan version 1. */
 export const ApprovePlanBody = v.object({ curriculum: Curriculum });
 export type ApprovePlanBody = v.InferOutput<typeof ApprovePlanBody>;
+
+/** `POST /goals/:id/rename`: a new title, in any status; the plan and the log's meaning stay. */
+export const RenameGoalBody = v.object({ title: GoalTitle });
+export type RenameGoalBody = v.InferOutput<typeof RenameGoalBody>;
 
 /** `POST /goals/:id/revision`: the plan from tomorrow on; only part of what remains may change. */
 export const RevisePlanBody = v.object({ curriculum: Curriculum });

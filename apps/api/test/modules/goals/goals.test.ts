@@ -5,6 +5,7 @@ import { approvePlan } from '#src/modules/goals/use-cases/approve-plan.ts';
 import { createGoal } from '#src/modules/goals/use-cases/create-goal.ts';
 import { getGoal } from '#src/modules/goals/use-cases/get-goal.ts';
 import { listGoals } from '#src/modules/goals/use-cases/list-goals.ts';
+import { renameGoal } from '#src/modules/goals/use-cases/rename-goal.ts';
 import {
 	createBody,
 	curriculumFor,
@@ -60,6 +61,35 @@ maybe('goals use cases', () => {
 			expect(capped.value.offlineCapPerMonth).toBe(4);
 			const [cappedFact] = await loadGoalFacts(tx, userId, capped.value.id);
 			expect(cappedFact?.data).toMatchObject({ caps: { offlinePerMonth: 4 } });
+		});
+	});
+
+	test('rename changes the title in the row and the log, in any status, and refuses a stranger', async () => {
+		await inRollback(async (deps, tx) => {
+			const userId = await insertUser(tx);
+			const d = goalsDeps(deps.database);
+			const made = await createGoal(d, { userId, body: createBody(1) }, signal());
+			if (!made.ok) throw made.error;
+			const goalId = made.value.id;
+			const renamed = await renameGoal(d, { userId, goalId, body: { title: 'Ship' } }, signal());
+			expect(renamed).toMatchObject({ ok: true, value: { id: goalId, title: 'Ship', plan: null } });
+			const facts = await loadGoalFacts(tx, userId, goalId);
+			expect(facts.map((f) => f.type)).toEqual(['goal.created', 'goal.renamed']);
+			expect(facts[1]?.data).toEqual({ title: 'Ship' });
+			// The fold reads past it: a renamed goal's state is the one it had.
+			engine.fold({ facts, today: '2026-11-23', rules: {}, keepClosed: 0 });
+
+			await setGoalStatus(tx, userId, goalId, 'ended');
+			const late = await renameGoal(d, { userId, goalId, body: { title: 'Done' } }, signal());
+			expect(late.ok && late.value.title).toBe('Done');
+
+			const stranger = await insertUser(tx);
+			const refused = await renameGoal(
+				d,
+				{ userId: stranger, goalId, body: { title: 'Mine' } },
+				signal(),
+			);
+			expect(refused).toMatchObject({ ok: false, error: { code: 'goals.not_found' } });
 		});
 	});
 

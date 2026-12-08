@@ -2,8 +2,9 @@ import { appendFacts, asUser, currentPlan, goalViews, type NewFact, type Tx } fr
 import type { GoalDetailView } from '@tsundoku/contracts';
 import { GoalNotFound, type AppError } from '@tsundoku/lib/errors';
 import { err, ok, type Result } from '@tsundoku/lib/result';
-import type { GoalNow, GoalsModuleDeps } from '#src/modules/goals/goals.types.ts';
+import type { GoalsModuleDeps } from '#src/modules/goals/goals.types.ts';
 import { findGoal } from '#src/modules/goals/repository/goals.repository.ts';
+import type { GoalLookup } from '#src/shared/db/types.ts';
 
 /**
  * Runs `work` on the locked goal, appends the facts it returns in the same transaction, and
@@ -11,7 +12,7 @@ import { findGoal } from '#src/modules/goals/repository/goals.repository.ts';
  */
 export async function writeGoal(
 	deps: GoalsModuleDeps,
-	{ goal: { id: goalId, userId } }: GoalNow,
+	{ userId, goalId }: GoalLookup,
 	operation: string,
 	work: (tx: Tx) => Promise<Result<NewFact[], AppError>>,
 	signal: AbortSignal,

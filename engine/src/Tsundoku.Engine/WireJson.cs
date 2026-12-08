@@ -23,6 +23,7 @@ public static class WireJson
 // Every fact type nests a record named Payload; each needs its own name in the generated context.
 [JsonSerializable(typeof(Fact))]
 [JsonSerializable(typeof(Fact.GoalCreated.Payload), TypeInfoPropertyName = "GoalCreatedPayload")]
+[JsonSerializable(typeof(Fact.GoalRenamed.Payload), TypeInfoPropertyName = "GoalRenamedPayload")]
 [JsonSerializable(typeof(Fact.PlanApproved.Payload), TypeInfoPropertyName = "PlanApprovedPayload")]
 [JsonSerializable(typeof(Fact.RevisionApproved.Payload), TypeInfoPropertyName = "RevisionApprovedPayload")]
 [JsonSerializable(typeof(Fact.ActivityLogged.Payload), TypeInfoPropertyName = "ActivityLoggedPayload")]

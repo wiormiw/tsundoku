@@ -55,6 +55,7 @@ const samples: Record<(typeof FACT_TYPES)[number], unknown> = {
 	'retro.prolonged': { extraActiveDays: 10 },
 	'retro.ended': {},
 	'settings.changed': { timezone: 'UTC' },
+	'goal.renamed': { title: 'Fitter' },
 };
 const fact = (type: string, data: unknown, over: object = {}) => ({
 	...common,

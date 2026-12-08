@@ -20,7 +20,7 @@ export async function endGoal(
 	if (now.value.state.phase !== 'retrospective') return err(new NotInRetrospective());
 	return writeGoal(
 		deps,
-		now.value,
+		input,
 		'goals.end',
 		async (tx) => {
 			if (await prolongedSince(tx, userId, goalId, now.value.dayStart)) {

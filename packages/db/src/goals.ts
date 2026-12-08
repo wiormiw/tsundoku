@@ -36,6 +36,22 @@ export async function setGoalStatus(
 	);
 }
 
+/** Renames a goal; undefined when the user has no such goal. */
+export async function setGoalTitle(
+	tx: Tx,
+	userId: string,
+	goalId: string,
+	title: string,
+): Promise<GoalRow | undefined> {
+	return first(
+		await tx
+			.update(goal)
+			.set({ title })
+			.where(and(eq(goal.id, goalId), eq(goal.userId, userId)))
+			.returning(),
+	);
+}
+
 /** Stores an approved plan version and points the goal at it. */
 export async function insertPlan(tx: Tx, input: NewPlan): Promise<void> {
 	await tx.insert(plan).values({ ...input, approvedAt: new Date(input.approvedAt) });

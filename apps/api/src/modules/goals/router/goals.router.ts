@@ -6,6 +6,7 @@ import {
 	GoalDetailView,
 	GoalView,
 	ProlongGoalBody,
+	RenameGoalBody,
 	RevisePlanBody,
 } from '@tsundoku/contracts';
 import { signedIn } from '#src/middleware/session.ts';
@@ -17,6 +18,7 @@ import { endGoal } from '#src/modules/goals/use-cases/end-goal.ts';
 import { getGoal } from '#src/modules/goals/use-cases/get-goal.ts';
 import { listGoals } from '#src/modules/goals/use-cases/list-goals.ts';
 import { prolongGoal } from '#src/modules/goals/use-cases/prolong-goal.ts';
+import { renameGoal } from '#src/modules/goals/use-cases/rename-goal.ts';
 import { revisePlan } from '#src/modules/goals/use-cases/revise-plan.ts';
 import { respond } from '#src/shared/http/reply.ts';
 import { requireUser } from '#src/shared/http/session.ts';
@@ -58,6 +60,11 @@ export function goalsRouter(deps: GoalsModuleDeps) {
 				await approvePlan(deps, { userId: user.id, goalId, body }, c.var.signal),
 				GoalDetailView,
 			);
+		})
+		.post('/goals/:id/rename', signedIn, jsonBody(RenameGoalBody), async (c) => {
+			const { user } = requireUser(c);
+			const input = { userId: user.id, goalId: c.req.param('id'), body: c.req.valid('json') };
+			return respond(c, await renameGoal(deps, input, c.var.signal), GoalDetailView);
 		})
 		.post('/goals/:id/revision', signedIn, jsonBody(RevisePlanBody), async (c) => {
 			const { user } = requireUser(c);

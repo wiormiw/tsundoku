@@ -656,6 +656,28 @@ pub async fn prolong_goal(
     .await
 }
 
+/// A new title for the goal, in any status; the next sync brings it to every device.
+#[tauri::command]
+#[specta::specta]
+pub async fn rename_goal(
+    state: State<'_, AppState>,
+    request_id: String,
+    goal_id: String,
+    title: String,
+) -> Result<(), AppError> {
+    let body = online::rename_body(&title)?;
+    let guard = state.inflight.begin(&request_id, &state.supervisor.token());
+    online::goal_action(
+        &state.api,
+        &state.trigger,
+        &goal_id,
+        "rename",
+        Some(body),
+        &guard.token,
+    )
+    .await
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn end_goal(
@@ -950,6 +972,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             revise_plan,
             prolong_goal,
             end_goal,
+            rename_goal,
             retrospective,
             account_settings,
             update_account_settings,
